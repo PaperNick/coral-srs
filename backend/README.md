@@ -1,0 +1,67 @@
+# Simple SRS - Backend
+
+Express + SQLite API that powers Simple SRS. It exposes the REST endpoints and runs the spaced-repetition (SRS) scheduling for vocabulary, plus the no-SRS alphabet practice grader.
+
+## Stack
+
+- **Express 5** - HTTP server
+- **better-sqlite3** - local SQLite database
+- **Node.js 24+** (sqlite driver requires a Node with prebuilt binaries)
+
+## Setup
+
+```bash
+npm ci
+```
+
+## Run
+
+### Production
+
+```bash
+npm start
+```
+
+Then open http://localhost:3000
+
+### Development (backend only, API)
+
+```bash
+npm run dev
+```
+
+This auto-reloads (`node --watch`). The API is served on http://localhost:3000
+
+### Port & env
+
+- Port defaults to `3000` - override with `BACKEND_PORT`.
+
+```bash
+BACKEND_PORT=8080 SIMPLE_SRS_DB=/tmp/srs.sqlite npm start
+```
+
+## API
+
+| Method | Route                  | Description                                        |
+| ------ | ---------------------- | -------------------------------------------------- |
+| POST   | `/api/practice/answer` | Grade a practice answer (no SRS state)             |
+| POST   | `/api/lesson/complete`| Mark lesson words as learned                       |
+| POST   | `/api/review/answer`  | Grade a review answer + advance the SRS stage      |
+
+## How the SRS works
+
+Words progress through stages - `Apprentice I..IV - Guru I/II - Master - Enlightened - Burned`.
+
+A correct answer advances one stage and schedules the next review; a wrong answer drops the word back to `Apprentice I`. Practice items are excluded from SRS stages.
+
+## Testing
+
+They cover the Levenshtein similarity, answer grading (reading + meaning), and the SRS scheduling transitions.
+
+```bash
+npm test
+```
+
+## Grading
+
+A typed answer is graded as **correct if it is at least 80% similar** (by Levenshtein edit distance) to an accepted answer - exact and case-insensitive matches always pass. Meaning answers additionally accept partial words (e.g. `middle` for *In the middle*) while guarding against bare stopwords.
