@@ -1,5 +1,7 @@
 # Simple SRS
 
+[![CI](https://github.com/PaperNick/simple-srs/actions/workflows/ci.yml/badge.svg)](https://github.com/PaperNick/simple-srs/actions)
+
 - **Practice** - Endless, no-SRS stages
 - **SRS** - Lessons + stage-based reviews for vocabulary
 
