@@ -68,4 +68,6 @@ npm test
 
 ## Grading
 
-A typed answer is graded as **correct if it is at least 80% similar** (by Levenshtein edit distance) to an accepted answer - exact and case-insensitive matches always pass. Meaning answers additionally accept partial words (e.g. `middle` for *In the middle*) while guarding against bare stopwords.
+A typed answer is graded as **correct if it is at least 80% similar** (by Levenshtein edit distance) to an accepted answer - exact and case-insensitive matches always pass.
+
+Meaning answers compare the typed answer against each stored `meanings[]` entry as a full-string match, dropping common stopwords (`a`/`the`/`in`/`to`/etc.) and ignoring punctuation/case - so `middle` matches *In the middle* - while rejecting bare stopwords.
