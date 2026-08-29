@@ -34,7 +34,7 @@ Then open http://localhost:3000
 npm run dev
 ```
 
-This auto-reloads (`node --watch`). The API is served on http://localhost:3000
+This auto-reloads (`tsx watch`). The API is served on http://localhost:3000
 
 ### Port & env
 
