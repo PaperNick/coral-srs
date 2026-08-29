@@ -6,7 +6,7 @@ Express + SQLite API that powers Simple SRS. It exposes the REST endpoints and r
 
 - **Express 5** - HTTP server + static serving of the built frontend
 - **better-sqlite3** - local SQLite database
-- **Node.js 24+** (sqlite driver requires a Node with prebuilt binaries)
+- **Node.js** (sqlite driver requires a Node with prebuilt binaries)
 
 ## Setup
 
@@ -28,7 +28,7 @@ npm start
 
 Then open http://localhost:3000
 
-### Development (backend only, API)
+### Development
 
 ```bash
 npm run dev
