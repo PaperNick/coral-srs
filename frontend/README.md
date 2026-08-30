@@ -39,6 +39,8 @@ npm run preview   # optional: preview the production build locally on :4173
 
 ## Modes
 
+Cards with no `readings` and no `meanings` are **self-graded**: instead of an input field, the card shows **Missed it** / **Got it** buttons so you decide whether you recalled it.
+
 ## Configuration
 
 Dev server port defaults to `5173` and proxies `/api` to `http://localhost:3000` (see `vite.config.js`).
@@ -51,10 +53,12 @@ Put them in `frontend/.env`, `frontend/.env.local`, or pass them on the command 
 
 | Shortcut            | Default | Env override          |
 | ------------------- | ------- | --------------------- |
-| Expand details (`e`)| `e`     | `VITE_KEY_EXPAND_DETAILS` |
+| Expand details      | `e`     | `VITE_KEY_EXPAND_DETAILS` |
+| Missed it           | `1`     | `VITE_KEY_MISSED_IT`  |
+| Got it              | `2`     | `VITE_KEY_GOT_IT`     |
 | Submit / Reveal / Next | `Enter` | - (not configurable)  |
 
 > Keys are matched case-insensitively against `KeyboardEvent.key`, so `p`, `P`, `' '` (space), `Spacebar`, etc. all work.
 > See `.env.example` for the available overrides.
 
-The on-screen shortcut hints (next to the Continue/Next button) automatically reflect the configured keys.
+The on-screen shortcut hints automatically reflect the configured keys.

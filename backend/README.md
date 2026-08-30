@@ -60,7 +60,7 @@ A correct answer advances one stage and schedules the next review; a wrong answe
 
 ## Testing
 
-They cover the Levenshtein similarity, answer grading (reading + meaning), and the SRS scheduling transitions.
+They cover the Levenshtein similarity, answer grading (reading, meaning, and self-grading), and the SRS scheduling transitions.
 
 ```bash
 npm test
@@ -71,3 +71,5 @@ npm test
 A typed answer is graded as **correct if it is at least 80% similar** (by Levenshtein edit distance) to an accepted answer - exact and case-insensitive matches always pass.
 
 Meaning answers compare the typed answer against each stored `meanings[]` entry as a full-string match, dropping common stopwords (`a`/`the`/`in`/`to`/etc.) and ignoring punctuation/case - so `middle` matches *In the middle* - while rejecting bare stopwords.
+
+Cards with no `readings` and no `meanings` are **self-graded**: the review answer endpoint takes a `recalled` flag (true = "Got it", false = "Missed it") instead of a typed input, and the user's accept/reject decision drives the SRS stage change.
