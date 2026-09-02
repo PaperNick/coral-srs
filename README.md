@@ -3,7 +3,7 @@
 [![CI](https://github.com/PaperNick/simple-srs/actions/workflows/ci.yml/badge.svg)](https://github.com/PaperNick/simple-srs/actions)
 
 - **Practice** - Endless, no-SRS stages
-- **SRS** - Lessons + stage-based reviews for vocabulary
+- **SRS** - Lessons + stage-based reviews
 
 ## Demo
 
@@ -70,8 +70,8 @@ Open http://localhost:3000
 
 ## Notes
 
-- Keyboard shortcuts are configurable via Vite env vars (see [`frontend/README.md`](frontend/README.md) and `frontend/.env.example`).
-- Formatting uses Prettier: `npm run format` formats everything. Use `format:backend`, `format:frontend`, `format:e2e`, `format:root` for just one scope.
+- Keyboard shortcuts are configurable via Vite env vars (see [frontend README](frontend/README.md) and `frontend/.env.example`).
+- Formatting uses Prettier: `npm run format` formats the whole monorepo. Use `format:backend`, `format:frontend`, `format:e2e`, `format:root` for just one scope.
 - A Husky pre-commit hook runs `npm run format` on every commit.
 
 ## Tests

@@ -17,7 +17,7 @@ npm install
 ## Run (development)
 
 ```bash
-npm start      # same as: npm run dev
+npm start
 # or
 npm run dev
 ```
@@ -26,15 +26,18 @@ Vite serves the app at http://localhost:5173 and proxies `/api/*` requests to `h
 
 ## Build (production)
 
+Output a static bundle to `dist/`:
+
 ```bash
 npm run build
 ```
 
-Outputs a static bundle to `dist/`.
-The backend serves this folder directly at http://localhost:3000, so in production you only need to run the backend.
+The backend serves `dist/` directly at http://localhost:3000, so in production you only need to run the backend.
+
+Preview the production build locally on `:4173`:
 
 ```bash
-npm run preview   # optional: preview the production build locally on :4173
+npm run preview
 ```
 
 ## Modes
@@ -43,8 +46,8 @@ Cards with no `readings` and no `meanings` are **self-graded**: instead of an in
 
 ## Configuration
 
-Dev server port defaults to `5173` and proxies `/api` to `http://localhost:3000` (see `vite.config.js`).
-Adjust the proxy target there for a different backend port.
+Dev server port defaults to `5173` and reads from `FRONTEND_PORT` env var. Proxies `/api` requests to `http://localhost:3000` (see `vite.config.js`).
+Adjust the proxy target via `BACKEND_PORT` env var.
 
 ## Keyboard shortcuts
 
