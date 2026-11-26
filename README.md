@@ -7,7 +7,7 @@
 
 ## Demo
 
-[Demo video](https://github.com/user-attachments/assets/d4f999bc-cf6e-48f9-8814-e360e07f90bd)
+[Demo video](https://github.com/user-attachments/assets/eb05010b-b956-4834-b288-8e3da47779c8)
 
 Monorepo with three projects:
 
