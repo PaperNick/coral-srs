@@ -40,6 +40,16 @@ Preview the production build locally on `:4173`:
 npm run preview
 ```
 
+## Tests
+
+Vitest unit tests for the pure functions:
+
+```bash
+npm test
+# or watch mode
+npm run test:watch
+```
+
 ## Modes
 
 Cards with no `readings` and no `meanings` are **self-graded**: instead of an input field, the card shows **Missed it** / **Got it** buttons so you decide whether you recalled it.
