@@ -36,3 +36,6 @@ frontend/.vite
 frontend/public-web/content/
 frontend/public-web/static/
 frontend/public-web/.nojekyll
+
+# Assembled GitHub Pages site (scripts/build-site.mjs)
+dist-site/

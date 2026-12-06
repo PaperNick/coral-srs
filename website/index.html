@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Coral SRS · Free spaced-repetition app for vocabulary</title>
+  <meta name="description" content="Coral SRS is a free, open-source spaced-repetition app for vocabulary. Short daily reviews, typed answers, native audio. Korean and Japanese decks built in; bring any language." />
+  <meta name="keywords" content="spaced repetition, SRS, vocabulary, flashcards, language learning, Korean, Japanese, Hangul, Hiragana, Katakana, open source" />
+  <meta name="author" content="PaperNick" />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://coralsrs.com/" />
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Coral SRS" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:url" content="https://coralsrs.com/" />
+  <meta property="og:title" content="Coral SRS · Build a reef of words" />
+  <meta property="og:description" content="Five minutes a day. A world that grows. A free, open-source spaced-repetition app for vocabulary in any language." />
+  <meta property="og:image" content="https://coralsrs.com/assets/og-image.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Coral SRS: Pippy the octopus waving next to the line 'Build a reef of words.'" />
+
+  <!-- Twitter / X -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Coral SRS · Build a reef of words" />
+  <meta name="twitter:description" content="Five minutes a day. A world that grows. A free, open-source spaced-repetition app for vocabulary in any language." />
+  <meta name="twitter:image" content="https://coralsrs.com/assets/og-image.png" />
+  <meta name="twitter:image:alt" content="Coral SRS: Pippy the octopus waving next to the line 'Build a reef of words.'" />
+
+  <meta name="theme-color" content="#A8D5CE" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#071A1F" media="(prefers-color-scheme: dark)" />
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "Coral SRS",
+      "url": "https://coralsrs.com/",
+      "image": "https://coralsrs.com/assets/og-image.png",
+      "description": "A free, open-source spaced-repetition app for vocabulary. Short daily reviews, typed answers, native audio. Korean and Japanese decks built in; bring any language.",
+      "applicationCategory": "EducationalApplication",
+      "operatingSystem": "Web",
+      "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+      "isAccessibleForFree": true,
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "codeRepository": "https://github.com/PaperNick/coral-srs",
+      "author": { "@type": "Person", "name": "PaperNick", "url": "https://github.com/PaperNick" }
+    }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@700;800&family=Plus+Jakarta+Sans:wght@400;500;700;800&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+JP:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/landing.css" />
+  <script>
+    ;(function () {
+      var t = localStorage.getItem('coral-theme')
+      if (t !== 'dark' && t !== 'light') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+      document.documentElement.dataset.theme = t
+    })()
+  </script>
+</head>
+<body>
+    <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+    <symbol id="dm-meaning" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M4 5.5h16a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V17.5H4A1.5 1.5 0 0 1 2.5 16V7A1.5 1.5 0 0 1 4 5.5Z"/><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M6.5 14.5 8.6 9l2.1 5.5M7.2 12.8h2.8"/><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M16.8 11.2v3.3M16.8 12.9a1.7 1.7 0 1 1-3.4 0 1.7 1.7 0 0 1 3.4 0Z"/></symbol>
+    <symbol id="dm-reading" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M3 12h1.5M6.5 8.5v7M10 5v14M13.5 8v8M17 10v4M20.5 12h.5"/></symbol>
+    <symbol id="dm-enter" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6" d="M19 5v7a3 3 0 0 1-3 3H6m0 0 4-4m-4 4 4 4"/></symbol>
+    <symbol id="dm-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.8" d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="dm-x" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6" d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="dm-retry" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6" d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v4h4"/></symbol>
+    <symbol id="dm-speaker" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M15.5 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
+  </svg>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <!-- ================= HERO ================= -->
+  <header class="hero">
+    <div class="wrap">
+      <div class="nav-slot" id="navSlot">
+        <nav class="nav" id="siteNav" aria-label="Main">
+          <a class="brand" href="#top" aria-label="Coral SRS home">
+            <img class="on-light" src="assets/lockup.svg" alt="Coral SRS" />
+            <img class="on-dark" src="assets/lockup-dark.svg" alt="Coral SRS" />
+          </a>
+          <div class="nav-links" id="navMenu">
+            <a href="#how">How it works</a>
+            <a href="#decks">Decks</a>
+            <a href="#features">Features</a>
+            <a href="#community">Community</a>
+            <a href="#open">Open source</a>
+            <a class="btn primary mobile-cta" href="app/">Start learning</a>
+          </div>
+          <div class="nav-actions">
+            <button class="icon-btn" id="themeToggle" type="button" aria-label="Toggle dark theme">
+              <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A7.5 7.5 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z" fill="currentColor"/></svg>
+              <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5" fill="currentColor"/></svg>
+            </button>
+            <a class="btn primary small" href="app/">Start learning</a>
+            <button class="icon-btn nav-toggle" id="navToggle" type="button" aria-controls="navMenu" aria-expanded="false" aria-label="Open menu">
+              <svg class="menu" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+              <svg class="close" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+            </button>
+          </div>
+        </nav>
+      </div>
+
+      <div class="hero-grid" id="top">
+        <div class="hero-copy">
+          <p class="eyebrow">Free · open source · no account</p>
+          <h1>Build a reef<br />of words<span class="dot">.</span></h1>
+          <p class="lead">Coral SRS brings each word back right before you’d forget it. Short daily reviews, typed answers, native audio. Layer by layer, a new language starts to hold.</p>
+          <div class="cta-row">
+            <a class="btn primary" href="app/">Start learning, it’s free</a>
+            <a class="btn ghost" href="#how">See how it works</a>
+          </div>
+          <p class="fine">Runs in your browser. Your progress stays on your device.</p>
+        </div>
+
+        <!-- Live demo: real words + audio, the app's grading rules, the app's new card UI -->
+        <div class="hero-demo">
+          <p class="demo-caption"><b>Try it</b> · 5 Korean words · type your answer</p>
+          <section class="demo" id="demo" aria-label="Try Coral SRS: a five-word review" data-state="ask">
+            <div class="dm-bar">
+              <div class="dm-segs" id="demo-segs" role="img" aria-label="Words this session"></div>
+              <span class="dm-count" id="demo-count">1 <small>/ 5</small></span>
+            </div>
+            <div class="dm-stage">
+            <article class="dm-card meaning" id="demo-card">
+              <div class="dm-face">
+                <span class="dm-tag"><svg class="dm-ic"><use id="demo-tag-icon" href="#dm-meaning"/></svg><span id="demo-kind">Meaning</span></span>
+                <button class="dm-listen" id="demo-listen" type="button" hidden><svg class="dm-ic"><use href="#dm-speaker"/></svg>Listen <kbd>P</kbd></button>
+                <div class="dm-word" id="demo-word" lang="ko">봄</div>
+                <div class="dm-prompt" id="demo-prompt">What does it mean?</div>
+              </div>
+              <form class="dm-body" id="demo-form" autocomplete="off">
+                <div class="dm-field" id="demo-field">
+                  <span class="dm-glyph"><svg class="dm-ic"><use id="demo-glyph-icon" href="#dm-meaning"/></svg></span>
+                  <label class="sr-only" for="demo-input">Your answer</label>
+                  <input id="demo-input" type="text" placeholder="in English…" spellcheck="false" autocapitalize="off" />
+                  <button class="dm-go" id="demo-check" type="submit" aria-label="Check"><svg class="dm-ic"><use href="#dm-enter"/></svg></button>
+                  <span class="dm-mark" id="demo-mark" hidden></span>
+                </div>
+                <div class="dm-result" id="demo-result" aria-live="polite" hidden></div>
+                <button class="dm-show" id="demo-show" type="button">Show me</button>
+                <button class="btn primary dm-next" id="demo-next" type="submit" hidden>Continue <kbd>Enter</kbd></button>
+                <p class="dm-hint" id="demo-hint"></p>
+              </form>
+            </article>
+            <div class="demo-summary off" id="demo-summary" aria-hidden="true">
+              <div class="dm-buds" id="demo-buds" role="img"></div>
+              <h3>Your reef grew.</h3>
+              <p id="demo-summary-text"></p>
+              <div class="cta-row">
+                <a class="btn primary" href="app/">Keep building</a>
+                <button class="btn ghost" id="demo-again" type="button">Try again</button>
+              </div>
+            </div>
+            </div>
+            <span id="demo-play" data-key="P" hidden></span>
+          </section>
+          <img class="demo-pip" id="demo-pip" src="assets/pippy-curious.svg" alt="" />
+        </div>
+      </div>
+    </div>
+    <div class="shore" aria-hidden="true"></div>
+  </header>
+
+  <main id="main">
+    <!-- ================= HOW IT WORKS ================= -->
+    <section id="how" class="sec shell">
+      <div class="wrap">
+        <div class="sec-head">
+          <p class="eyebrow">How it works</p>
+          <h2>Small reviews.<br />Words that hold.</h2>
+          <p class="lead">A reef is built by tiny animals over time. Memory works the same way: short repetitions, spaced out, become knowledge you can stand on.</p>
+        </div>
+        <div class="steps">
+          <article class="step">
+            <img src="assets/pippy-study.svg" alt="" />
+            <span class="num">1</span>
+            <h3>Meet new words</h3>
+            <p>A lesson shows you a handful of words with their meaning, reading and native audio.</p>
+          </article>
+          <article class="step">
+            <img src="assets/pippy-aha.svg" alt="" />
+            <span class="num">2</span>
+            <h3>Type to remember</h3>
+            <p>Reviews ask for the meaning and the reading. You type the answer, because recalling beats recognising. Small typos still count.</p>
+          </article>
+          <article class="step">
+            <img src="assets/pippy-bud.svg" alt="" />
+            <span class="num">3</span>
+            <h3>Watch it hold</h3>
+            <p>Each right answer pushes the next review further out. Miss one and it comes back sooner. No penalty, no guilt.</p>
+          </article>
+        </div>
+
+        <div class="ladder-card">
+          <div>
+            <h3>From 1h to 20d, then it’s yours.</h3>
+            <p class="muted">Every word climbs 8 steps. The gaps grow each time it sticks. Clear the last one and it becomes a <b>reef word</b>. You can change every step per deck.</p>
+          </div>
+          <!-- step positions: each gap grows with the real interval it covers: gap = 1 + (hours between steps)^0.3, scaled to 0-0.86; the reef word sits at 1 -->
+          <ol class="ladder" aria-label="Review intervals: 1h, 4h, 8h, 1d, 2d, 5d, 10d, 20d"><li style="--x:0.0"><img src="assets/coral-bud.svg" alt="" style="--s:0.55" /><span>1h</span></li><li style="--x:0.074"><img src="assets/coral-bud.svg" alt="" style="--s:0.63" /><span>4h</span></li><li style="--x:0.152"><img src="assets/coral-bud.svg" alt="" style="--s:0.70" /><span>8h</span></li><li style="--x:0.254"><img src="assets/coral-bud.svg" alt="" style="--s:0.78" /><span>1d</span></li><li style="--x:0.365"><img src="assets/coral-bud.svg" alt="" style="--s:0.85" /><span>2d</span></li><li style="--x:0.508"><img src="assets/coral-bud.svg" alt="" style="--s:0.93" /><span>5d</span></li><li style="--x:0.669"><img src="assets/coral-bud.svg" alt="" style="--s:1.00" /><span>10d</span></li><li style="--x:0.86"><img src="assets/coral-bud.svg" alt="" style="--s:1.08" /><span>20d</span></li><li class="reef" style="--x:1"><img src="assets/pippy-bud.svg" alt="" /><span>reef word</span></li></ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= DECKS ================= -->
+    <section id="decks" class="sec waved">
+      <div class="wrap">
+        <div class="sec-head">
+          <p class="eyebrow">Tide pools</p>
+          <h2>5,733 cards,<br />ready on day one.</h2>
+          <p class="lead">Start with Korean or Japanese: alphabets for endless practice, and the 5,477 most common Korean words for smart review.</p>
+        </div>
+        <div class="decks">
+
+        <article class="deck">
+          <div class="deck-art" lang="ko">ㄱ ㄴ ㄷ</div>
+          <div class="deck-meta"><span class="chip ">Practice</span><span>Korean</span></div>
+          <h3>Hangul Alphabet</h3>
+          <p>Endless practice at your own pace. Type the reading, hear every one.</p>
+          <div class="deck-count"><span class="dc-main"><b>40</b> characters</span></div>
+        </article>
+        <article class="deck">
+          <div class="deck-art" lang="ko">것 하다</div>
+          <div class="deck-meta"><span class="chip hot">Smart review</span><span>Korean</span></div>
+          <h3>Korean Words</h3>
+          <p>Lessons, then reviews that come back right before you would forget.</p>
+          <div class="deck-count"><span class="dc-main"><b>5,477</b> words</span></div>
+        </article>
+        <article class="deck">
+          <div class="deck-art" lang="ja">あ い う</div>
+          <div class="deck-meta"><span class="chip ">Practice</span><span>Japanese</span></div>
+          <h3>Hiragana</h3>
+          <p>Endless practice at your own pace. Type the reading, hear every one.</p>
+          <div class="deck-count"><span class="dc-main"><b>108</b> characters</span></div>
+        </article>
+        <article class="deck">
+          <div class="deck-art" lang="ja">ア イ ウ</div>
+          <div class="deck-meta"><span class="chip ">Practice</span><span>Japanese</span></div>
+          <h3>Katakana</h3>
+          <p>Endless practice at your own pace. Type the reading, hear every one.</p>
+          <div class="deck-count"><span class="dc-main"><b>108</b> characters</span></div>
+        </article>
+          <article class="deck add">
+            <div class="deck-art" aria-hidden="true">ñ ش क</div>
+            <div class="deck-meta"><span class="chip">Any language</span></div>
+            <h3>Community decks</h3>
+            <p>Anyone can make a deck for any language and share it.</p>
+            <a class="deck-count link" href="#community">Find or share one →</a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= TWO MODES ================= -->
+    <section class="sec">
+      <div class="wrap modes">
+        <article class="mode water">
+          <img src="assets/pippy-listen.svg" alt="" />
+          <div>
+            <p class="eyebrow ink">Practice</p>
+            <h3>Endless, at your pace.</h3>
+            <p>No schedule, no pressure. Type the reading, hear it, go again. Your right answers, misses and current run tally up as you go. Perfect for learning an alphabet.</p>
+          </div>
+        </article>
+        <article class="mode ink">
+          <img src="assets/pippy-happy.svg" alt="" />
+          <div>
+            <p class="eyebrow">Smart review</p>
+            <h3>Lessons, then reviews that stick.</h3>
+            <p>Learn new words, then review them on a schedule that adapts to you. See what’s new, what you’re learning and what’s due right now.</p>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ================= FEATURES ================= -->
+    <section id="features" class="sec shell waved">
+      <div class="wrap">
+        <div class="sec-head">
+          <p class="eyebrow">Made for focus</p>
+          <h2>One card.<br />One next step.</h2>
+        </div>
+        <div class="features">
+          <article class="feature">
+            <div class="f-icon">⌨</div>
+            <h3>Keyboard first</h3>
+            <p><kbd>Enter</kbd> to check and move on, <kbd>P</kbd> to listen, <kbd>E</kbd> for details, <kbd>1</kbd> / <kbd>2</kbd> to grade yourself. Your hands never leave the keys.</p>
+          </article>
+          <article class="feature">
+            <div class="f-icon">▶</div>
+            <h3>Native audio</h3>
+            <p>Hear words and characters with a single key, when a word has audio. It can play by itself after you answer, so the shape and the sound grow together.</p>
+          </article>
+          <article class="feature">
+            <div class="f-icon">≈</div>
+            <h3>Forgiving answers</h3>
+            <p>Typos within reason count. “The”, “a” and “to” are optional. You’re tested on the word, not your spelling of English.</p>
+          </article>
+          <article class="feature">
+            <div class="f-icon">⇅</div>
+            <h3>Your schedule</h3>
+            <p>Rename, add or remove review steps and set your own intervals, per deck. The defaults are a solid start.</p>
+          </article>
+          <article class="feature">
+            <div class="f-icon">◎</div>
+            <h3>Private by default</h3>
+            <p>No account and no tracking. Your progress stays on your device.</p>
+          </article>
+          <article class="feature">
+            <div class="f-icon">한</div>
+            <h3>Any script</h3>
+            <p>Hangul, kana, kanji and beyond. Big, clear characters with room to breathe, in a calm, flat design.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= ANY LANGUAGE ================= -->
+    <section id="community" class="sec">
+      <div class="wrap">
+        <div class="community">
+          <div class="community-copy">
+            <p class="eyebrow">Community decks</p>
+            <h2>Every language.<br />Made by learners.</h2>
+            <p class="lead">Coral SRS is open source, and so are its decks. Anyone can make a deck for any language and share it with everyone else.</p>
+
+            <div class="langs">
+              <p class="label">Comes with</p>
+              <ul class="lang-row">
+                <li class="lang"><span lang="ko">한</span>Korean</li>
+                <li class="lang"><span lang="ja">あ</span>Japanese</li>
+              </ul>
+              <p class="label">Your language next?</p>
+              <ul class="lang-row">
+                <li class="lang next"><span lang="es">ñ</span>Spanish</li>
+                <li class="lang next"><span lang="ar">ش</span>Arabic</li>
+                <li class="lang next"><span lang="hi">क</span>Hindi</li>
+                <li class="lang next"><span lang="th">ก</span>Thai</li>
+                <li class="lang next"><span lang="ru">Ж</span>Russian</li>
+                <li class="lang next"><span lang="el">Ω</span>Greek</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="community-code">
+            <pre class="code" aria-label="Example deck item"><span class="code-file">my-deck.json · one item</span>{
+  "type": "vocabulary",
+  "characters": "봄",
+  "meanings": ["Spring"],
+  "readings": ["bom"],
+  "level": 1,
+  "audio": "/static/audio/…/0928.mp3"
+}</pre>
+            <pre class="code" aria-label="Example deck registration"><span class="code-file">datasets.json · register it</span>{
+  "id": "my-deck",
+  "name": "My Deck",
+  "language": "ko",
+  "file": "korean/my-deck.json",
+  "mode": "srs",
+  "type": "vocabulary"
+}</pre>
+          </div>
+        </div>
+
+        <ol class="contribute">
+          <li>
+            <span class="num">1</span>
+            <h3>Write it</h3>
+            <p>A deck is one JSON file: characters, meanings, readings and optional audio. Words, letters, kanji, phrases: anything you want to remember.</p>
+          </li>
+          <li>
+            <span class="num">2</span>
+            <h3>Add it</h3>
+            <p>Register it in <code>datasets.json</code> and it shows up as a deck. Choose endless practice or smart review with your own steps.</p>
+          </li>
+          <li>
+            <span class="num">3</span>
+            <h3>Share it</h3>
+            <p>Open a pull request to <a class="text-link" href="https://github.com/PaperNick/coral-srs"><b>coral-srs</b></a>, the community deck library, so every learner of your language can use it.</p>
+          </li>
+        </ol>
+
+        <div class="community-cta">
+          <img src="assets/pippy-wave.svg" alt="" />
+          <div>
+            <h3>Browse and share decks</h3>
+            <p class="muted">The community library lives on GitHub. Free, open and growing one deck at a time.</p>
+          </div>
+          <div class="cta-row">
+            <a class="btn primary" href="https://github.com/PaperNick/coral-srs">Browse community decks</a>
+            <a class="btn ghost" href="https://github.com/PaperNick/coral-srs">How to make a deck</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= OPEN SOURCE ================= -->
+    <section id="open" class="sec water waved">
+      <div class="wrap open">
+        <img class="open-pip" src="assets/pippy-wink.svg" alt="" />
+        <div>
+          <p class="eyebrow ink">Open source</p>
+          <h2>Free. Yours.<br />Open source.</h2>
+          <p class="lead">Licensed under the GPL-3.0. The code is on GitHub. Run it one of two ways:</p>
+          <div class="run-modes">
+            <div class="run-mode">
+              <h3>In the browser</h3>
+              <p>No server. Decks and audio ship with the app, and progress is saved in your browser (IndexedDB). Host it on any static site.</p>
+            </div>
+            <div class="run-mode">
+              <h3>With a server</h3>
+              <p>A small Node backend with SQLite and a REST API. Your progress lives in one database file you control.</p>
+            </div>
+          </div>
+          <pre class="code small"><span class="code-file">terminal</span>npm ci
+npm --prefix frontend ci
+npm start</pre>
+          <div class="cta-row">
+            <a class="btn primary" href="https://github.com/PaperNick/coral-srs">View on GitHub</a>
+            <a class="btn ghost" href="https://ko-fi.com/papernick">Support on Ko-fi</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= FINAL CTA ================= -->
+    <section class="sec deep waved">
+      <div class="wrap final">
+        <img src="assets/pippy-lantern.svg" alt="" />
+        <h2>The shore is just<br />the beginning.</h2>
+        <p class="lead">Five minutes a day. A world that grows.</p>
+        <a class="btn primary" href="app/">Start building your reef</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap">
+      <img src="assets/lockup-dark.svg" alt="Coral SRS" />
+      <nav aria-label="Footer">
+        <a href="app/">Open the app</a>
+        <a href="https://github.com/PaperNick/coral-srs">GitHub</a>
+        <a href="https://github.com/PaperNick/coral-srs">Community decks</a>
+        <a href="https://ko-fi.com/papernick">Ko-fi</a>
+      </nav>
+      <p>Free and open source under the GPL-3.0 license.</p>
+    </div>
+  </footer>
+
+  <script type="application/json" id="demo-words">[{"characters": "봄", "meanings": ["Spring"], "readings": ["bom"], "audio": "audio/0928.mp3", "question": "meaning"}, {"characters": "바다", "meanings": ["Sea"], "readings": ["bada"], "audio": "audio/0479.mp3", "question": "reading"}, {"characters": "하늘", "meanings": ["The sky"], "readings": ["haneul"], "audio": "audio/0345.mp3", "question": "meaning"}, {"characters": "물", "meanings": ["Water"], "readings": ["mul"], "audio": "audio/0166.mp3", "question": "reading"}, {"characters": "사랑", "meanings": ["Love"], "readings": ["sarang"], "audio": "audio/0371.mp3", "question": "meaning"}]</script>
+  <script src="js/main.js"></script>
+</body>
+</html>

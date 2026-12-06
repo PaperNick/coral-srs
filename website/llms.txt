@@ -1,0 +1,44 @@
+# Coral SRS
+
+> Coral SRS is a free, open-source spaced-repetition app for learning vocabulary. Short daily reviews, typed answers, native audio, and decks for any language.
+
+Coral SRS is a dataset-driven practice and spaced-repetition app. It ships with Korean and Japanese decks, runs entirely in the browser in web mode, and requires no account or tracking. The project is licensed under GPL-3.0.
+
+- Website: https://coralsrs.com/
+- App: https://coralsrs.com/app/
+- Source code: https://github.com/PaperNick/coral-srs
+
+## Start
+
+- [Home](https://coralsrs.com/): What Coral SRS is, a five-word live demo, and an overview of the decks and modes.
+- [Open the app](https://coralsrs.com/app/): The free web app. Progress is saved locally in the browser with IndexedDB.
+- [GitHub repository](https://github.com/PaperNick/coral-srs): Source code, issues, documentation, and deck contributions.
+
+## Learn more
+
+- [How it works](https://coralsrs.com/#how): Lessons, typed reviews, and the eight-step schedule from 1 hour to 20 days.
+- [Decks](https://coralsrs.com/#decks): Built-in Korean and Japanese decks and how to add a community deck.
+- [Features](https://coralsrs.com/#features): Keyboard-first reviews, native audio, forgiving answer grading, custom SRS intervals, and local-first progress.
+- [Community decks](https://coralsrs.com/#community): Decks are plain JSON and anyone can contribute one for any language.
+- [Open source](https://coralsrs.com/#open): Web mode with IndexedDB or server mode with SQLite and a REST API.
+
+## Facts
+
+- Built-in decks: Hangul Alphabet (40 characters, practice), Korean Words (5,477 words, spaced repetition), Hiragana (108 characters, practice), and Katakana (108 characters, practice). 5,733 cards total.
+- Two modes: **Practice** is endless and self-paced, with no schedule. **Smart review** adds lessons and stage-based spaced repetition.
+- Default review intervals: 1h, 4h, 8h, 1d, 2d, 5d, 10d, and 20d. Intervals and stage names can be changed per deck.
+- Datasets are JSON files registered in `data/datasets.json`. Each entry defines a deck's name, language, mode, type, description, and optional SRS stages.
+- Native audio plays for words that have an audio file. Small typos count as correct, and English stopwords such as "the", "a", and "to" are optional.
+- Web mode stores progress in the browser with IndexedDB and needs no server. Server mode uses an Express API with SQLite and ships as a static frontend plus a small Node backend.
+- Keyboard shortcuts: Enter to check and continue, P to listen, E for details, and 1/2 to self-grade.
+- License: GNU General Public License v3.0.
+
+## Documentation
+
+- [README](https://github.com/PaperNick/coral-srs#readme): Install, run, dataset format, SRS configuration, and tests.
+- [Dataset sources](https://github.com/PaperNick/coral-srs/blob/main/docs/dataset-sources.md): Where the built-in Korean and Japanese deck data comes from.
+- [Storage abstraction](https://github.com/PaperNick/coral-srs/blob/main/docs/storage-abstraction.md): How the app switches between IndexedDB and the SQLite-backed API.
+
+## Support
+
+- [Ko-fi](https://ko-fi.com/papernick): Optional support for the project.
