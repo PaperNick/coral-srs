@@ -18,3 +18,6 @@ e2e/blob-report/
 # Prod builds
 frontend/dist
 frontend/.vite
+
+# Assembled GitHub Pages site (scripts/build-site.mjs)
+dist-site/

@@ -1,0 +1,149 @@
+/* ============================================================
+   Coral SRS: brand tokens (v2, flat)
+   Eight paints + night neutrals. Flat fills only:
+   no gradients, no shadows, no glows, no outlines.
+   ============================================================ */
+
+:root {
+  /* ---------- Paints ---------- */
+  --paint-ink: #123b44;
+  --paint-sea: #2e6f73;
+  --paint-foam: #a8d5ce;
+  --paint-shell: #fbf1e8;
+  --paint-coral: #e8795a;
+  --paint-clay: #b94a33;
+  --paint-peach: #f4a98c;
+  --paint-sun: #f2b84b;
+
+  /* ---------- Neutrals ---------- */
+  --neutral-paper: #fffcf8;
+  --neutral-white: #ffffff;
+  --neutral-line: #eadfd3;
+  --neutral-reef: #14363d;
+  --neutral-trench: #0f2a30;
+  --neutral-abyss: #071a1f;
+
+  /* ---------- Semantic · light ---------- */
+  --color-bg: var(--neutral-paper);
+  --color-surface: var(--neutral-white);
+  --color-panel: var(--paint-shell);
+  --color-water: var(--paint-foam);
+  --color-inverse: var(--paint-ink);
+
+  --color-text: var(--paint-ink);            /* 11.8:1 on paper */
+  --color-text-secondary: var(--paint-sea);  /* 5.6:1 on paper */
+  --color-text-inverse: var(--paint-shell);
+  --color-border: var(--neutral-line);
+
+  --color-primary: var(--paint-clay);        /* CTA */
+  --color-on-primary: var(--neutral-white);  /* 5.1:1 */
+  --color-accent: var(--paint-coral);        /* small accents, Pippy; never white text on it */
+  --color-link: var(--paint-sea);
+
+  --color-correct: var(--paint-sea);        /* always pair with ✓ */
+  --color-not-yet: var(--paint-clay);       /* always pair with ↺, never "wrong" */
+  --color-reward: var(--paint-sun);
+  --color-progress: var(--paint-coral);
+  --color-progress-track: var(--paint-foam);
+  --color-focus: var(--paint-sea);
+
+  /* ---------- Depth zones (flat bands with wavy edges, never a gradient) ---------- */
+  --depth-shore: var(--paint-shell);
+  --depth-sunlight: var(--paint-foam);
+  --depth-shallows: var(--paint-sea);
+  --depth-twilight: var(--paint-ink);
+  --depth-midnight: var(--neutral-trench);
+  --depth-abyss: var(--neutral-abyss);
+  --wave-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 22' preserveAspectRatio='none'%3E%3Cpath d='M0 11C20 0 60 0 80 11S140 22 160 11V22H0Z'/%3E%3C/svg%3E");
+  --wave-height: 22px;
+
+  /* ---------- Typography ---------- */
+  --font-display: 'Gabarito', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-body: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-cjk: 'Noto Sans KR', 'Noto Sans JP', 'Apple SD Gothic Neo', 'Hiragino Sans', sans-serif;
+  --font-arabic: 'Noto Sans Arabic', 'Noto Naskh Arabic', 'Geeza Pro', 'Segoe UI', sans-serif;
+  --font-devanagari: 'Noto Sans Devanagari', 'Nirmala UI', sans-serif;
+  --font-thai: 'Noto Sans Thai', 'Thonburi', sans-serif;
+  --font-hebrew: 'Noto Sans Hebrew', 'David', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --text-display-xl: clamp(3.75rem, 6vw + 1rem, 6rem); /* 60-96 */
+  --text-display-l: clamp(3.25rem, 4.5vw + 1rem, 4.5rem); /* 52-72 */
+  --text-h1: 2.75rem; /* 44 */
+  --text-h2: 2.25rem; /* 36 */
+  --text-h3: 1.625rem; /* 26 */
+  --text-body-l: 1.375rem; /* 22 */
+  --text-body: 1.25rem; /* 20 */
+  --text-small: 1.125rem; /* 18 */
+  --text-caption: 1rem; /* 16 */
+  --text-overline: 0.875rem; /* 14 */
+
+  --leading-display: 1.02;
+  --leading-heading: 1.1;
+  --leading-body: 1.6;
+  --leading-cjk: 1.8;
+  --tracking-display: -0.03em;
+  --tracking-heading: -0.02em;
+  --tracking-overline: 0.12em;
+  --weight-regular: 400;
+  --weight-bold: 700;
+  --weight-extrabold: 800;
+
+  /* ---------- Spacing ---------- */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+  --space-20: 5rem;
+
+  /* ---------- Shape (rounded everywhere, no shadows) ---------- */
+  --radius-sm: 10px;
+  --radius-md: 14px;   /* buttons, inputs */
+  --radius-lg: 18px;   /* small cards */
+  --radius-xl: 28px;   /* cards, panels */
+  --radius-pill: 999px;
+  --border-width: 2px; /* dividers and inputs only; never around illustrations */
+
+  /* ---------- Motion ---------- */
+  --motion-fast: 160ms;
+  --motion-base: 240ms;
+  --motion-celebration: 600ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  /* ---------- Layout ---------- */
+  --layout-max: 1180px;
+  --layout-reading: 68ch;
+  --tap-min: 48px;
+}
+
+/* ---------- Semantic · dark ---------- */
+html.dark,
+[data-theme='dark'] {
+  --color-bg: var(--neutral-abyss);
+  --color-surface: var(--neutral-trench);
+  --color-panel: var(--neutral-reef);
+  --color-water: var(--paint-sea);
+  --color-inverse: var(--paint-shell);
+
+  --color-text: var(--paint-shell);           /* 16.0:1 on abyss */
+  --color-text-secondary: var(--paint-foam);  /* 11.1:1 on abyss */
+  --color-text-inverse: var(--paint-ink);
+  --color-border: #23464b;
+
+  --color-primary: var(--paint-coral);
+  --color-on-primary: var(--neutral-abyss);   /* 6.2:1 */
+  --color-accent: var(--paint-coral);
+  --color-link: var(--paint-foam);
+
+  --color-correct: var(--paint-foam);
+  --color-not-yet: var(--paint-peach);
+  --color-progress-track: var(--neutral-reef);
+  --color-focus: var(--paint-foam);
+}
