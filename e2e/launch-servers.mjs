@@ -23,7 +23,7 @@ const ROOT = path.resolve(currentDir, '..')
  ** of the real app data.
  */
 const DATA_DIR = path.join(ROOT, 'e2e', 'data')
-const TEST_DB = path.join(os.tmpdir(), 'simple-srs-e2e.sqlite')
+const TEST_DB = path.join(os.tmpdir(), 'coral-srs-e2e.sqlite')
 
 // Run on dedicated ports so the suite never clashes with a running dev server.
 const BACKEND_PORT = process.env.BACKEND_PORT || '3100'
@@ -93,7 +93,7 @@ resetTestDatabase()
 const env = {
   ...process.env,
   DATA_DIR,
-  SIMPLE_SRS_DB: TEST_DB,
+  CORAL_SRS_DB: TEST_DB,
   APP_MODE: 'server', // web is the app default; e2e runs the SQLite/API mode
   BACKEND_PORT, // backend listens on this; frontend proxies to it
   FRONTEND_PORT, // frontend vite dev server port

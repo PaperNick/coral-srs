@@ -217,7 +217,7 @@ export class IndexedDbStorage implements Storage {
   private db: IDBDatabase | null = null
   private opening: Promise<void> | null = null
 
-  constructor(private readonly name = 'simple-srs') {}
+  constructor(private readonly name = 'coral-srs') {}
 
   async init(): Promise<void> {
     if (this.db) {

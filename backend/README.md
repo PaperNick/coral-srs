@@ -1,6 +1,6 @@
-# Simple SRS - Backend
+# Coral SRS - Backend
 
-Express + SQLite API that powers Simple SRS. It exposes the REST endpoints and runs the spaced-repetition (SRS) scheduling for vocabulary, plus the no-SRS character practice grader.
+Express + SQLite API that powers Coral SRS. It exposes the REST endpoints and runs the spaced-repetition (SRS) scheduling for vocabulary, plus the no-SRS character practice grader.
 
 ## Stack
 
@@ -39,10 +39,10 @@ This auto-reloads (`tsx watch`). The API is served on http://localhost:3000
 ### Port & env
 
 - Port defaults to `3000` - override with `BACKEND_PORT`.
-- DB path defaults to `data/simple_srs.sqlite` - override with `SIMPLE_SRS_DB`.
+- DB path defaults to `data/coral_srs.sqlite` - override with `CORAL_SRS_DB`.
 
 ```bash
-BACKEND_PORT=8080 SIMPLE_SRS_DB=/tmp/srs.sqlite npm start
+BACKEND_PORT=8080 CORAL_SRS_DB=/tmp/srs.sqlite npm start
 ```
 
 ## Datasets
@@ -88,7 +88,7 @@ All deck files share **one unified item schema**:
 
 The `audio` path points at the local MP3 under `data/static/`.
 
-On first start, the backend creates the local database (`data/simple_srs.sqlite`) and imports each dataset deck file (one row per entry), tagging it with its `deck` id.
+On first start, the backend creates the local database (`data/coral_srs.sqlite`) and imports each dataset deck file (one row per entry), tagging it with its `deck` id.
 Add a new deck by adding a JSON file + an entry in `datasets.json` and it will appear in the app.
 
 You can also add a single word at runtime (the `dataset` field is required):

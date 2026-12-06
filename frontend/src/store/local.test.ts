@@ -90,7 +90,7 @@ let databaseCounter = 0
 let storage: IndexedDbStorage | null = null
 
 function newStorage(name?: string): IndexedDbStorage {
-  return new IndexedDbStorage(name ?? `simple-srs-local-test-${databaseCounter++}`)
+  return new IndexedDbStorage(name ?? `coral-srs-local-test-${databaseCounter++}`)
 }
 
 afterEach(async () => {
@@ -194,7 +194,7 @@ describe('LocalStore', () => {
   })
 
   it('persists items and reviews across a reopen', async () => {
-    const name = `simple-srs-local-reopen-${databaseCounter++}`
+    const name = `coral-srs-local-reopen-${databaseCounter++}`
     storage = newStorage(name)
     const first = new LocalStore(storage, new MemorySource(), () => NOW)
 

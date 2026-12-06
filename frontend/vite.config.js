@@ -14,7 +14,7 @@ export default defineConfig(({ mode }) => {
     requested = mode
   }
   if (!APP_MODES.includes(requested)) {
-    console.warn(`[simple-srs] Unknown APP_MODE '${requested}'. Falling back to web mode.`)
+    console.warn(`[coral-srs] Unknown APP_MODE '${requested}'. Falling back to web mode.`)
   }
   const isServer = requested === 'server'
 

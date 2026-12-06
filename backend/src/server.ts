@@ -334,7 +334,7 @@ app.use((req: Request, res: Response, next: NextFunction) => {
 const server = app.listen(BACKEND_PORT, async () => {
   try {
     const stats = await service.stats()
-    console.log(`Simple SRS running at http://localhost:${BACKEND_PORT}`)
+    console.log(`Coral SRS running at http://localhost:${BACKEND_PORT}`)
     for (const ds of stats.datasets) {
       const extra =
         ds.mode === 'srs'

@@ -9,7 +9,7 @@ import type { Card, DatasetConfig, DatasetSummary } from '@shared/types'
 
 /**
  * HTTP-level tests for src/server.ts against a throwaway DB. We spawn the real
- * server as a child process (pointing SIMPLE_SRS_DB at a temp file) and hit the
+ * server as a child process (pointing CORAL_SRS_DB at a temp file) and hit the
  * public endpoints with fetch. This covers the routes that db.test.ts can't.
  * The dataset ids come from the running registry (/api/datasets), so the tests
  * are data-driven and don't hard-code any dataset name.
@@ -91,7 +91,7 @@ let srsDataset: DatasetSummary
 function waitForReady(timeoutMs = 30_000): Promise<void> {
   return new Promise((resolve, reject) => {
     const onData = (buf: Buffer) => {
-      if (buf.toString().includes('Simple SRS running')) {
+      if (buf.toString().includes('Coral SRS running')) {
         cleanup()
         resolve()
       }
@@ -119,7 +119,7 @@ before(async () => {
     process.execPath,
     ['--import', 'tsx', path.join(import.meta.dirname, '..', 'src', 'server.ts')],
     {
-      env: { ...process.env, SIMPLE_SRS_DB: TMP_DB, BACKEND_PORT: String(PORT), DATA_DIR },
+      env: { ...process.env, CORAL_SRS_DB: TMP_DB, BACKEND_PORT: String(PORT), DATA_DIR },
       stdio: ['ignore', 'pipe', 'pipe'],
     }
   )

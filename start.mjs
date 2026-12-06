@@ -61,7 +61,7 @@ const PROJECTS = isServer ? ['backend', 'frontend'] : ['frontend']
  * @returns {string}
  */
 function logPath(project) {
-  return path.join(os.tmpdir(), `simple-srs-${project}.log`)
+  return path.join(os.tmpdir(), `coral-srs-${project}.log`)
 }
 
 /**
@@ -188,7 +188,7 @@ async function start() {
     }
 
     shuttingDown = true
-    console.log(`\n[simple-srs] ${signal} - stopping servers...`)
+    console.log(`\n[coral-srs] ${signal} - stopping servers...`)
     for (const child of servers) {
       killTree(child)
     }
@@ -220,7 +220,7 @@ async function start() {
   servers.push(launchFrontend())
 
   if (!isServer) {
-    console.log(`\nSimple SRS (web mode) is running:`)
+    console.log(`\nCoral SRS (web mode) is running:`)
     console.log(`  Frontend UI: http://localhost:${FRONTEND_PORT}`)
     console.log(`  Storage: IndexedDB (no backend)`)
     console.log(`  Logs: ${logPath('frontend')}`)
@@ -228,7 +228,7 @@ async function start() {
     return
   }
 
-  console.log(`\nSimple SRS is running:`)
+  console.log(`\nCoral SRS is running:`)
   console.log(`  Backend API: http://localhost:${BACKEND_PORT}`)
   console.log(`  Frontend UI: http://localhost:${FRONTEND_PORT}`)
   console.log(`  Logs: ${logPath('backend')} | ${logPath('frontend')}`)

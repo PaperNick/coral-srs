@@ -1,6 +1,6 @@
-# Simple SRS - Frontend
+# Coral SRS - Frontend
 
-React + Vite single-page app that renders the Simple SRS UI: an endless practice mode (any dataset, e.g. the Hangul alphabet) and a spaced-repetition flow for SRS datasets.
+React + Vite single-page app that renders the Coral SRS UI: an endless practice mode (any dataset, e.g. the Hangul alphabet) and a spaced-repetition flow for SRS datasets.
 
 ## Stack
 
@@ -15,7 +15,7 @@ npm ci
 
 ## Run (development)
 
-Simple SRS can run in two modes:
+Coral SRS can run in two modes:
 
 - **Web mode** (default) - frontend only with bundled decks/audio and IndexedDB.
 - **Server mode** - frontend against the backend API on `http://localhost:3000`.

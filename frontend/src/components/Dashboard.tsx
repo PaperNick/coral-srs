@@ -66,7 +66,7 @@ export default function Dashboard({
   return (
     <div className="view">
       <h1 className="welcome">오늘도 화이팅!</h1>
-      <p className="subtitle">Simple SRS flashcards, spaced-repetition and practice learning.</p>
+      <p className="subtitle">Coral SRS flashcards, spaced-repetition and practice learning.</p>
 
       {datasets.map(dataset => (
         <section key={dataset.id} className="mode-card">

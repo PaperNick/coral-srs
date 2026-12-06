@@ -1,6 +1,6 @@
-# Simple SRS
+# Coral SRS
 
-[![CI](https://github.com/PaperNick/simple-srs/actions/workflows/ci.yml/badge.svg)](https://github.com/PaperNick/simple-srs/actions)
+[![CI](https://github.com/PaperNick/coral-srs/actions/workflows/ci.yml/badge.svg)](https://github.com/PaperNick/coral-srs/actions)
 
 A dataset-driven spaced-repetition and practice app for learning Vocabulary. Each dataset declared in `data/datasets.json` becomes its own deck:
 
@@ -19,7 +19,7 @@ Monorepo with three projects:
 
 ## Support
 
-Simple SRS is free and open source. If it helps you learn, you can support me:
+Coral SRS is free and open source. If it helps you learn, you can support me:
 
 [![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/papernick)
 
@@ -44,7 +44,7 @@ npm --prefix e2e ci
 
 ## Run (development)
 
-Simple SRS can run in two modes:
+Coral SRS can run in two modes:
 
 - **Web mode** (default) - frontend only with bundled decks/audio and browser IndexedDB (no backend).
 - **Server mode** - backend and frontend together with SQLite and the REST API.
@@ -219,3 +219,7 @@ npm --prefix e2e run install-browsers
 
 npm run test:e2e
 ```
+
+## License
+
+Coral SRS is licensed under the [GNU General Public License v3.0](LICENSE).

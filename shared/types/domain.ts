@@ -1,5 +1,5 @@
 /**
- * Shared domain types for Simple SRS.
+ * Shared domain types for Coral SRS.
  *
  * These describe the three core concepts the app is built on:
  *   - datasets (the registry entries that become decks in the UI)
