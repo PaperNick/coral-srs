@@ -8,13 +8,13 @@ describe('resolveAssetUrl', () => {
   })
 
   it('keeps absolute URLs unchanged', () => {
-    expect(resolveAssetUrl('https://example.com/a.mp3', '/simple-srs/')).toBe(
+    expect(resolveAssetUrl('https://example.com/a.mp3', '/coral-srs/')).toBe(
       'https://example.com/a.mp3'
     )
-    expect(resolveAssetUrl('//cdn.example.com/a.mp3', '/simple-srs/')).toBe(
+    expect(resolveAssetUrl('//cdn.example.com/a.mp3', '/coral-srs/')).toBe(
       '//cdn.example.com/a.mp3'
     )
-    expect(resolveAssetUrl('data:audio/mp3;base64,abc', '/simple-srs/')).toBe(
+    expect(resolveAssetUrl('data:audio/mp3;base64,abc', '/coral-srs/')).toBe(
       'data:audio/mp3;base64,abc'
     )
   })
@@ -24,20 +24,20 @@ describe('resolveAssetUrl', () => {
   })
 
   it('prefixes root-relative paths with a project-site base', () => {
-    expect(resolveAssetUrl('/static/audio/a.mp3', '/simple-srs/')).toBe(
-      '/simple-srs/static/audio/a.mp3'
+    expect(resolveAssetUrl('/static/audio/a.mp3', '/coral-srs/')).toBe(
+      '/coral-srs/static/audio/a.mp3'
     )
   })
 
   it('prefixes relative paths with the base', () => {
-    expect(resolveAssetUrl('static/audio/a.mp3', '/simple-srs/')).toBe(
-      '/simple-srs/static/audio/a.mp3'
+    expect(resolveAssetUrl('static/audio/a.mp3', '/coral-srs/')).toBe(
+      '/coral-srs/static/audio/a.mp3'
     )
   })
 
   it('normalizes a base without a trailing slash', () => {
-    expect(resolveAssetUrl('/static/audio/a.mp3', '/simple-srs')).toBe(
-      '/simple-srs/static/audio/a.mp3'
+    expect(resolveAssetUrl('/static/audio/a.mp3', '/coral-srs')).toBe(
+      '/coral-srs/static/audio/a.mp3'
     )
   })
 })

@@ -1,7 +1,7 @@
 /** Absolute URLs (scheme or protocol-relative). */
 const ABSOLUTE_URL = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i
 
-/** App base path (e.g. `/simple-srs/`). */
+/** App base path (e.g. `/coral-srs/`). */
 export const APP_BASE_URL = import.meta.env?.BASE_URL ?? '/'
 
 /** Whether `value` is already an absolute URL. */

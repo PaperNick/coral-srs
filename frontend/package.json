@@ -1,7 +1,7 @@
 {
-  "name": "@simple-srs/frontend",
+  "name": "@coral-srs/frontend",
   "version": "1.0.0",
-  "description": "Simple SRS frontend: React + Vite SPA.",
+  "description": "Coral SRS frontend: React + Vite SPA.",
   "private": true,
   "type": "module",
   "scripts": {

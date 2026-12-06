@@ -1,4 +1,4 @@
-# Simple SRS - Frontend
+# Coral SRS - Frontend
 
 ## Stack
 
@@ -13,7 +13,7 @@ npm ci
 
 ## Run (development)
 
-Simple SRS can run in two modes:
+Coral SRS can run in two modes:
 
 - **Server mode** - frontend against the backend API on `http://localhost:3000`.
 

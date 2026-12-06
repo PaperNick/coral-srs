@@ -25,7 +25,7 @@ describe('IndexedDbStorage', () => {
   let stages: Record<string, SrsStage[]>
 
   beforeEach(async () => {
-    storage = new IndexedDbStorage(`simple-srs-test-${databaseCounter++}`)
+    storage = new IndexedDbStorage(`coral-srs-test-${databaseCounter++}`)
     await storage.init()
     stages = {}
     for (const dataset of ['korean', 'japanese']) {

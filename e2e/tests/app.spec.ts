@@ -11,8 +11,8 @@ test.describe.configure({ mode: 'serial' })
 // explicitly opts in via enableAutoplay() (whose init script runs after this one).
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem('simplesrs-autoplay-lesson', 'off')
-    localStorage.setItem('simplesrs-autoplay-review', 'off')
+    localStorage.setItem('coralsrs-autoplay-lesson', 'off')
+    localStorage.setItem('coralsrs-autoplay-review', 'off')
   })
 })
 
@@ -68,8 +68,8 @@ async function completeLesson(
 
 const HANGUL_AUDIO = /\/static\/audio\/korean\/hangul\/.+\.mp3$/
 const WORD_AUDIO = /\/static\/audio\/korean\/word\/.+\.mp3$/
-const AUTOPLAY_REVIEW = 'simplesrs-autoplay-review'
-const AUTOPLAY_LESSON = 'simplesrs-autoplay-lesson'
+const AUTOPLAY_REVIEW = 'coralsrs-autoplay-review'
+const AUTOPLAY_LESSON = 'coralsrs-autoplay-lesson'
 
 /** Set an autoplay preference in localStorage before the app boots (default is off). */
 async function enableAutoplay(page: Page, storageKey: string): Promise<void> {
@@ -109,7 +109,7 @@ async function getHangulReadingsByChar(page: Page): Promise<Record<string, strin
 
 test('dashboard lists each dataset as its own card', async ({ page }) => {
   await page.goto('/')
-  await expect(page.locator('.brand')).toHaveText('Simple.SRS')
+  await expect(page.locator('.brand')).toHaveText('Coral.SRS')
 
   // Practice card - metadata comes from data/datasets.json, not the UI
   await expect(page.getByText('Hangul Alphabet')).toBeVisible()
@@ -283,7 +283,7 @@ test('alphabet practice: grading, tally, input clears, Enter advances, stop', as
 
   // Finish -> overview -> dashboard
   await finishPractice(page)
-  await expect(page.locator('.brand')).toHaveText('Simple.SRS')
+  await expect(page.locator('.brand')).toHaveText('Coral.SRS')
 })
 
 test('practice: finishing shows a session summary with stats', async ({ page }) => {
@@ -309,13 +309,13 @@ test('practice: finishing shows a session summary with stats', async ({ page }) 
   await expect(summary).toContainText('Accuracy')
   await expect(summary).toContainText('Best streak')
   await summary.getByRole('button', { name: 'Back to Dashboard' }).click()
-  await expect(page.locator('.brand')).toHaveText('Simple.SRS')
+  await expect(page.locator('.brand')).toHaveText('Coral.SRS')
 })
 
 test('practice: Mark Correct overrides a wrong answer when enabled', async ({ page }) => {
   await page.addInitScript((key: string) => {
     ;(globalThis as { localStorage: Storage }).localStorage.setItem(key, 'on')
-  }, 'simplesrs-mark-correct')
+  }, 'coralsrs-mark-correct')
   await page.goto('/')
 
   await page
@@ -357,7 +357,7 @@ test('practice: self-grade cards accept/reject via button click', async ({ page 
   await expect(page.locator('.stat-chip.no')).toHaveText('1')
 
   await finishPractice(page)
-  await expect(page.locator('.brand')).toHaveText('Simple.SRS')
+  await expect(page.locator('.brand')).toHaveText('Coral.SRS')
 })
 
 test('practice: self-grade cards accept/reject via keyboard shortcut', async ({ page }) => {
@@ -385,7 +385,7 @@ test('practice: self-grade cards accept/reject via keyboard shortcut', async ({ 
   await expect(page.locator('.stat-chip.no')).toHaveText('1')
 
   await finishPractice(page)
-  await expect(page.locator('.brand')).toHaveText('Simple.SRS')
+  await expect(page.locator('.brand')).toHaveText('Coral.SRS')
 })
 
 test('practice: play button appears after answering', async ({ page }) => {
@@ -409,7 +409,7 @@ test('practice: play button appears after answering', async ({ page }) => {
   expect(audioRes.ok()).toBeTruthy()
 
   await finishPractice(page)
-  await expect(page.locator('.brand')).toHaveText('Simple.SRS')
+  await expect(page.locator('.brand')).toHaveText('Coral.SRS')
 })
 
 test('practice: auto-plays audio after answering when autoplay is enabled', async ({ page }) => {
@@ -673,7 +673,7 @@ test('word review: grading by meaning/reading, Enter to continue', async ({ page
   // Finish the review and leave the overview.
   await page.getByRole('button', { name: 'Finish Review' }).click()
   await dismissSummary(page)
-  await expect(page.locator('.brand')).toHaveText('Simple.SRS')
+  await expect(page.locator('.brand')).toHaveText('Coral.SRS')
 })
 
 test('word review: advances stage only when reading and meaning are both correct', async ({
@@ -733,5 +733,5 @@ test('word review: advances stage only when reading and meaning are both correct
   await expect(summary).toContainText('Review complete')
   await expect(summary).toContainText('Items reviewed')
   await summary.getByRole('button', { name: 'Back to Dashboard' }).click()
-  await expect(page.locator('.brand')).toHaveText('Simple.SRS')
+  await expect(page.locator('.brand')).toHaveText('Coral.SRS')
 })

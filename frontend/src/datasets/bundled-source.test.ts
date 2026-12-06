@@ -24,25 +24,25 @@ function fetchFrom(files: Record<string, unknown>) {
 describe('BundledDatasetSource', () => {
   it('reads the registry and decks from the app base path', async () => {
     const fetchImpl = fetchFrom({
-      '/simple-srs/content/datasets.json': [dataset],
-      '/simple-srs/content/korean/hangul.json': [{ characters: 'ㄱ' }],
+      '/coral-srs/content/datasets.json': [dataset],
+      '/coral-srs/content/korean/hangul.json': [{ characters: 'ㄱ' }],
     })
-    const source = new BundledDatasetSource('/simple-srs/', fetchImpl)
+    const source = new BundledDatasetSource('/coral-srs/', fetchImpl)
 
     expect(await source.list()).toEqual([dataset])
     expect(await source.items(dataset)).toEqual([{ characters: 'ㄱ' }])
-    expect(fetchImpl).toHaveBeenCalledWith('/simple-srs/content/datasets.json')
-    expect(fetchImpl).toHaveBeenCalledWith('/simple-srs/content/korean/hangul.json')
+    expect(fetchImpl).toHaveBeenCalledWith('/coral-srs/content/datasets.json')
+    expect(fetchImpl).toHaveBeenCalledWith('/coral-srs/content/korean/hangul.json')
   })
 
   it('normalizes a base path without a trailing slash', async () => {
     const fetchImpl = fetchFrom({
-      '/simple-srs/content/datasets.json': [],
+      '/coral-srs/content/datasets.json': [],
     })
-    const source = new BundledDatasetSource('/simple-srs', fetchImpl)
+    const source = new BundledDatasetSource('/coral-srs', fetchImpl)
 
     await source.list()
-    expect(fetchImpl).toHaveBeenCalledWith('/simple-srs/content/datasets.json')
+    expect(fetchImpl).toHaveBeenCalledWith('/coral-srs/content/datasets.json')
   })
 
   it('caches the registry between calls', async () => {

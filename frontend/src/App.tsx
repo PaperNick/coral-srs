@@ -10,10 +10,10 @@ import type { DatasetSummary, SessionMode, Theme } from '@shared/types'
 
 type View = 'dashboard' | 'session' | 'practice'
 
-const THEME_KEY = 'simplesrs-theme'
-const AUTOPLAY_LESSON_KEY = 'simplesrs-autoplay-lesson'
-const AUTOPLAY_REVIEW_KEY = 'simplesrs-autoplay-review'
-const MARK_CORRECT_KEY = 'simplesrs-mark-correct'
+const THEME_KEY = 'coralsrs-theme'
+const AUTOPLAY_LESSON_KEY = 'coralsrs-autoplay-lesson'
+const AUTOPLAY_REVIEW_KEY = 'coralsrs-autoplay-review'
+const MARK_CORRECT_KEY = 'coralsrs-mark-correct'
 
 /** Whether the OS prefers a dark colour scheme. */
 const prefersDark = (): boolean => window.matchMedia('(prefers-color-scheme: dark)').matches
@@ -127,7 +127,7 @@ export default function App() {
     <div className="app-shell">
       <header className="topbar">
         <button className="brand brand-btn" onClick={backToDashboard} title="Go to dashboard">
-          Simple<span className="brand-dot">.</span>SRS
+          Coral<span className="brand-dot">.</span>SRS
         </button>
         <div className="topbar-actions">
           <button

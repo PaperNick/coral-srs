@@ -6,9 +6,9 @@ import { SqliteStorage } from './storage/sqlite'
 
 const DATA_DIR = process.env.DATA_DIR || path.join(import.meta.dirname, '..', '..', 'data')
 
-/** Resolve the SQLite path lazily so tests can point SIMPLE_SRS_DB at a temp file. */
+/** Resolve the SQLite path lazily so tests can point CORAL_SRS_DB at a temp file. */
 function dbPath(): string {
-  return process.env.SIMPLE_SRS_DB || path.join(DATA_DIR, 'simple_srs.sqlite')
+  return process.env.CORAL_SRS_DB || path.join(DATA_DIR, 'coral_srs.sqlite')
 }
 
 /**

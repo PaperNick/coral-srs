@@ -1,6 +1,6 @@
-# Simple SRS - Backend
+# Coral SRS - Backend
 
-Express + SQLite API that powers Simple SRS. It exposes the REST endpoints and runs the spaced-repetition (SRS) scheduling for vocabulary, plus the no-SRS character practice grader.
+Express + SQLite API that powers Coral SRS. It exposes the REST endpoints and runs the spaced-repetition (SRS) scheduling for vocabulary, plus the no-SRS character practice grader.
 
 ## Stack
 
@@ -41,7 +41,7 @@ This auto-reloads (`tsx watch`). The API is served on http://localhost:3000
 - Port defaults to `3000` - override with `BACKEND_PORT`.
 
 ```bash
-BACKEND_PORT=8080 SIMPLE_SRS_DB=/tmp/srs.sqlite npm start
+BACKEND_PORT=8080 CORAL_SRS_DB=/tmp/srs.sqlite npm start
 ```
 
 ## Testing
