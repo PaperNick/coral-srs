@@ -20,7 +20,14 @@ export default defineConfig(({ mode }) => {
 
   return {
     base: process.env.VITE_BASE_PATH || '/',
-    plugins: [react()],
+    plugins: [
+      react({
+        // Readable class names in dev, e.g. Button__Root-sc-1x2y3z.
+        babel: {
+          plugins: [['babel-plugin-styled-components', { displayName: true, fileName: true }]],
+        },
+      }),
+    ],
     resolve: {
       alias: {
         '@shared': path.resolve(import.meta.dirname, '..', 'shared'),
