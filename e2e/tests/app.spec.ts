@@ -776,8 +776,21 @@ test('word review: an item with nothing to type is graded directly, by key or cl
   await expect(page.getByText('Do you know it?')).toBeVisible()
   await expect(page.getByRole('textbox')).toHaveCount(0)
 
-  // Got it counts at once; the only card is done, so the summary opens with its bud.
+  // Got it counts at once. The only card stays on screen so the grade can still be undone.
   await page.keyboard.press('2')
+  await expect(page.getByRole('button', { name: /^Got it/ })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  await expect(page.getByRole('button', { name: 'Undo Got it' })).toBeEnabled()
+  await expect(page.getByRole('heading', { name: /Every word moved up/ })).toHaveCount(0)
+
+  await page.keyboard.press('z')
+  await expect(page.getByRole('button', { name: /^Got it/ })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeHidden()
+
+  await page.keyboard.press('2')
+  await page.getByRole('button', { name: 'Finish review' }).click()
   await expect(page.getByRole('heading', { name: /Every word moved up/ })).toBeVisible()
   await expect(page.getByRole('img', { name: '1 of 1 word moved up a step' })).toBeVisible()
   await dismissSummary(page)

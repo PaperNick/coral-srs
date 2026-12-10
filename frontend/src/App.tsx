@@ -108,14 +108,13 @@ export default function App() {
     [prefs]
   )
   const settingsDeck = datasets?.find(dataset => dataset.id === settingsDeckId) ?? null
-  const chooseAnswerMode = useCallback(
-    (deckId: string, mode: AnswerMode) => {
-      const next = withAnswerMode(prefs, deckId, mode)
+  const chooseAnswerMode = useCallback((deckId: string, mode: AnswerMode) => {
+    setPrefs(previous => {
+      const next = withAnswerMode(previous, deckId, mode)
       writePrefs(next)
-      setPrefs(next)
-    },
-    [prefs]
-  )
+      return next
+    })
+  }, [])
 
   const warnedAboutDecks = useRef(false)
   const refresh = useCallback(async () => {

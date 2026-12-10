@@ -96,7 +96,7 @@ export default function Practice({
     setUndoPoint(null)
     setReturned(true)
   }
-  useShortcut(SHORTCUTS.undo, undoLast, undoPoint !== null)
+  useShortcut(SHORTCUTS.undo, undoLast, undoPoint !== null && !summary)
 
   const finish = () => {
     if (tally.answered === 0) {

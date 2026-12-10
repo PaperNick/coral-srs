@@ -3,7 +3,8 @@ import { isShortcut } from '../shortcuts'
 
 function isTextField(target: EventTarget | null): boolean {
   return (
-    target instanceof HTMLElement && target.matches('input, textarea, select, [contenteditable]')
+    target instanceof HTMLElement &&
+    target.matches('input, textarea, select, [contenteditable]:not([contenteditable="false"])')
   )
 }
 
