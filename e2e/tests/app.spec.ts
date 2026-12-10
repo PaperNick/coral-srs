@@ -807,7 +807,7 @@ test('word review: an item with nothing to type is checked yourself, by key or c
 
   // Enter continues; the only card is done, so the summary opens with its bud.
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('heading', { name: /Your reef grew/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /Every word moved up/ })).toBeVisible()
   await expect(page.getByRole('img', { name: '1 of 1 word moved up a step' })).toBeVisible()
   await dismissSummary(page)
 })
@@ -860,11 +860,52 @@ test('word review: advances stage only when reading and meaning are both correct
   await expect.poll(() => stageCount(1), { timeout: 5_000 }).toBe(stage1Before + 1)
 
   // Both questions right: a bud grew, and the only action returns to the dashboard.
-  await expect(page.getByRole('heading', { name: /Your reef grew/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /Every word moved up/ })).toBeVisible()
   await expect(page.getByRole('img', { name: '1 of 1 word moved up a step' })).toBeVisible()
   await expect(page.getByText('Words reviewed')).toBeVisible()
   await dismissSummary(page)
   await expect(page.getByRole('button', { name: /go to the shore/i })).toBeVisible()
+})
+
+test('word review: when only some words moved up, the summary says the reef grew', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await expect(wordsCard(page).getByRole('button', { name: /Review \d+/ })).toBeEnabled()
+  const { due } = await getJson<{ due: DueWord[] }>(page, '/api/review/start?dataset=words')
+  expect(due.length).toBeGreaterThanOrEqual(2)
+  const [good, missed] = due
+
+  await page.route(/\/api\/review\/start/, route =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ due: [good, missed] }),
+    })
+  )
+  await wordsCard(page)
+    .getByRole('button', { name: /Review \d+/ })
+    .click()
+
+  // Answer the first word right on both cards and miss the second once.
+  let goodDone = 0
+  let missedOnce = false
+  for (let card = 0; card < 6 && (goodDone < 2 || !missedOnce); card++) {
+    const { word, answer } = await currentReviewQuestion(page, [good, missed])
+    const isGood = word.characters === good.characters
+    await answerReviewCard(page, isGood ? answer : 'zzzzzz')
+    if (isGood) {
+      goodDone++
+    } else {
+      missedOnce = true
+    }
+    await page.keyboard.press('Enter')
+  }
+
+  await page.getByRole('button', { name: 'Finish review' }).click()
+  await expect(page.getByRole('heading', { name: /Your reef grew/ })).toBeVisible()
+  await expect(page.getByRole('img', { name: '1 of 2 words moved up a step' })).toBeVisible()
+  await dismissSummary(page)
 })
 
 test('deck progress opens a details modal; Escape closes it and focus returns', async ({

@@ -145,3 +145,13 @@ export function lessonSegments(
     now: id === currentId,
   }))
 }
+
+export type ReviewEnding = 'perfect' | 'some' | 'none'
+
+/** How a review went, from the words reviewed and the words that moved up. */
+export function reviewEnding(reviewed: number, movedUp: number): ReviewEnding {
+  if (movedUp === 0) {
+    return 'none'
+  }
+  return movedUp === reviewed ? 'perfect' : 'some'
+}

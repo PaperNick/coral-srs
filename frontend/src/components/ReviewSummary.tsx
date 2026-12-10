@@ -1,5 +1,9 @@
+import type { ReactNode } from 'react'
+import { reviewEnding } from '../session'
+import type { ReviewEnding } from '../session'
 import { BudRow, StatGrid, SummaryActions, SummaryView } from './summary'
 import { Button, CoralBud, IconNotYet, IconReview, IconRight, IconTime, StatTile } from './ui'
+import type { PippyPose } from './ui'
 
 export interface ReviewSummaryData {
   /** Words that were answered at least once. */
@@ -18,36 +22,56 @@ interface ReviewSummaryProps {
   onDone: () => void
 }
 
+const ENDINGS: Record<ReviewEnding, { pose: PippyPose; title: ReactNode; text: string }> = {
+  perfect: {
+    pose: 'wow',
+    title: (
+      <>
+        Every word
+        <br />
+        moved up.
+      </>
+    ),
+    text: 'Not a single miss. Nicely done.',
+  },
+  some: {
+    pose: 'happy',
+    title: (
+      <>
+        Your reef grew
+        <br />a little more colorful.
+      </>
+    ),
+    text: 'Every answer helps these words hold a little longer.',
+  },
+  none: {
+    pose: 'anchor',
+    title: (
+      <>
+        Anchored
+        <br />
+        for next time.
+      </>
+    ),
+    text: 'Nothing moved up this time. These words will come back soon, and that’s how they stick.',
+  },
+}
+
 /**
- * The end of a review. When no word moved up there is no bud row: empty buds would read as a score.
+ * The end of a review: perfect, some words moved up, or none. When none moved up there is no bud
+ * row: empty buds would read as a score.
  */
 export function ReviewSummary({ summary, onDone }: ReviewSummaryProps) {
   const { reviewed, movedUp, right, notYet, accuracy, reefWords, time } = summary
-  const anchored = movedUp === 0
+  const ending = reviewEnding(reviewed, movedUp)
+  const { pose, title, text } = ENDINGS[ending]
   return (
     <SummaryView
-      pose={anchored ? 'anchor' : 'happy'}
+      pose={pose}
       eyebrow="Review complete"
-      title={
-        anchored ? (
-          <>
-            Anchored
-            <br />
-            for next time.
-          </>
-        ) : (
-          <>
-            Your reef grew
-            <br />a little more colorful.
-          </>
-        )
-      }
-      text={
-        anchored
-          ? 'Nothing moved up this time. These words will come back soon, and that’s how they stick.'
-          : 'Every answer helps these words hold a little longer.'
-      }
-      buds={anchored ? undefined : <BudRow grown={movedUp} total={reviewed} />}
+      title={title}
+      text={text}
+      buds={ending === 'none' ? undefined : <BudRow grown={movedUp} total={reviewed} />}
       stats={
         <StatGrid>
           <StatTile layout="center" icon={<IconReview />} value={reviewed} label="Words reviewed" />
