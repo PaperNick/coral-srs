@@ -73,19 +73,19 @@ async function completeLesson(
   page: Page,
   { dismiss = true }: CompleteLessonOptions = {}
 ): Promise<void> {
-  const reveal = page.getByRole('button', { name: 'Reveal' })
+  const reveal = page.getByRole('button', { name: 'Show me' })
   await expect(reveal).toBeVisible()
   for (let iteration = 0; iteration < 40; iteration++) {
-    if ((await page.getByRole('button', { name: 'Reveal' }).count()) === 0) {
+    if ((await page.getByRole('button', { name: 'Show me' }).count()) === 0) {
       break
     }
-    await page.getByRole('button', { name: 'Reveal' }).click()
-    const next = page.getByRole('button', { name: /Continue|Finish Lesson/ })
+    await page.getByRole('button', { name: 'Show me' }).click()
+    const next = page.getByRole('button', { name: /Continue|Finish lesson/ })
     await expect(next).toBeVisible()
     const label = (await next.textContent()) || ''
     await next.click()
     await page.waitForTimeout(150)
-    if (/Finish Lesson/.test(label)) {
+    if (/Finish lesson/.test(label)) {
       if (dismiss) {
         await dismissSummary(page)
       }
@@ -529,15 +529,15 @@ test('word lesson: auto-plays word audio only on the Reading step, not Meaning',
   const audio = trackAudio(page, WORD_AUDIO)
 
   // Step 1 is a Meaning prompt (the lesson teaches meaning, then reading).
-  await expect(page.locator('.subtitle-bar')).toContainText('Meaning')
-  await page.getByRole('button', { name: 'Reveal' }).click()
+  await expect(page.getByText('New word · what it means')).toBeVisible()
+  await page.getByRole('button', { name: 'Show me' }).click()
   await page.waitForTimeout(400)
   expect(audio.count()).toBe(0) // no autoplay on a Meaning card
 
   // Continue to the Reading step: auto-play should now fire.
   await page.getByRole('button', { name: /Continue/ }).click()
-  await expect(page.locator('.subtitle-bar')).toContainText('Reading')
-  await page.getByRole('button', { name: 'Reveal' }).click()
+  await expect(page.getByText('New word · how it sounds')).toBeVisible()
+  await page.getByRole('button', { name: 'Show me' }).click()
   await expect.poll(() => audio.count()).toBeGreaterThan(0)
 
   audio.stop()
@@ -557,7 +557,7 @@ test('word lesson: pressing "p" plays the word audio after reveal', async ({ pag
   await wordsCard(page)
     .getByRole('button', { name: /Learn \d+ new/ })
     .click()
-  await page.getByRole('button', { name: 'Reveal' }).click()
+  await page.getByRole('button', { name: 'Show me' }).click()
   const pAudioPromise = waitForAudio(page, WORD_AUDIO)
   await page.keyboard.press('p')
   const pAudioRes = await pAudioPromise
@@ -576,18 +576,17 @@ test('word lesson walks meaning + reading steps and completes', async ({ page })
   await wordsCard(page)
     .getByRole('button', { name: /Learn \d+ new/ })
     .click()
-  await expect(page.locator('.subtitle-bar')).toContainText('Vocabulary')
-  await expect(page.getByRole('button', { name: 'Reveal' })).toBeVisible()
+  await expect(page.getByRole('img', { name: 'Words in this lesson' })).toBeVisible()
+  await expect(page.getByText('New word · what it means')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Show me' })).toBeVisible()
 
   await completeLesson(page, { dismiss: false })
 
-  // The lesson overview appears with its success stats and both follow-up actions.
-  const summary = page.locator('.summary-overlay')
-  await expect(summary).toBeVisible()
-  await expect(summary).toContainText('Lesson complete')
-  await expect(summary).toContainText('Words learned')
-  await expect(summary.getByRole('button', { name: 'Start Review' })).toBeVisible()
-  await summary.getByRole('button', { name: 'Back to Dashboard' }).click()
+  // The lesson summary shows what was learned, with both follow-up actions.
+  await expect(page.getByRole('heading', { name: /new words? on your reef/ })).toBeVisible()
+  await expect(page.getByText('Words learned')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Review them now' })).toBeVisible()
+  await page.getByRole('button', { name: 'Back to the shore' }).click()
 
   // Back on the dashboard, SRS stats moved (some words are now learning)
   await expect(wordsCard(page).getByRole('button', { name: /Learn \d+ new/ })).toBeVisible()
@@ -667,23 +666,17 @@ test('word review: auto-plays word audio only when prompted for Reading, not Mea
 test('word review: grading by meaning/reading, Enter to continue', async ({ page }) => {
   await page.goto('/')
 
-  // Need due items: run a lesson first.
+  // Need due items: run a lesson first, then "Review them now" goes straight into them.
   await wordsCard(page)
     .getByRole('button', { name: /Learn \d+ new/ })
     .click()
-  await completeLesson(page)
-
-  // `backToDashboard` refetches /api/datasets; wait until the dashboard shows
-  // due items (the button is disabled whenever due === 0), so we're not racing
-  // the refresh or the Loading state.
-  await expect(wordsCard(page).getByRole('button', { name: /Review \d+/ })).toBeEnabled()
+  await completeLesson(page, { dismiss: false })
 
   const { due } = await getJson<{ due: DueWord[] }>(page, '/api/review/start?dataset=words')
   expect(due.length).toBeGreaterThan(0)
 
-  await wordsCard(page)
-    .getByRole('button', { name: /Review \d+/ })
-    .click()
+  await page.getByRole('button', { name: 'Review them now' }).click()
+  await expect(page).toHaveURL(/#\/review\/words$/)
 
   // Read what's actually shown (the queue is shuffled), then answer it.
   const { word, answer } = await currentReviewQuestion(page, due)

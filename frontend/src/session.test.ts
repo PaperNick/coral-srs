@@ -3,6 +3,7 @@ import {
   buildProgress,
   expandSteps,
   isPassed,
+  lessonSegments,
   recordAnswer,
   requiredTypes,
   wordPips,
@@ -206,5 +207,38 @@ describe('wordPips', () => {
   it('has no pips for a word asked only one way', () => {
     expect(wordPips(makeProgress({ required: new Set(['reading']) }), 'reading')).toBeNull()
     expect(wordPips(undefined, 'reading')).toBeNull()
+  })
+})
+
+describe('lessonSegments', () => {
+  const steps = expandSteps([
+    makeCard({ id: 1, meanings: ['A'], readings: ['a'] }),
+    makeCard({ id: 2, meanings: ['B'], readings: ['b'] }),
+    makeCard({ id: 3 }),
+  ])
+
+  it('starts with every word untouched and marks the first as now', () => {
+    expect(lessonSegments(steps, 0, false)).toEqual([
+      { state: 'todo', now: true },
+      { state: 'todo', now: false },
+      { state: 'todo', now: false },
+    ])
+  })
+
+  it('shows a word half done once its first step is revealed', () => {
+    expect(lessonSegments(steps, 0, true)[0]).toEqual({ state: 'half', now: true })
+  })
+
+  it('moves a word up after both steps and the next word becomes now', () => {
+    expect(lessonSegments(steps, 2, false).map(segment => segment.state)).toEqual([
+      'up',
+      'todo',
+      'todo',
+    ])
+    expect(lessonSegments(steps, 2, false)[1].now).toBe(true)
+  })
+
+  it('counts a one-step word as up as soon as it is revealed', () => {
+    expect(lessonSegments(steps, 4, true)[2]).toEqual({ state: 'up', now: true })
   })
 })

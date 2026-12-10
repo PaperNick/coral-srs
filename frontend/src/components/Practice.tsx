@@ -7,7 +7,7 @@ import { formatAccuracy, formatDuration } from '../format'
 import { usePracticeQueue } from '../hooks/usePracticeQueue'
 import { SHORTCUTS, isShortcut } from '../shortcuts'
 import AnswerInput from './AnswerInput'
-import { ItemDetails } from './LessonCard'
+import { ItemDetails } from './ItemDetails'
 import LoadingView from './LoadingView'
 import PlayAudioButton from './PlayAudioButton'
 import SelfGradeHints from './SelfGradeHints'
@@ -211,7 +211,7 @@ export default function Practice({ dataset, autoplay, markCorrect, onStop }: Pra
       { label: 'Best streak', value: tally.best },
       { label: 'Time', value: formatDuration(Date.now() - startedAt) },
     ]
-    return <SessionSummary mode="practice" stats={stats} onDashboard={onStop} />
+    return <SessionSummary stats={stats} onDashboard={onStop} />
   }
 
   if (!current) {

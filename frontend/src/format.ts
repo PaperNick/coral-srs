@@ -36,3 +36,32 @@ export function formatClock(totalSeconds: number): string {
   }
   return `${minutes}:${clockSeconds}`
 }
+
+const SMALL_NUMBERS = [
+  'Zero',
+  'One',
+  'Two',
+  'Three',
+  'Four',
+  'Five',
+  'Six',
+  'Seven',
+  'Eight',
+  'Nine',
+  'Ten',
+  'Eleven',
+  'Twelve',
+  'Thirteen',
+  'Fourteen',
+  'Fifteen',
+  'Sixteen',
+  'Seventeen',
+  'Eighteen',
+  'Nineteen',
+  'Twenty',
+]
+
+/** A count for the start of a sentence: "Five" up to twenty, digits after that. */
+export function spelledCount(count: number): string {
+  return SMALL_NUMBERS[count] ?? String(count)
+}

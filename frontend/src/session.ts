@@ -123,3 +123,25 @@ export function wordPips(
   }
   return { meaning: pip('meaning'), reading: pip('reading') }
 }
+
+/** The lesson bar: one segment per word, filling left to right as its steps are shown. */
+export function lessonSegments(
+  steps: ReviewCard[],
+  index: number,
+  revealed: boolean
+): WordSegment[] {
+  const words = new Map<number, { total: number; seen: number }>()
+  steps.forEach((step, position) => {
+    const word = words.get(step.id) ?? { total: 0, seen: 0 }
+    word.total += 1
+    if (position < index || (position === index && revealed)) {
+      word.seen += 1
+    }
+    words.set(step.id, word)
+  })
+  const currentId = steps[index]?.id
+  return [...words].map(([id, { total, seen }]) => ({
+    state: seen === 0 ? 'todo' : seen < total ? 'half' : 'up',
+    now: id === currentId,
+  }))
+}

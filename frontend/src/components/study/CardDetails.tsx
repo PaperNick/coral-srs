@@ -4,13 +4,14 @@ import { DetailList, DetailPanel, DetailsToggle } from './Details'
 
 type Kind = 'meaning' | 'reading'
 
+/**
+ * `hits` maps each question type to the accepted answer the person gave.
+ */
 interface CardDetailsProps {
   item: Card
   open: boolean
   onToggle: () => void
-  /** The accepted answers the person matched, highlighted with a check. */
   hits?: Partial<Record<Kind, string>>
-  /** Plays the word; offered on the reading panel when the item has audio. */
   onListen?: () => void
 }
 
@@ -26,32 +27,51 @@ function holds(item: Card): Kind[] {
   return kinds
 }
 
-/** The Details row under a result and, when open, a panel for each thing the item holds. */
-export function CardDetails({ item, open, onToggle, hits, onListen }: CardDetailsProps) {
+/**
+ * `first` is the panel to list first: the one the step was about.
+ */
+interface DetailPanelsProps {
+  item: Card
+  first?: Kind
+  hits?: Partial<Record<Kind, string>>
+  onListen?: () => void
+}
+
+/** A panel for each thing the item holds: Meaning on paper, Reading in deep water. */
+export function DetailPanels({ item, first = 'meaning', hits, onListen }: DetailPanelsProps) {
   const [expanded, setExpanded] = useState<Kind | null>(null)
-  const kinds = holds(item)
+  const kinds = holds(item).sort((a, b) => Number(b === first) - Number(a === first))
   if (kinds.length === 0) {
     return null
   }
   const values: Record<Kind, string[]> = { meaning: item.meanings, reading: item.readings }
   return (
+    <DetailList>
+      {kinds.map(kind => (
+        <DetailPanel
+          key={kind}
+          kind={kind}
+          values={values[kind]}
+          hit={hits?.[kind]}
+          expanded={expanded === kind}
+          onExpand={() => setExpanded(kind)}
+          onListen={kind === 'reading' ? onListen : undefined}
+        />
+      ))}
+    </DetailList>
+  )
+}
+
+/** The Details row under a result and, when open, the panels. */
+export function CardDetails({ item, open, onToggle, hits, onListen }: CardDetailsProps) {
+  const kinds = holds(item)
+  if (kinds.length === 0) {
+    return null
+  }
+  return (
     <>
       <DetailsToggle open={open} onToggle={onToggle} hint={kinds.join(' & ')} />
-      {open && (
-        <DetailList>
-          {kinds.map(kind => (
-            <DetailPanel
-              key={kind}
-              kind={kind}
-              values={values[kind]}
-              hit={hits?.[kind]}
-              expanded={expanded === kind}
-              onExpand={() => setExpanded(kind)}
-              onListen={kind === 'reading' ? onListen : undefined}
-            />
-          ))}
-        </DetailList>
-      )}
+      {open && <DetailPanels item={item} hits={hits} onListen={onListen} />}
     </>
   )
 }

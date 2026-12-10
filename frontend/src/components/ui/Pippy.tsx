@@ -10,7 +10,7 @@ const Img = styled.img`
 `
 
 /** Pose names match `pippy-<name>.svg`; a pose arrives with the first screen that uses it. */
-export type PippyPose = 'wave' | 'curious' | 'happy' | 'anchor' | 'sleepy' | 'oops'
+export type PippyPose = 'wave' | 'curious' | 'happy' | 'anchor' | 'study' | 'sleepy' | 'oops'
 
 const files = import.meta.glob('../../assets/brand/pippy*.svg', {
   eager: true,
