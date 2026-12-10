@@ -73,3 +73,15 @@ export const CardActionsRow = styled.div`
   justify-content: center;
   margin-top: 8px;
 `
+
+/** The lesson's dashed "answer hidden" slot: keeps the card the same height before and after Show me. */
+export const RevealSlot = styled.div`
+  display: grid;
+  place-items: center;
+  height: 54px;
+  margin-bottom: 4px;
+  border: 3px dashed var(--c-field-line);
+  border-radius: 16px;
+  color: var(--c-sub);
+  font: 700 16px/1 ${font.body};
+`

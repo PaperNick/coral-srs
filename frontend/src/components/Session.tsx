@@ -28,6 +28,7 @@ export default function Session({
     return (
       <LessonSession
         dataset={dataset}
+        language={language}
         autoplay={autoplayLesson}
         onDone={onDone}
         onReview={onReview}

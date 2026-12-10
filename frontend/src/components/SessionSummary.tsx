@@ -1,21 +1,6 @@
 import { useEffect, useRef } from 'react'
-import {
-  ArrowLeft,
-  BookOpenCheck,
-  Check,
-  Clock,
-  Flame,
-  GraduationCap,
-  ListChecks,
-  ListOrdered,
-  PenLine,
-  Sparkles,
-  Target,
-  X,
-} from 'lucide-react'
+import { ArrowLeft, Check, Clock, Flame, ListChecks, PenLine, Target, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-
-export type SummaryMode = 'practice' | 'lesson'
 
 export type SummaryTone = 'ok' | 'no' | 'accent' | 'streak' | 'info'
 
@@ -32,8 +17,6 @@ const STAT_VISUALS = {
   Accuracy: { Icon: Target, tone: 'accent' },
   'Best streak': { Icon: Flame, tone: 'streak' },
   Time: { Icon: Clock, tone: 'info' },
-  'Words learned': { Icon: BookOpenCheck, tone: 'ok' },
-  'Lesson steps': { Icon: ListOrdered },
 } satisfies Record<string, StatVisual>
 
 export type SummaryLabel = keyof typeof STAT_VISUALS
@@ -43,51 +26,14 @@ export interface SummaryStat {
   value: string | number
 }
 
-interface SummaryCopy {
-  eyebrow: string
-  title: string
-  subtitle: string
-  Icon: LucideIcon
-}
-
-const COPY: Record<SummaryMode, SummaryCopy> = {
-  practice: {
-    eyebrow: 'Practice session',
-    title: 'Practice complete',
-    subtitle: 'Nice work. You put in the reps. Here is how this session went.',
-    Icon: PenLine,
-  },
-  lesson: {
-    eyebrow: 'Lesson',
-    title: 'Lesson complete!',
-    subtitle: "You learned some new words. Lock them in with a quick review while they're fresh.",
-    Icon: GraduationCap,
-  },
-}
-
-interface SessionSummaryBaseProps {
+export interface SessionSummaryProps {
   stats: SummaryStat[]
   onDashboard: () => void
 }
 
-interface PracticeSummaryProps extends SessionSummaryBaseProps {
-  mode: 'practice'
-}
-
-interface LessonSummaryProps extends SessionSummaryBaseProps {
-  mode: 'lesson'
-  onReview: () => void
-}
-
-/** Lesson requires onReview; practice rejects it. */
-export type SessionSummaryProps = PracticeSummaryProps | LessonSummaryProps
-
 /** Full-screen end-of-session overview. */
-export default function SessionSummary(props: SessionSummaryProps) {
-  const { mode, stats, onDashboard } = props
-  const onReview = mode === 'lesson' ? props.onReview : undefined
+export default function SessionSummary({ stats, onDashboard }: SessionSummaryProps) {
   const primaryRef = useRef<HTMLButtonElement>(null)
-  const { eyebrow, title, subtitle, Icon } = COPY[mode]
 
   // Focus the primary action and lock background scrolling.
   useEffect(() => {
@@ -101,7 +47,7 @@ export default function SessionSummary(props: SessionSummaryProps) {
 
   return (
     <div
-      className={`summary-overlay ${mode}`}
+      className="summary-overlay practice"
       role="dialog"
       aria-modal="true"
       aria-labelledby="summary-title"
@@ -110,15 +56,15 @@ export default function SessionSummary(props: SessionSummaryProps) {
       <div className="summary-glow" aria-hidden="true" />
       <div className="summary-content">
         <div className="summary-icon">
-          <Icon size={42} strokeWidth={2} aria-hidden="true" />
+          <PenLine size={42} strokeWidth={2} aria-hidden="true" />
         </div>
 
-        <p className="summary-eyebrow">{eyebrow}</p>
+        <p className="summary-eyebrow">Practice session</p>
         <h1 className="summary-title" id="summary-title">
-          {title}
+          Practice complete
         </h1>
         <p className="summary-subtitle" id="summary-subtitle">
-          {subtitle}
+          Nice work. You put in the reps. Here is how this session went.
         </p>
 
         {stats.length > 0 && (
@@ -144,16 +90,7 @@ export default function SessionSummary(props: SessionSummaryProps) {
         )}
 
         <div className="summary-actions">
-          {onReview && (
-            <button ref={primaryRef} className="summary-btn primary" onClick={onReview}>
-              <Sparkles size={18} /> Start Review
-            </button>
-          )}
-          <button
-            ref={onReview ? undefined : primaryRef}
-            className={`summary-btn ${onReview ? 'secondary' : 'primary'}`}
-            onClick={onDashboard}
-          >
+          <button ref={primaryRef} className="summary-btn primary" onClick={onDashboard}>
             <ArrowLeft size={18} /> Back to Dashboard
           </button>
         </div>

@@ -1,36 +1,37 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { store } from '../store'
-import { formatDuration } from '../format'
-import { expandSteps } from '../session'
+import { formatClock } from '../format'
+import { expandSteps, lessonSegments } from '../session'
 import LessonCard from './LessonCard'
 import LoadingView from './LoadingView'
-import SessionMeter from './SessionMeter'
-import SessionSummary from './SessionSummary'
-import type { SummaryStat } from './SessionSummary'
-import type { Card, ReviewCard as ReviewCardType } from '@shared/types'
+import { LessonSummary } from './LessonSummary'
+import type { LessonSummaryData } from './LessonSummary'
+import { SessionBar, SessionColumn, SessionFooter, SessionNote } from './study'
+import { Button, Pippy } from './ui'
+import type { ReviewCard as ReviewCardType } from '@shared/types'
 
 interface LessonSessionProps {
   dataset: string
+  language: string
   autoplay: boolean
   onDone: () => void
   onReview: () => void
 }
 
-function lessonSummary(learned: number, steps: number, elapsed: string): SummaryStat[] {
-  return [
-    { label: 'Words learned', value: learned },
-    { label: 'Lesson steps', value: steps },
-    { label: 'Time', value: elapsed },
-  ]
-}
-
 /** Teach new items one step at a time, then show the lesson overview. */
-export default function LessonSession({ dataset, autoplay, onDone, onReview }: LessonSessionProps) {
+export default function LessonSession({
+  dataset,
+  language,
+  autoplay,
+  onDone,
+  onReview,
+}: LessonSessionProps) {
   const [queue, setQueue] = useState<ReviewCardType[]>([])
   const [index, setIndex] = useState(0)
   const [loading, setLoading] = useState(true)
   const [finishing, setFinishing] = useState(false)
-  const [summary, setSummary] = useState<SummaryStat[] | null>(null)
+  const [summary, setSummary] = useState<LessonSummaryData | null>(null)
+  const [revealed, setRevealed] = useState(false)
   const doneRef = useRef(false)
   const startedAtRef = useRef(0)
 
@@ -47,8 +48,7 @@ export default function LessonSession({ dataset, autoplay, onDone, onReview }: L
       learned = result.learned
     }
 
-    const elapsed = formatDuration(Date.now() - startedAtRef.current)
-    setSummary(lessonSummary(learned, steps, elapsed))
+    setSummary({ learned, steps, time: formatClock((Date.now() - startedAtRef.current) / 1000) })
     setFinishing(false)
   }, [])
 
@@ -56,32 +56,31 @@ export default function LessonSession({ dataset, autoplay, onDone, onReview }: L
     let cancelled = false
     const load = async () => {
       setLoading(true)
+      setSummary(null)
+      setRevealed(false)
       doneRef.current = false
 
-      let items: Card[] = []
       try {
-        items = (await store.startLesson(dataset)).items
+        const { items } = await store.startLesson(dataset)
+        if (cancelled) {
+          return
+        }
+        if (!items.length) {
+          onDone()
+          return
+        }
+        startedAtRef.current = Date.now()
+        setQueue(expandSteps(items))
+        setIndex(0)
       } catch {
         if (!cancelled) {
           onDone()
         }
-        return
       } finally {
         if (!cancelled) {
           setLoading(false)
         }
       }
-
-      if (cancelled) {
-        return
-      }
-      if (!items.length) {
-        onDone()
-        return
-      }
-      startedAtRef.current = Date.now()
-      setQueue(expandSteps(items))
-      setIndex(0)
     }
     load()
     return () => {
@@ -89,7 +88,11 @@ export default function LessonSession({ dataset, autoplay, onDone, onReview }: L
     }
   }, [dataset, onDone])
 
-  const next = useCallback(() => setIndex(current => current + 1), [])
+  const reveal = useCallback(() => setRevealed(true), [])
+  const next = useCallback(() => {
+    setRevealed(false)
+    setIndex(current => current + 1)
+  }, [])
 
   useEffect(() => {
     if (loading || queue.length === 0 || index < queue.length) {
@@ -99,7 +102,11 @@ export default function LessonSession({ dataset, autoplay, onDone, onReview }: L
   }, [index, queue, loading, finish])
 
   if (summary) {
-    return <SessionSummary mode="lesson" stats={summary} onDashboard={onDone} onReview={onReview} />
+    return (
+      <SessionColumn>
+        <LessonSummary summary={summary} onReview={onReview} onDone={onDone} />
+      </SessionColumn>
+    )
   }
 
   if (loading) {
@@ -111,21 +118,37 @@ export default function LessonSession({ dataset, autoplay, onDone, onReview }: L
     return <LoadingView label="Wrapping up…" />
   }
 
+  const isLast = index === queue.length - 1
   return (
-    <div className="view session-view">
-      <SessionMeter label="Lesson" current={index + 1} total={queue.length} />
+    <SessionColumn>
+      <SessionBar
+        segments={lessonSegments(queue, index, revealed)}
+        label="Words in this lesson"
+        current={index + 1}
+        total={queue.length}
+      />
       <LessonCard
         key={current.id + ':' + current.question_type}
         item={current}
-        isLast={index === queue.length - 1}
+        language={language}
+        isLast={isLast}
+        revealed={revealed}
         autoplay={autoplay}
+        onReveal={reveal}
         onNext={next}
       />
-      <div className="below-card-actions">
-        <button className="ghost-link" onClick={onDone}>
-          Back to Dashboard
-        </button>
-      </div>
-    </div>
+      {isLast ? (
+        <SessionNote>
+          <Pippy pose="happy" size={56} />
+          Last one. Nice work.
+        </SessionNote>
+      ) : (
+        <SessionFooter>
+          <Button variant="quiet" onClick={onDone}>
+            Back to the shore
+          </Button>
+        </SessionFooter>
+      )}
+    </SessionColumn>
   )
 }

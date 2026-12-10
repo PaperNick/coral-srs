@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatAccuracy, formatClock, formatDuration } from './format'
+import { formatAccuracy, formatClock, formatDuration, spelledCount } from './format'
 
 describe('formatAccuracy', () => {
   it('rounds to the nearest whole percent', () => {
@@ -52,5 +52,17 @@ describe('formatClock', () => {
   it('rounds and never goes negative', () => {
     expect(formatClock(59.6)).toBe('1:00')
     expect(formatClock(-5)).toBe('0:00')
+  })
+})
+
+describe('spelledCount', () => {
+  it('spells small counts', () => {
+    expect(spelledCount(1)).toBe('One')
+    expect(spelledCount(5)).toBe('Five')
+    expect(spelledCount(20)).toBe('Twenty')
+  })
+
+  it('uses digits past twenty', () => {
+    expect(spelledCount(21)).toBe('21')
   })
 })
