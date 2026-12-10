@@ -8,6 +8,7 @@ import {
   CornerDownLeft,
   Eye,
   Keyboard,
+  Pause,
   Pencil,
   PenLine,
   Plus,
@@ -99,3 +100,4 @@ export const IconUndo = wrap(Undo2)
 export const IconNext = wrap(ChevronRight)
 export const IconDown = wrap(ChevronDown)
 export const IconTime = wrap(Clock)
+export const IconPause = wrap(Pause)

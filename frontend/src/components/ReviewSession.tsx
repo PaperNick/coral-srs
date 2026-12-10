@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useSessionTimer } from '../hooks/useSessionTimer'
 import { useShortcut } from '../hooks/useShortcut'
 import { SHORTCUTS } from '../shortcuts'
 import { store } from '../store'
@@ -13,6 +14,7 @@ import {
 } from '../session'
 import type { ItemProgress } from '../session'
 import { shuffle } from '../shuffle'
+import type { SessionMinutes } from '../timer'
 import LoadingView from './LoadingView'
 import { CheckCard } from './CheckCard'
 import { QUESTIONS } from './questions'
@@ -20,7 +22,16 @@ import ReviewCard from './ReviewCard'
 import type { ReviewCardHandle } from './ReviewCard'
 import { ReviewSummary } from './ReviewSummary'
 import type { ReviewSummaryData } from './ReviewSummary'
-import { SessionBar, SessionColumn, SessionFooter, UndoButton } from './study'
+import {
+  Pausable,
+  PausedPanel,
+  SessionBar,
+  SessionColumn,
+  SessionFooter,
+  TimerPill,
+  TimesUpNotice,
+  UndoButton,
+} from './study'
 import { Button } from './ui'
 import type { AnswerMode, QuestionType, ReviewCard as ReviewCardType } from '@shared/types'
 
@@ -30,9 +41,13 @@ interface ReviewSessionProps {
   language: string
   /** How the deck is answered. Cards with nothing to type are always checked yourself. */
   answerMode: AnswerMode
+  /** The session timer, in minutes; 0 is off. */
+  sessionMinutes: SessionMinutes
   autoplay: boolean
   markCorrect: boolean
   onDone: () => void
+  /** Another block of the same length, offered after a time's up. */
+  onMore: () => void
 }
 
 interface SessionStats {
@@ -81,7 +96,11 @@ interface UndoPoint {
   stats: SessionStats
 }
 
-function reviewSummary(stats: SessionStats, elapsedMs: number): ReviewSummaryData {
+function reviewSummary(
+  stats: SessionStats,
+  elapsedMs: number,
+  timeUp?: { minutes: SessionMinutes; total: number }
+): ReviewSummaryData {
   return {
     reviewed: stats.reviewed.size,
     movedUp: stats.movedUp.size,
@@ -89,7 +108,9 @@ function reviewSummary(stats: SessionStats, elapsedMs: number): ReviewSummaryDat
     notYet: stats.wrong,
     accuracy: formatAccuracy(stats.correct, stats.answers),
     reefWords: stats.reefWords.size,
-    time: formatClock(elapsedMs / 1000),
+    // A timed-out session ran the whole timer, whatever the pauses and the finished card added.
+    time: formatClock(timeUp ? timeUp.minutes * 60 : elapsedMs / 1000),
+    timeUp,
   }
 }
 
@@ -98,9 +119,11 @@ export default function ReviewSession({
   dataset,
   language,
   answerMode,
+  sessionMinutes,
   autoplay,
   markCorrect,
   onDone,
+  onMore,
 }: ReviewSessionProps) {
   const [queue, setQueue] = useState<ReviewCardType[]>([])
   const [index, setIndex] = useState(0)
@@ -113,6 +136,10 @@ export default function ReviewSession({
   const statsRef = useRef<SessionStats>(emptyStats())
   const pendingRef = useRef<Promise<unknown>[]>([])
   const startedAtRef = useRef(0)
+  /** The words due when the review started, for "8 of 14 words reviewed". */
+  const dueWordsRef = useRef(0)
+  /** The last answer was a miss, so its card is on its way back and cards are still left. */
+  const missedRef = useRef(false)
   const heldRef = useRef<HeldGrade | null>(null)
   const [undoPoint, setUndoPoint] = useState<UndoPoint | null>(null)
   /** Changes with every Undo, so the card that comes back starts over, already turned. */
@@ -161,20 +188,35 @@ export default function ReviewSession({
     }
   }, [sendHeld])
 
-  const finish = useCallback(async () => {
-    if (doneRef.current) {
-      return
-    }
-    doneRef.current = true
-    setFinishing(true)
-    sendHeld()
+  const timer = useSessionTimer(sessionMinutes, !loading && !finishing && !summary)
 
-    // Wait for pending schedule calls so reef word counts are accurate.
-    await Promise.allSettled(pendingRef.current)
+  const finish = useCallback(
+    async (byTimer = false) => {
+      if (doneRef.current) {
+        return
+      }
+      doneRef.current = true
+      setFinishing(true)
+      sendHeld()
 
-    setSummary(reviewSummary(statsRef.current, Date.now() - startedAtRef.current))
-    setFinishing(false)
-  }, [sendHeld])
+      // Wait for pending schedule calls so reef word counts are accurate.
+      await Promise.allSettled(pendingRef.current)
+
+      setSummary(
+        reviewSummary(
+          statsRef.current,
+          Date.now() - startedAtRef.current,
+          byTimer ? { minutes: sessionMinutes, total: dueWordsRef.current } : undefined
+        )
+      )
+      setFinishing(false)
+    },
+    [sendHeld, sessionMinutes]
+  )
+
+  // Time is up and the card is done: wrap up. If the review would have gone on, it is the
+  // time's up ending; if that was the last card anyway, the normal summary shows.
+  const wrapUp = () => finish(index + 1 < queue.length || missedRef.current)
 
   useEffect(() => {
     let cancelled = false
@@ -195,7 +237,9 @@ export default function ReviewSession({
           return
         }
         const steps = shuffle(expandSteps(due))
-        setProgress(buildProgress(steps))
+        const words = buildProgress(steps)
+        dueWordsRef.current = words.size
+        setProgress(words)
         startedAtRef.current = Date.now()
         setQueue(steps)
         setIndex(0)
@@ -240,6 +284,7 @@ export default function ReviewSession({
       const updated = recordAnswer(wordProgress, current.question_type, correct)
       setProgress(previous => new Map(previous).set(current.id, updated))
 
+      missedRef.current = !correct
       const stats = statsRef.current
       stats.reviewed.add(current.id)
       stats.answers += 1
@@ -295,6 +340,10 @@ export default function ReviewSession({
     }
     setUndoPoint(point)
     setReturned(false)
+    if (timer.up) {
+      wrapUp()
+      return
+    }
     // On the last card, stay on it instead of auto-finishing, so Undo can still take the grade back.
     if (!recalled || index + 1 < queue.length) {
       setIndex(index + 1)
@@ -314,7 +363,11 @@ export default function ReviewSession({
     setReturned(true)
     setReturns(count => count + 1)
   }
-  useShortcut(SHORTCUTS.undo, undoLast, undoPoint !== null && !summary && !finishing)
+  useShortcut(
+    SHORTCUTS.undo,
+    undoLast,
+    undoPoint !== null && !summary && !finishing && !timer.paused
+  )
 
   const finishReviewEarly = useCallback(() => {
     reviewCardRef.current?.commit()
@@ -322,8 +375,8 @@ export default function ReviewSession({
       onDone()
       return
     }
-    finish()
-  }, [finish, onDone])
+    finish(timer.up)
+  }, [finish, onDone, timer.up])
 
   useEffect(() => {
     if (loading || queue.length === 0 || index < queue.length) {
@@ -335,7 +388,7 @@ export default function ReviewSession({
   if (summary) {
     return (
       <SessionColumn>
-        <ReviewSummary summary={summary} onDone={onDone} />
+        <ReviewSummary summary={summary} onDone={onDone} onMore={onMore} />
       </SessionColumn>
     )
   }
@@ -358,35 +411,52 @@ export default function ReviewSession({
         label="Words this session"
         current={index + 1}
         total={queue.length}
+        timer={
+          timer.on && (
+            <TimerPill
+              seconds={timer.seconds}
+              state={timer.state}
+              onToggle={timer.up ? undefined : timer.toggle}
+            />
+          )
+        }
       />
-      {checkFlow ? (
-        <CheckCard
-          key={`${current.id}:${current.question_type}:${returns}`}
-          item={current}
-          variant={question.variant}
-          prompt={question.prompt}
-          language={language}
-          pips={wordPips(progress.get(current.id), current.question_type)}
-          autoplay={autoplay && current.question_type === 'reading'}
-          startRevealed={returned}
-          onGrade={gradeCheck}
-        />
-      ) : (
-        <ReviewCard
-          ref={reviewCardRef}
-          key={current.id + ':' + current.question_type}
-          item={current}
-          language={language}
-          pips={wordPips(progress.get(current.id), current.question_type)}
-          autoplay={autoplay}
-          markCorrect={markCorrect}
-          onAnswered={handleAnswered}
-          onNext={() => {
-            setReturned(false)
-            next()
-          }}
-        />
-      )}
+      {timer.up && <TimesUpNotice />}
+      <Pausable paused={timer.paused}>
+        {checkFlow ? (
+          <CheckCard
+            key={`${current.id}:${current.question_type}:${returns}`}
+            item={current}
+            variant={question.variant}
+            prompt={question.prompt}
+            language={language}
+            pips={wordPips(progress.get(current.id), current.question_type)}
+            autoplay={autoplay && current.question_type === 'reading'}
+            startRevealed={returned}
+            onGrade={gradeCheck}
+          />
+        ) : (
+          <ReviewCard
+            ref={reviewCardRef}
+            key={`${current.id}:${current.question_type}`}
+            item={current}
+            language={language}
+            pips={wordPips(progress.get(current.id), current.question_type)}
+            autoplay={autoplay}
+            markCorrect={markCorrect}
+            onAnswered={handleAnswered}
+            onNext={() => {
+              setReturned(false)
+              if (timer.up) {
+                wrapUp()
+              } else {
+                next()
+              }
+            }}
+          />
+        )}
+      </Pausable>
+      {timer.paused && <PausedPanel onResume={timer.resume} />}
       <SessionFooter undo={<UndoButton last={undoPoint?.label ?? null} onUndo={undoLast} />}>
         <Button variant="quiet" onClick={finishReviewEarly}>
           Finish review

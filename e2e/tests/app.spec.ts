@@ -1105,3 +1105,156 @@ test('typing a z in an answer field does not trigger Undo', async ({ page }) => 
   await page.getByRole('textbox', { name: 'Type the reading' }).fill('zzzzzz')
   await expect(page.getByRole('textbox', { name: 'Type the reading' })).toHaveValue('zzzzzz')
 })
+
+/** Open the app with the session timer set, as if chosen in Settings earlier. */
+async function startTimed(
+  page: Page,
+  minutes: number,
+  answers: Record<string, 'type' | 'check'> = {}
+): Promise<void> {
+  const decks = Object.fromEntries(Object.entries(answers).map(([id, a]) => [id, { answer: a }]))
+  await page.addInitScript(
+    ({ minutes, decks }) => {
+      localStorage.setItem(
+        'coralsrs-prefs',
+        JSON.stringify({ global: { sessionMinutes: minutes }, decks })
+      )
+    },
+    { minutes, decks }
+  )
+}
+
+test('settings: the session timer is chosen globally, saved, and the Review button says how long', async ({
+  page,
+}) => {
+  // Make the Korean Words deck look like it has words due, so its Review button shows.
+  await page.route('**/api/datasets', async route => {
+    const response = await route.fetch()
+    const body = await response.json()
+    for (const deck of body.datasets) {
+      if (deck.id === 'words') {
+        deck.due = 12
+      }
+    }
+    await route.fulfill({ response, json: body })
+  })
+  await page.goto('/')
+  await expect(wordsCard(page).getByRole('button', { name: /Review 12/ })).toContainText('~')
+
+  await page.getByRole('button', { name: 'Open settings' }).click()
+  const timer = page.getByRole('radiogroup', { name: 'Session timer' })
+  await expect(timer.getByRole('radio', { name: 'Off' })).toBeChecked()
+  await timer.getByRole('radio', { name: /^5/ }).click()
+  await expect(timer.getByRole('radio', { name: /^5/ })).toBeChecked()
+  await page.keyboard.press('Escape')
+
+  await expect(wordsCard(page).getByRole('button', { name: /Review 12/ })).toContainText(
+    'up to 5 min'
+  )
+
+  // It is a device preference: it survives a reload.
+  await page.reload()
+  await expect(wordsCard(page).getByRole('button', { name: /Review 12/ })).toContainText(
+    'up to 5 min'
+  )
+
+  // And back to off.
+  await page.getByRole('button', { name: 'Open settings' }).click()
+  await page
+    .getByRole('radiogroup', { name: 'Session timer' })
+    .getByRole('radio', { name: 'Off' })
+    .click()
+  await page.keyboard.press('Escape')
+  await expect(wordsCard(page).getByRole('button', { name: /Review 12/ })).toContainText('~')
+})
+
+test('timed review: the clock runs, pauses and hides the card, and time up ends it after this card', async ({
+  page,
+}) => {
+  resetDeck('steps-demo')
+  await startTimed(page, 3)
+  await page.clock.install()
+  await page.goto('/')
+  const { items } = await getJson<{ items: DueWord[] }>(
+    page,
+    '/api/lesson/start?dataset=steps-demo'
+  )
+  await page.route(/\/api\/review\/start/, route =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ due: items.slice(0, 3) }),
+    })
+  )
+  await page.goto('/#/review/steps-demo')
+
+  // The pill sits next to the count and counts down.
+  const pill = page.getByRole('button', { name: /^Time left/ })
+  await expect(pill).toBeVisible()
+  await expect(pill).toHaveAccessibleName(/Time left (3:00|2:59)/)
+  await page.clock.runFor('01:00')
+  await expect(pill).toHaveAccessibleName(/Time left 1:5\d/)
+
+  // Tap the pill: the card is hidden and silent, with a calm panel instead.
+  await pill.click()
+  await expect(page.getByRole('heading', { name: 'Paused' })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: /^Type the/ })).toBeHidden()
+  await page.clock.runFor('02:00') // time passes, but not on the session clock
+  await page.keyboard.press('Enter') // Enter resumes
+  await expect(page.getByRole('heading', { name: 'Paused' })).toBeHidden()
+  await expect(page.getByRole('textbox', { name: /^Type the/ })).toBeVisible()
+  await expect(pill).toHaveAccessibleName(/Time left 1:5\d/)
+
+  // Hiding the tab pauses it by itself.
+  await page.evaluate(
+    "Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange'))"
+  )
+  await expect(page.getByRole('heading', { name: 'Paused' })).toBeVisible()
+  await page.evaluate(
+    "Object.defineProperty(document, 'hidden', { value: false, configurable: true })"
+  )
+  await page.getByRole('button', { name: 'Resume' }).click()
+
+  // The last 30 seconds, then zero.
+  await page.clock.runFor('01:35')
+  await expect(pill).toHaveAccessibleName(/Time left 0:\d\d/)
+  await page.clock.runFor('00:30')
+  await expect(page.getByRole('status').filter({ hasText: 'Time’s up' })).toBeVisible()
+
+  // A card is never cut in half: finish this one, then the summary.
+  await page.getByRole('button', { name: 'Show me' }).click()
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await expect(page.getByRole('heading', { name: /Three minutes\s*well spent/ })).toBeVisible()
+  await expect(page.getByText('3:00', { exact: true })).toBeVisible()
+
+  // Another block of the same length starts over with a fresh clock.
+  await page.getByRole('button', { name: 'Three more minutes' }).click()
+  await expect(page.getByRole('button', { name: /^Time left (3:00|2:59)/ })).toBeVisible()
+  resetDeck('steps-demo')
+})
+
+test('timed practice: the clock is part of the tally, and time up ends it after this card', async ({
+  page,
+}) => {
+  await startTimed(page, 3, { hangul: 'check' })
+  await page.clock.install()
+  await page.goto('/#/practice/hangul')
+  await expect(page.getByTestId('study-word').first()).toBeVisible()
+
+  const clock = page.getByRole('button', { name: /^Time left/ })
+  await expect(clock).toBeVisible()
+  await clock.click()
+  await expect(page.getByRole('heading', { name: 'Paused' })).toBeVisible()
+  await page.getByRole('button', { name: 'Resume' }).click()
+
+  await page.clock.runFor('03:01')
+  await expect(page.getByRole('status').filter({ hasText: 'Time’s up' })).toBeVisible()
+
+  // Finish the card (Show answer, then grade): the time's up summary follows.
+  await page.getByRole('button', { name: 'Show answer' }).click()
+  await page.getByRole('button', { name: /^Got it/ }).click()
+  await expect(page.getByRole('heading', { name: 'Nice reps.' })).toBeVisible()
+  await expect(page.getByText('Three minutes of practice, done.')).toBeVisible()
+  await page.getByRole('button', { name: 'Three more minutes' }).click()
+  await expect(page.getByRole('button', { name: /^Time left/ })).toBeVisible()
+})

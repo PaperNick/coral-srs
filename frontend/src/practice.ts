@@ -1,4 +1,5 @@
 import { formatAccuracy, formatClock } from './format'
+import type { SessionMinutes } from './timer'
 
 export interface PracticeTally {
   answered: number
@@ -48,6 +49,8 @@ export function tallyOverride(tally: PracticeTally): PracticeTally {
 }
 
 export interface PracticeSummaryData {
+  /** Set when the session timer ended the practice. */
+  timeUp?: { minutes: SessionMinutes }
   answered: number
   right: number
   notYet: number
@@ -56,13 +59,19 @@ export interface PracticeSummaryData {
   time: string
 }
 
-export function practiceSummary(tally: PracticeTally, elapsedMs: number): PracticeSummaryData {
+export function practiceSummary(
+  tally: PracticeTally,
+  elapsedMs: number,
+  timeUp?: { minutes: SessionMinutes }
+): PracticeSummaryData {
   return {
+    timeUp,
     answered: tally.answered,
     right: tally.correct,
     notYet: tally.wrong,
     accuracy: formatAccuracy(tally.correct, tally.answered),
     bestRun: tally.best,
-    time: formatClock(elapsedMs / 1000),
+    // A timed-out session ran the whole timer, whatever the pauses and the finished card added.
+    time: formatClock(timeUp ? timeUp.minutes * 60 : elapsedMs / 1000),
   }
 }

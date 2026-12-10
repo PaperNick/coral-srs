@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react'
 import { DEFAULT_LESSON_SIZE, formatDuration as formatInterval } from '@shared/domain'
 import type { AnswerMode, DatasetSummary } from '@shared/types'
 import { languageGlyph, languageName } from '../lang'
+import type { SessionMinutes } from '../timer'
 import {
   DeckHead,
   DeckProgress,
@@ -56,6 +57,8 @@ interface DashboardProps {
   onEditStages: (id: string) => void
   /** How a deck is answered now, for the chip on its card. */
   answerModeOf: (deck: DatasetSummary) => AnswerMode
+  /** The session timer, in minutes; 0 is off. With a timer the Review button says how long it runs. */
+  sessionMinutes: SessionMinutes
   onDeckSettings: (id: string) => void
 }
 
@@ -104,12 +107,18 @@ function bucketsOf(dataset: DatasetSummary): BucketSpec[] {
   }))
 }
 
+/** "~3 min" as a guess, or "up to 5 min" when a session timer will end it. */
+function reviewLength(due: number, sessionMinutes: SessionMinutes): string {
+  return sessionMinutes > 0 ? `up to ${sessionMinutes} min` : `~${estimateMinutes(due)} min`
+}
+
 /** The one clear next step: review first, otherwise learn, otherwise rest. */
 function DeckActions({
   dataset,
+  sessionMinutes,
   onLesson,
   onReview,
-}: Pick<DashboardProps, 'onLesson' | 'onReview'> & { dataset: DatasetSummary }) {
+}: Pick<DashboardProps, 'onLesson' | 'onReview' | 'sessionMinutes'> & { dataset: DatasetSummary }) {
   const due = dataset.due ?? 0
   const newCount = dataset.new ?? 0
   const learnCount = Math.min(dataset.srs?.lessonSize ?? DEFAULT_LESSON_SIZE, newCount)
@@ -122,7 +131,7 @@ function DeckActions({
       variant="primary"
       size="lg"
       icon={<IconReview size={26} />}
-      meta={hasDue ? `~${estimateMinutes(due)} min` : undefined}
+      meta={hasDue ? reviewLength(due, sessionMinutes) : undefined}
       onClick={() => onReview(dataset.id)}
       disabled={!hasDue}
     >
@@ -239,7 +248,7 @@ function SettingsButton({ onClick }: { onClick: () => void }) {
 
 interface SrsDeckProps extends Pick<
   DashboardProps,
-  'onLesson' | 'onReview' | 'onEditStages' | 'onDeckSettings'
+  'onLesson' | 'onReview' | 'onEditStages' | 'onDeckSettings' | 'sessionMinutes'
 > {
   dataset: DatasetSummary
   mode: AnswerMode
@@ -249,6 +258,7 @@ interface SrsDeckProps extends Pick<
 function SrsDeck({
   dataset,
   mode,
+  sessionMinutes,
   onLesson,
   onReview,
   onEditStages,
@@ -271,7 +281,12 @@ function SrsDeck({
         actions={<SettingsButton onClick={() => onDeckSettings(dataset.id)} />}
         inlineActions
       />
-      <DeckActions dataset={dataset} onLesson={onLesson} onReview={onReview} />
+      <DeckActions
+        dataset={dataset}
+        sessionMinutes={sessionMinutes}
+        onLesson={onLesson}
+        onReview={onReview}
+      />
       <DeckProgress
         deckName={dataset.name}
         total={dataset.total}
@@ -343,6 +358,7 @@ export default function Dashboard({
   onReview,
   onEditStages,
   answerModeOf,
+  sessionMinutes,
   onDeckSettings,
 }: DashboardProps) {
   // The details modal keeps its deck while it plays its exit, so closing never flashes empty.
@@ -431,6 +447,7 @@ export default function Dashboard({
             key={dataset.id}
             dataset={dataset}
             mode={answerModeOf(dataset)}
+            sessionMinutes={sessionMinutes}
             onLesson={onLesson}
             onReview={onReview}
             onEditStages={onEditStages}

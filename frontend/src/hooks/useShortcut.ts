@@ -1,5 +1,11 @@
-import { useEffect, useRef } from 'react'
+import { createContext, useContext, useEffect, useRef } from 'react'
 import { isShortcut } from '../shortcuts'
+
+/**
+ * While true, the shortcuts of everything inside stay silent. A paused session wraps its card in
+ * this, so a hidden card can't be answered from the keyboard.
+ */
+export const ShortcutsSuspended = createContext(false)
 
 function isTextField(target: EventTarget | null): boolean {
   return (
@@ -15,13 +21,14 @@ function isTextField(target: EventTarget | null): boolean {
  * a text field has focus, so it never fires mid-answer.
  */
 export function useShortcut(shortcut: string, handler: () => void, enabled = true): void {
+  const suspended = useContext(ShortcutsSuspended)
   const handlerRef = useRef(handler)
   useEffect(() => {
     handlerRef.current = handler
   })
 
   useEffect(() => {
-    if (!enabled) {
+    if (!enabled || suspended) {
       return
     }
     const onKeyDown = (event: KeyboardEvent) => {
@@ -37,5 +44,5 @@ export function useShortcut(shortcut: string, handler: () => void, enabled = tru
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [shortcut, enabled])
+  }, [shortcut, enabled, suspended])
 }
