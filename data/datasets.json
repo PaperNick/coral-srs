@@ -7,7 +7,8 @@
     "mode": "practice",
     "type": "character",
     "badge": "Practice",
-    "description": "Practice recognizing Hangul endlessly! Grind for as long as you like."
+    "description": "Practice recognizing Hangul endlessly! Grind for as long as you like.",
+    "display": { "glyph": "한" }
   },
   {
     "id": "korean-words-6000",
@@ -18,6 +19,7 @@
     "type": "vocabulary",
     "badge": "SRS",
     "description": "Learn the most common Korean words. Spaced repetition with stages.",
+    "display": { "glyph": "봄" },
     "srs": {
       "stages": [
         { "name": "Apprentice I", "interval": "1h", "color": "purple" },
@@ -41,7 +43,8 @@
     "mode": "practice",
     "type": "character",
     "badge": "Practice",
-    "description": "Practice recognizing Hiragana endlessly! Grind for as long as you like."
+    "description": "Practice recognizing Hiragana endlessly! Grind for as long as you like.",
+    "display": { "glyph": "あ" }
   },
   {
     "id": "katakana",
@@ -51,6 +54,7 @@
     "mode": "practice",
     "type": "character",
     "badge": "Practice",
-    "description": "Practice recognizing Katakana endlessly! Grind for as long as you like."
+    "description": "Practice recognizing Katakana endlessly! Grind for as long as you like.",
+    "display": { "glyph": "ア" }
   }
 ]

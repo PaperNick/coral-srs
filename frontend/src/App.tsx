@@ -1,24 +1,27 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Settings } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Dashboard from './components/Dashboard'
 import Session from './components/Session'
 import Practice from './components/Practice'
 import SettingsModal from './components/SettingsModal'
 import SrsStageEditor from './components/SrsStageEditor'
+import { AppBar, Main, Shell, ViewFade } from './components/layout'
+import { Button, EmptyState, Loading, Toast } from './components/ui'
+import { useMotionPreference } from './hooks/useMotionPreference'
+import { leave, navigate, replaceRoute, routeTitle, routeToHash, useRoute } from './route'
 import { store } from './store'
-import type { DatasetSummary, SessionMode, Theme } from '@shared/types'
+import type { DatasetSummary, Theme } from '@shared/types'
 
-type View = 'dashboard' | 'session' | 'practice'
+/** Browser chrome (mobile address bar) follows the page background in the current theme. */
+const readThemeColor = (): string =>
+  getComputedStyle(document.documentElement).getPropertyValue('--color-bg').trim()
 
 const THEME_KEY = 'coralsrs-theme'
 const AUTOPLAY_LESSON_KEY = 'coralsrs-autoplay-lesson'
 const AUTOPLAY_REVIEW_KEY = 'coralsrs-autoplay-review'
 const MARK_CORRECT_KEY = 'coralsrs-mark-correct'
 
-/** Whether the OS prefers a dark colour scheme. */
 const prefersDark = (): boolean => window.matchMedia('(prefers-color-scheme: dark)').matches
 
-/** Resolve the effective light/dark theme for a stored theme choice. */
 const effectiveTheme = (theme: Theme, systemDark: boolean): 'dark' | 'light' => {
   if (theme === 'system') {
     return systemDark ? 'dark' : 'light'
@@ -43,28 +46,27 @@ function useStoredFlag(key: string, defaultValue = false): [boolean, (next: bool
 }
 
 /**
- * Root component: holds the current view (dashboard / session / practice), the
- * theme, and the app-level state shared across the screens.
+ * Root component: reads the current route (dashboard / session / practice, kept in
+ * the URL hash so Back and refresh work), the theme, and the app-level state shared
+ * across the screens.
  */
 export default function App() {
   const [datasets, setDatasets] = useState<DatasetSummary[] | null>(null)
-  const [view, setView] = useState<View>('dashboard')
-  const [sessionMode, setSessionMode] = useState<SessionMode>('review')
-  const [sessionKey, setSessionKey] = useState(0)
-  const [currentDataset, setCurrentDataset] = useState<string | null>(null)
+  const route = useRoute()
   const [error, setError] = useState('')
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [stageEditorDataset, setStageEditorDataset] = useState<string | null>(null)
   const [systemDark, setSystemDark] = useState<boolean>(prefersDark)
+  const [navStuck, setNavStuck] = useState(false)
   const [theme, setTheme] = useState<Theme>(() => {
     const saved = window.localStorage.getItem(THEME_KEY)
     return saved === 'dark' || saved === 'light' || saved === 'system' ? saved : 'system'
   })
 
-  // Separate auto-play toggles for lesson and review items.
   const [autoplayLesson, setAutoplayLesson] = useStoredFlag(AUTOPLAY_LESSON_KEY, true)
   const [autoplayReview, setAutoplayReview] = useStoredFlag(AUTOPLAY_REVIEW_KEY, true)
   const [markCorrect, setMarkCorrect] = useStoredFlag(MARK_CORRECT_KEY, true)
+  const { reduced: reduceMotion, setReduced: setReduceMotion } = useMotionPreference()
 
   // Follow the OS colour-scheme so the 'system' theme tracks changes.
   useEffect(() => {
@@ -74,10 +76,19 @@ export default function App() {
     return () => mediaQuery.removeEventListener('change', onChange)
   }, [])
 
+  // The app bar gains its frame once the page scrolls, like the landing nav.
+  useEffect(() => {
+    const onScroll = () => setNavStuck(window.scrollY > 4)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+
   const themeMode = effectiveTheme(theme, systemDark)
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', themeMode === 'dark')
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', readThemeColor())
   }, [themeMode])
 
   const selectTheme = (next: Theme) => {
@@ -94,90 +105,95 @@ export default function App() {
     }
   }, [])
 
+  // Fresh numbers whenever the dashboard shows; the deck list is also needed
+  // (for titles and link checks) when the app opens straight into a session.
+  const onDashboard = route.name === 'dashboard'
+  const bootstrapped = useRef(false)
   useEffect(() => {
-    refresh()
-  }, [refresh])
-
-  const openSession = useCallback((dataset: string, mode: SessionMode) => {
-    setCurrentDataset(dataset)
-    setSessionMode(mode)
-    setSessionKey(key => key + 1)
-    setView('session')
-  }, [])
-
-  const openPractice = useCallback((dataset: string) => {
-    setCurrentDataset(dataset)
-    setView('practice')
-  }, [])
-
-  // Only the lesson summary offers a review, and by then a dataset is selected.
-  const reviewCurrentDataset = useCallback(() => {
-    if (!currentDataset) {
-      return
+    if (onDashboard || !bootstrapped.current) {
+      bootstrapped.current = true
+      refresh()
     }
-    openSession(currentDataset, 'review')
-  }, [currentDataset, openSession])
+  }, [onDashboard, refresh])
 
-  const backToDashboard = useCallback(() => {
-    setView('dashboard')
-    refresh()
-  }, [refresh])
+  const routeDataset = 'dataset' in route ? route.dataset : null
+  const deckName = datasets?.find(dataset => dataset.id === routeDataset)?.name
+  // A deck screen waits for the deck list, so a direct link never opens a session for an unknown id.
+  const deckPending = Boolean(routeDataset && !datasets)
+  const deckMissing = Boolean(datasets && routeDataset && deckName === undefined)
+  const title = routeTitle(route, deckName, deckMissing)
+  useEffect(() => {
+    document.title = title
+  }, [title])
+
+  // Coming from the lesson summary, "review these now" replaces the lesson entry,
+  // so Back never drops you into a fresh lesson.
+  const reviewCurrentDataset = useCallback(() => {
+    if (routeDataset) {
+      replaceRoute({ name: 'session', mode: 'review', dataset: routeDataset })
+    }
+  }, [routeDataset])
+
+  const goHome = useCallback(() => {
+    if (onDashboard) {
+      refresh()
+    } else {
+      leave()
+    }
+  }, [onDashboard, refresh])
 
   return (
-    <div className="app-shell">
-      <header className="topbar">
-        <button className="brand brand-btn" onClick={backToDashboard} title="Go to dashboard">
-          Coral<span className="brand-dot">.</span>SRS
-        </button>
-        <div className="topbar-actions">
-          <button
-            className="ghost-btn"
-            onClick={() => setSettingsOpen(true)}
-            aria-label="Open settings"
-            title="Settings"
-          >
-            <Settings size={18} />
-          </button>
-        </div>
-      </header>
+    <Shell>
+      <AppBar stuck={navStuck} onHome={goHome} onSettings={() => setSettingsOpen(true)} />
 
-      <main className="main">
-        {view === 'dashboard' && (
-          <Dashboard
-            datasets={datasets}
-            onPractice={openPractice}
-            onLesson={dataset => openSession(dataset, 'lesson')}
-            onReview={dataset => openSession(dataset, 'review')}
-            onEditStages={setStageEditorDataset}
-          />
-        )}
-        {view === 'session' && (
-          <Session
-            key={sessionKey}
-            dataset={currentDataset ?? ''}
-            mode={sessionMode}
-            autoplayLesson={autoplayLesson}
-            autoplayReview={autoplayReview}
-            markCorrect={markCorrect}
-            onDone={backToDashboard}
-            onReview={reviewCurrentDataset}
-          />
-        )}
-        {view === 'practice' && (
-          <Practice
-            dataset={currentDataset ?? ''}
-            autoplay={autoplayReview}
-            markCorrect={markCorrect}
-            onStop={backToDashboard}
-          />
-        )}
-      </main>
+      <Main>
+        <ViewFade key={routeToHash(route)}>
+          {route.name === 'dashboard' && (
+            <Dashboard
+              datasets={datasets}
+              onPractice={dataset => navigate({ name: 'practice', dataset })}
+              onLesson={dataset => navigate({ name: 'session', mode: 'lesson', dataset })}
+              onReview={dataset => navigate({ name: 'session', mode: 'review', dataset })}
+              onEditStages={setStageEditorDataset}
+            />
+          )}
+          {deckPending && <Loading label="Opening your deck…" />}
+          {deckMissing && (
+            <EmptyState
+              pose="oops"
+              title="That deck isn't in your reef."
+              action={
+                <Button variant="primary" onClick={goHome}>
+                  Back to your decks
+                </Button>
+              }
+            >
+              The link may be old, or the deck was removed.
+            </EmptyState>
+          )}
+          {!deckPending && !deckMissing && route.name === 'session' && (
+            <Session
+              dataset={route.dataset}
+              mode={route.mode}
+              autoplayLesson={autoplayLesson}
+              autoplayReview={autoplayReview}
+              markCorrect={markCorrect}
+              onDone={leave}
+              onReview={reviewCurrentDataset}
+            />
+          )}
+          {!deckPending && !deckMissing && route.name === 'practice' && (
+            <Practice
+              dataset={route.dataset}
+              autoplay={autoplayReview}
+              markCorrect={markCorrect}
+              onStop={leave}
+            />
+          )}
+        </ViewFade>
+      </Main>
 
-      {error && (
-        <div className="toast" onClick={() => setError('')}>
-          {error}
-        </div>
-      )}
+      {error && <Toast onDismiss={() => setError('')}>{error}</Toast>}
 
       <SettingsModal
         open={settingsOpen}
@@ -185,10 +201,12 @@ export default function App() {
         autoplayLesson={autoplayLesson}
         autoplayReview={autoplayReview}
         markCorrect={markCorrect}
+        reduceMotion={reduceMotion}
         onSelectTheme={selectTheme}
         onSetAutoplayLesson={setAutoplayLesson}
         onSetAutoplayReview={setAutoplayReview}
         onSetMarkCorrect={setMarkCorrect}
+        onSetReduceMotion={setReduceMotion}
         onClose={() => setSettingsOpen(false)}
       />
 
@@ -197,6 +215,6 @@ export default function App() {
         onClose={() => setStageEditorDataset(null)}
         onSaved={refresh}
       />
-    </div>
+    </Shell>
   )
 }

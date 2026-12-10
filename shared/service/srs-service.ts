@@ -350,6 +350,7 @@ export class SrsService {
       stage: stage.position,
       name: stage.name,
       count: stats?.stageCounts.get(stage.id) ?? 0,
+      interval: stage.interval,
       color: stage.color,
     }))
     return summary

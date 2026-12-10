@@ -1,5 +1,49 @@
-import { AlarmClock, BookOpen, Pencil, PenLine, Sparkles } from 'lucide-react'
-import type { DatasetSummary, StageSummary } from '@shared/types'
+import { Fragment, useMemo, useState } from 'react'
+import type { CSSProperties } from 'react'
+import { formatDuration as formatInterval, LESSON_SIZE } from '@shared/domain'
+import type { DatasetSummary } from '@shared/types'
+import { languageGlyph, languageName } from '../lang'
+import {
+  DeckHead,
+  DeckProgress,
+  Legend,
+  LanguageHeader,
+  NowActions,
+  ReefHero,
+  StepBuckets,
+} from './deck'
+import type { BucketSpec } from './deck'
+import {
+  Button,
+  Card,
+  Chip,
+  EmptyState,
+  IconEdit,
+  IconLearn,
+  IconPractice,
+  IconReview,
+  Loading,
+  Modal,
+  ModalFooter,
+  Pippy,
+  ProgressBar,
+  StatTile,
+  WaveDivider,
+} from './ui'
+import type { PippyPose } from './ui'
+import {
+  Count,
+  Dash,
+  Gap,
+  Greet,
+  LangGrid,
+  LanguageSection,
+  PracticeGrid,
+  PracticeList,
+  Spaced,
+  Stack,
+  Tiles,
+} from './Dashboard.styles'
 
 interface DashboardProps {
   datasets: DatasetSummary[] | null
@@ -9,15 +53,246 @@ interface DashboardProps {
   onEditStages: (id: string) => void
 }
 
-/** Return the CSS class used to colour an SRS stage row. */
-function stageClass(color: StageSummary['color']): string {
-  return color ?? 'purple'
+const countFormat = new Intl.NumberFormat('en')
+
+function itemNoun(dataset: DatasetSummary): string {
+  return dataset.type === 'vocabulary' ? 'words' : 'characters'
+}
+
+function greeting(now: Date): string {
+  const hour = now.getHours()
+  if (hour < 12) {
+    return 'Good morning.'
+  }
+  return hour < 18 ? 'Good afternoon.' : 'Good evening.'
+}
+
+/** A rough review pace: about half a minute per word, the brand's daily-plan copy. */
+function estimateMinutes(due: number): number {
+  return Math.max(1, Math.round(due / 2))
+}
+
+/** Pippy's mood follows the day: waving when there's work, curious about new words, resting at low tide. */
+function greetingPose(due: number, newCount: number): PippyPose {
+  if (due > 0) {
+    return 'wave'
+  }
+  return newCount > 0 ? 'curious' : 'sleepy'
+}
+
+/** 0-100 reef share of all words in the deck. */
+function reefPercent(dataset: DatasetSummary): number {
+  return dataset.total ? Math.round(((dataset.burned ?? 0) / dataset.total) * 100) : 0
+}
+
+function deckGlyph(dataset: DatasetSummary): string {
+  return dataset.display?.glyph ?? languageGlyph(dataset.language)
+}
+
+function bucketsOf(dataset: DatasetSummary): BucketSpec[] {
+  return (dataset.stages ?? []).map(stage => ({
+    id: stage.id,
+    count: stage.count,
+    label: stage.interval ? formatInterval(stage.interval) : stage.name,
+    color: stage.color,
+  }))
+}
+
+/** The one clear next step: review first, otherwise learn, otherwise rest. */
+function DeckActions({
+  dataset,
+  onLesson,
+  onReview,
+}: Pick<DashboardProps, 'onLesson' | 'onReview'> & { dataset: DatasetSummary }) {
+  const due = dataset.due ?? 0
+  const newCount = dataset.new ?? 0
+  const learnCount = Math.min(LESSON_SIZE, newCount)
+
+  const hasDue = due > 0
+  const hasNew = newCount > 0
+
+  const review = (
+    <Button
+      variant="primary"
+      size="lg"
+      icon={<IconReview size={26} />}
+      meta={hasDue ? `~${estimateMinutes(due)} min` : undefined}
+      onClick={() => onReview(dataset.id)}
+      disabled={!hasDue}
+    >
+      {hasDue ? (
+        <>
+          Review <Count>{countFormat.format(due)}</Count>
+        </>
+      ) : (
+        'All caught up'
+      )}
+    </Button>
+  )
+
+  const learn = (
+    <Button
+      variant={hasDue ? 'secondary' : 'primary'}
+      size="lg"
+      icon={<IconLearn size={20} />}
+      meta={!hasDue && hasNew ? 'lesson' : undefined}
+      onClick={() => onLesson(dataset.id)}
+      disabled={!hasNew}
+    >
+      {hasNew ? `Learn ${learnCount} new` : 'No new words'}
+    </Button>
+  )
+
+  const nothingDue = (
+    <Button size="lg" disabled>
+      Nothing due
+    </Button>
+  )
+
+  return (
+    <NowActions>
+      {hasDue || !hasNew ? review : learn}
+      {hasDue ? learn : nothingDue}
+    </NowActions>
+  )
+}
+
+interface DeckDetailsProps {
+  dataset: DatasetSummary
+  open: boolean
+  onClose: () => void
+  onReview: (id: string) => void
+  onEditStages: (id: string) => void
+}
+
+/** The full deck numbers that moved off the dashboard card. */
+function DeckDetails({ dataset, open, onClose, onReview, onEditStages }: DeckDetailsProps) {
+  const reef = dataset.burned ?? 0
+  const learning = dataset.learning ?? 0
+  const due = dataset.due ?? 0
+  const newCount = dataset.new ?? 0
+  const total = dataset.total || 1
+
+  return (
+    <Modal open={open} onClose={onClose} title={dataset.name}>
+      <ReefHero reef={reef} percent={reefPercent(dataset)} />
+      <Spaced>
+        <ProgressBar
+          growKey={`details:${dataset.id}`}
+          size="lg"
+          onSurface
+          segments={[
+            { tone: 'reef', value: (reef / total) * 100 },
+            { tone: 'learn', value: (learning / total) * 100 },
+          ]}
+        />
+      </Spaced>
+      <Legend
+        items={[
+          { color: 'var(--paint-sun)', label: `Reef ${countFormat.format(reef)}` },
+          { color: 'var(--paint-coral)', label: `Learning ${countFormat.format(learning)}` },
+          { color: 'var(--color-border)', label: `New ${countFormat.format(newCount)}` },
+        ]}
+      />
+      <Tiles>
+        <StatTile value={countFormat.format(newCount)} label="New" />
+        <StatTile value={countFormat.format(learning)} label="Learning" />
+        <StatTile value={countFormat.format(due)} label="Due now" tone="due" />
+      </Tiles>
+      <ModalFooter>
+        <Button
+          variant="quiet"
+          icon={<IconEdit size={18} />}
+          onClick={() => {
+            onEditStages(dataset.id)
+            onClose()
+          }}
+        >
+          Review steps
+        </Button>
+        <Button variant="primary" onClick={() => onReview(dataset.id)} disabled={due === 0}>
+          {due > 0 ? `Review ${countFormat.format(due)}` : 'Nothing due'}
+        </Button>
+      </ModalFooter>
+    </Modal>
+  )
+}
+
+interface SrsDeckProps extends Pick<DashboardProps, 'onLesson' | 'onReview' | 'onEditStages'> {
+  dataset: DatasetSummary
+  onOpenDetails: () => void
+}
+
+function SrsDeck({ dataset, onLesson, onReview, onEditStages, onOpenDetails }: SrsDeckProps) {
+  return (
+    <Card as="article">
+      <DeckHead
+        glyph={deckGlyph(dataset)}
+        lang={dataset.language}
+        title={dataset.name}
+        meta={
+          <>
+            <Chip tone="hot">Smart review</Chip>
+            {countFormat.format(dataset.total)} {itemNoun(dataset)}
+          </>
+        }
+      />
+      <DeckActions dataset={dataset} onLesson={onLesson} onReview={onReview} />
+      <DeckProgress
+        deckName={dataset.name}
+        total={dataset.total}
+        reef={dataset.burned ?? 0}
+        learning={dataset.learning ?? 0}
+        growKey={`card:${dataset.id}`}
+        onOpen={onOpenDetails}
+      />
+      <Gap />
+      <StepBuckets
+        buckets={bucketsOf(dataset)}
+        reef={dataset.burned ?? 0}
+        deckName={dataset.name}
+        onEdit={() => onEditStages(dataset.id)}
+      />
+    </Card>
+  )
+}
+
+function PracticeDeck({
+  dataset,
+  compact,
+  onPractice,
+}: {
+  dataset: DatasetSummary
+  compact: boolean
+  onPractice: (id: string) => void
+}) {
+  return (
+    <Card as="article" compact={compact}>
+      <DeckHead
+        compact={compact}
+        glyph={deckGlyph(dataset)}
+        lang={dataset.language}
+        title={dataset.name}
+        meta={
+          <>
+            <Chip>Practice</Chip>
+            {countFormat.format(dataset.total)} {itemNoun(dataset)}
+          </>
+        }
+        actions={
+          <Button icon={<IconPractice size={18} />} onClick={() => onPractice(dataset.id)}>
+            Practice
+          </Button>
+        }
+      />
+    </Card>
+  )
 }
 
 /**
- * Render the dashboard: one card per dataset driven by its metadata. `practice`
- * datasets show only the practice UI; `srs` datasets automatically populate
- * the lesson/review UI with SRS stats and a stage breakdown.
+ * The Shore: decks grouped by language. A smart-review deck leads with the one next
+ * action, then its reef progress, then the review-step buckets ending at the reef.
+ * Full numbers live behind the progress tap.
  */
 export default function Dashboard({
   datasets,
@@ -26,133 +301,130 @@ export default function Dashboard({
   onReview,
   onEditStages,
 }: DashboardProps) {
+  // The details modal keeps its deck while it plays its exit, so closing never flashes empty.
+  const [detailsId, setDetailsId] = useState<string | null>(null)
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const openDetails = (id: string) => {
+    setDetailsId(id)
+    setDetailsOpen(true)
+  }
+
+  const groups = useMemo(() => {
+    const byLanguage = new Map<string, DatasetSummary[]>()
+    for (const dataset of datasets ?? []) {
+      const key = dataset.language || 'other'
+      const group = byLanguage.get(key)
+      if (group) {
+        group.push(dataset)
+      } else {
+        byLanguage.set(key, [dataset])
+      }
+    }
+    return [...byLanguage.entries()]
+  }, [datasets])
+
   if (!datasets) {
-    return (
-      <div className="view">
-        <p className="loading">Loading…</p>
-      </div>
-    )
+    return <Loading label="Loading your reef…" />
   }
 
   if (!datasets.length) {
     return (
-      <div className="view">
-        <h1 className="welcome">오늘도 화이팅!</h1>
-        <section className="mode-card empty-card">
-          <div className="mode-heading">
-            <div>
-              <h2>
-                No practice items yet. <span className="badge">Empty</span>
-              </h2>
-              <p className="mode-sub">
-                Add a dataset via <code>data/datasets.json</code> to get started.
-              </p>
-            </div>
-            <div className="stat compact">
-              <div className="num">0</div>
-              <div className="lbl">items</div>
-            </div>
-          </div>
-          <div className="empty-note">
-            <strong>Nothing to grind yet.</strong> The app is fully driven by your
-            <code>data/datasets.json</code> registry - add an entry and it appears right here as a
-            card.
-          </div>
-        </section>
-      </div>
+      <EmptyState pose="curious" title="Your reef is quiet.">
+        Add a deck and watch it come alive. Decks live in <code>data/datasets.json</code>.
+      </EmptyState>
     )
   }
 
+  const totalDue = datasets.reduce((sum, dataset) => sum + (dataset.due ?? 0), 0)
+  const totalNew = datasets.reduce((sum, dataset) => sum + (dataset.new ?? 0), 0)
+  const totalMinutes = estimateMinutes(totalDue)
+  const detailsDataset = datasets.find(dataset => dataset.id === detailsId)
+
   return (
-    <div className="view">
-      <h1 className="welcome">오늘도 화이팅!</h1>
-      <p className="subtitle">Coral SRS flashcards, spaced-repetition and practice learning.</p>
-
-      {datasets.map(dataset => (
-        <section key={dataset.id} className="mode-card">
-          <div className="mode-heading">
-            <div>
-              <h2>
-                {dataset.name} {dataset.badge && <span className="badge">{dataset.badge}</span>}
-              </h2>
-              {dataset.description && <p className="mode-sub">{dataset.description}</p>}
-            </div>
-            <div className="stat compact">
-              <div className="num">{dataset.total}</div>
-              <div className="lbl">items</div>
-            </div>
-          </div>
-
-          {dataset.mode === 'srs' ? (
-            <>
-              <div className="stats-grid">
-                <div className="stat new">
-                  <div className="num">{dataset.new}</div>
-                  <div className="lbl">New</div>
-                </div>
-                <div className="stat learning">
-                  <div className="num">{dataset.learning}</div>
-                  <div className="lbl">Learning</div>
-                </div>
-                <div className="stat due">
-                  <div className="num">{dataset.due}</div>
-                  <div className="lbl">Due now</div>
-                </div>
-                <div className="stat burned">
-                  <div className="num">{dataset.burned}</div>
-                  <div className="lbl">Burned</div>
-                </div>
-              </div>
-
-              <div className="dashboard-actions">
-                <button
-                  className="btn btn-secondary"
-                  onClick={() => onLesson(dataset.id)}
-                  disabled={dataset.new === 0}
-                >
-                  <BookOpen size={18} /> Start Lesson
-                </button>
-                <button
-                  className="btn btn-secondary"
-                  onClick={() => onReview(dataset.id)}
-                  disabled={dataset.due === 0}
-                >
-                  <AlarmClock size={18} /> Start Review
-                </button>
-              </div>
-
-              <div className="stage-card">
-                <div className="stage-card-head">
-                  <h2>SRS Stages</h2>
-                  <button
-                    className="ghost-btn"
-                    onClick={() => onEditStages(dataset.id)}
-                    aria-label={`Edit SRS stages for ${dataset.name}`}
-                    title="Edit SRS stages"
-                  >
-                    <Pencil size={16} />
-                  </button>
-                </div>
-                <div className="stage-list">
-                  {(dataset.stages ?? []).map(stage => (
-                    <div key={stage.id} className={`stage-row ${stageClass(stage.color)}`}>
-                      <span className="dot" />
-                      <span className="name">{stage.name}</span>
-                      <span className="cnt">{stage.count}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </>
+    <Dash>
+      <Greet>
+        <div>
+          <h1>{greeting(new Date())}</h1>
+          {totalDue > 0 ? (
+            <p>
+              {countFormat.format(totalDue)} review{totalDue === 1 ? '' : 's'} waiting. That’s about{' '}
+              {totalMinutes} minute{totalMinutes === 1 ? '' : 's'}.
+            </p>
+          ) : totalNew > 0 ? (
+            <p>The water’s calm. A good time to learn something new.</p>
           ) : (
-            <div className="dashboard-actions">
-              <button className="btn btn-primary" onClick={() => onPractice(dataset.id)}>
-                <PenLine size={18} /> Practice
-              </button>
-            </div>
+            <p>The water’s calm. Nothing is due right now.</p>
           )}
-        </section>
-      ))}
-    </div>
+        </div>
+        <Pippy pose={greetingPose(totalDue, totalNew)} size={96} />
+      </Greet>
+
+      {groups.map(([code, group], index) => {
+        const srsDecks = group.filter(dataset => dataset.mode === 'srs')
+        const practiceDecks = group.filter(dataset => dataset.mode !== 'srs')
+        const beside = srsDecks.length === 1 && practiceDecks.length > 0
+        const header = (
+          <LanguageHeader
+            id={`lang-${code}`}
+            lang={code}
+            name={languageName(code)}
+            glyph={languageGlyph(code, languageName(code))}
+            count={group.length}
+          />
+        )
+        const practice = practiceDecks.map(dataset => (
+          <PracticeDeck
+            key={dataset.id}
+            dataset={dataset}
+            compact={beside}
+            onPractice={onPractice}
+          />
+        ))
+        const srs = srsDecks.map(dataset => (
+          <SrsDeck
+            key={dataset.id}
+            dataset={dataset}
+            onLesson={onLesson}
+            onReview={onReview}
+            onEditStages={onEditStages}
+            onOpenDetails={() => openDetails(dataset.id)}
+          />
+        ))
+
+        return (
+          <Fragment key={code}>
+            {index > 0 && <WaveDivider depth={index - 1} />}
+            <LanguageSection
+              $afterWave={index > 0}
+              style={{ '--i': index + 1 } as CSSProperties}
+              aria-labelledby={`lang-${code}`}
+            >
+              {header}
+              {beside ? (
+                <LangGrid>
+                  {srs}
+                  <PracticeList>{practice}</PracticeList>
+                </LangGrid>
+              ) : (
+                <Stack>
+                  {srs}
+                  {practiceDecks.length > 0 && <PracticeGrid>{practice}</PracticeGrid>}
+                </Stack>
+              )}
+            </LanguageSection>
+          </Fragment>
+        )
+      })}
+
+      {detailsDataset && (
+        <DeckDetails
+          dataset={detailsDataset}
+          open={detailsOpen}
+          onClose={() => setDetailsOpen(false)}
+          onReview={onReview}
+          onEditStages={onEditStages}
+        />
+      )}
+    </Dash>
   )
 }

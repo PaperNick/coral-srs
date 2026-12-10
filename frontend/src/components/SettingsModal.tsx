@@ -1,29 +1,8 @@
-import type { ReactNode } from 'react'
+import type { CSSProperties } from 'react'
+import styled from 'styled-components'
 import type { Theme } from '@shared/types'
-
-interface ThemeOption {
-  value: Theme
-  label: string
-  thumb: 'light' | 'dark' | 'split'
-}
-
-interface OptionCardProps {
-  selected: boolean
-  label: string
-  preview: ReactNode
-  onClick: () => void
-}
-
-interface WindowThumbProps {
-  theme: 'light' | 'dark' | 'split'
-}
-
-interface ToggleRowProps {
-  title: string
-  description: string
-  checked: boolean
-  onChange: (checked: boolean) => void
-}
+import { font, paint, radius, text } from '../styles/tokens'
+import { ChoiceCard, ChoiceList, Modal, ModalSection, SwitchRow } from './ui'
 
 interface SettingsModalProps {
   open: boolean
@@ -31,83 +10,82 @@ interface SettingsModalProps {
   autoplayLesson: boolean
   autoplayReview: boolean
   markCorrect: boolean
+  reduceMotion: boolean
   onSelectTheme: (theme: Theme) => void
   onSetAutoplayLesson: (autoplay: boolean) => void
   onSetAutoplayReview: (autoplay: boolean) => void
   onSetMarkCorrect: (markCorrect: boolean) => void
+  onSetReduceMotion: (reduced: boolean) => void
   onClose: () => void
 }
 
-/** A selectable option card with an icon, label, and preview thumbnail. */
-function OptionCard({ selected, label, preview, onClick }: OptionCardProps) {
-  return (
-    <button
-      type="button"
-      className={`option-card ${selected ? 'selected' : ''}`}
-      aria-pressed={selected}
-      onClick={onClick}
-    >
-      <div className="option-head">
-        <span className="option-label">{label}</span>
-      </div>
-      {preview}
-    </button>
-  )
-}
-
-/** A mini mock window used as a preview thumbnail. */
-function WindowThumb({ theme }: WindowThumbProps) {
-  return (
-    <div className={`window-thumb ${theme}`}>
-      <div className="window-bar">
-        <span />
-        <span />
-        <span />
-      </div>
-      <div className="window-body">
-        <div className="window-sidebar" />
-        <div className="window-content">
-          <div className="window-line w-75" />
-          <div className="window-line w-50" />
-          <div className="window-pills">
-            <span className="window-pill red" />
-            <span className="window-pill green" />
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-/** A labelled toggle switch. */
-function ToggleRow({ title, description, checked, onChange }: ToggleRowProps) {
-  return (
-    <div className="toggle-row">
-      <div className="toggle-text">
-        <span className="toggle-title">{title}</span>
-        <span className="toggle-subtitle">{description}</span>
-      </div>
-      <button
-        type="button"
-        className={`toggle-switch ${checked ? 'checked' : ''}`}
-        role="switch"
-        aria-checked={checked}
-        aria-label={title}
-        onClick={() => onChange(!checked)}
-      />
-    </div>
-  )
-}
-
-const THEME_OPTIONS: ThemeOption[] = [
-  { value: 'system', label: 'System', thumb: 'split' },
-  { value: 'light', label: 'Light', thumb: 'light' },
-  { value: 'dark', label: 'Dark', thumb: 'dark' },
+const THEME_OPTIONS: { value: Theme; label: string }[] = [
+  { value: 'system', label: 'System' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
 ]
 
+/** Flat swatch pairs [left, right]: Paper and Abyss, split with a hard edge, never a gradient. */
+const SWATCHES: Record<Theme, [string, string]> = {
+  light: ['var(--neutral-paper)', 'var(--neutral-paper)'],
+  dark: ['var(--neutral-abyss)', 'var(--neutral-abyss)'],
+  system: ['var(--neutral-paper)', 'var(--neutral-abyss)'],
+}
+
+const Swatch = styled.span`
+  position: relative;
+  flex: none;
+  width: 72px;
+  height: 40px;
+  border-radius: ${radius.sm};
+  overflow: hidden;
+
+  i {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+  }
+  i:first-child {
+    left: 0;
+    right: 50%;
+    background: var(--left);
+  }
+  i:last-child {
+    left: 50%;
+    right: 0;
+    background: var(--right);
+  }
+  &::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: 8px;
+    width: 22px;
+    height: 8px;
+    margin-left: -11px;
+    border-radius: 4px;
+    background: ${paint.coral};
+  }
+`
+
+const Intro = styled.p`
+  margin: 0 0 12px;
+  font: 800 ${text.small} / 1.2 ${font.body};
+`
+
+function ThemeSwatch({ theme }: { theme: Theme }) {
+  const [left, right] = SWATCHES[theme]
+  return (
+    <Swatch style={{ '--left': left, '--right': right } as CSSProperties} aria-hidden="true">
+      <i />
+      <i />
+    </Swatch>
+  )
+}
+
 /**
- * Global app settings presented in a modal. Themes are selectable cards with a
- * preview thumbnail, while audio is split into a Lesson and a Review toggle.
+ * Global app settings in the kit's modal. Themes are pick-one cards; audio and
+ * motion are switches.
  */
 export default function SettingsModal({
   open,
@@ -115,70 +93,60 @@ export default function SettingsModal({
   autoplayLesson,
   autoplayReview,
   markCorrect,
+  reduceMotion,
   onSelectTheme,
   onSetAutoplayLesson,
   onSetAutoplayReview,
   onSetMarkCorrect,
+  onSetReduceMotion,
   onClose,
 }: SettingsModalProps) {
-  if (!open) {
-    return null
-  }
-
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div
-        className="modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Settings"
-        onClick={event => event.stopPropagation()}
-      >
-        <div className="modal-head">
-          <h2 className="modal-title">Settings</h2>
-          <button className="modal-close" aria-label="Close settings" onClick={onClose}>
-            ×
-          </button>
-        </div>
+    <Modal open={open} onClose={onClose} title="Settings">
+      <ModalSection>
+        <Intro>Theme</Intro>
+        <ChoiceList>
+          {THEME_OPTIONS.map(option => (
+            <ChoiceCard
+              key={option.value}
+              selected={theme === option.value}
+              label={option.label}
+              preview={<ThemeSwatch theme={option.value} />}
+              onClick={() => onSelectTheme(option.value)}
+            />
+          ))}
+        </ChoiceList>
+      </ModalSection>
 
-        <div className="modal-section">
-          <p className="modal-intro">Choose a default theme</p>
-          <div className="option-grid">
-            {THEME_OPTIONS.map(option => (
-              <OptionCard
-                key={option.value}
-                selected={theme === option.value}
-                label={option.label}
-                preview={<WindowThumb theme={option.thumb} />}
-                onClick={() => onSelectTheme(option.value)}
-              />
-            ))}
-          </div>
-        </div>
+      <ModalSection>
+        <SwitchRow
+          label="Auto-play audio · Lesson"
+          description="Play each card’s audio as soon as you reveal it."
+          checked={autoplayLesson}
+          onChange={onSetAutoplayLesson}
+        />
+        <SwitchRow
+          label="Auto-play audio · Review"
+          description="Play a Review card’s audio after you answer it. Only on Reading cards that have audio."
+          checked={autoplayReview}
+          onChange={onSetAutoplayReview}
+        />
+        <SwitchRow
+          label="Mark Correct"
+          description="Show a button to mark a mistyped answer correct after grading."
+          checked={markCorrect}
+          onChange={onSetMarkCorrect}
+        />
+      </ModalSection>
 
-        <div className="modal-section">
-          <div className="toggle-group">
-            <ToggleRow
-              title="Auto-play audio · Lesson"
-              description="Play each card's audio as soon as you reveal it."
-              checked={autoplayLesson}
-              onChange={onSetAutoplayLesson}
-            />
-            <ToggleRow
-              title="Auto-play audio · Review"
-              description="Play a Review card's audio after you answer it. Only on Reading cards that have audio."
-              checked={autoplayReview}
-              onChange={onSetAutoplayReview}
-            />
-            <ToggleRow
-              title="Mark Correct"
-              description="Show a button to mark a mistyped answer correct after grading."
-              checked={markCorrect}
-              onChange={onSetMarkCorrect}
-            />
-          </div>
-        </div>
-      </div>
-    </div>
+      <ModalSection>
+        <SwitchRow
+          label="Calm motion"
+          description="Fewer animations: things appear without moving. Follows your device’s setting until you choose."
+          checked={reduceMotion}
+          onChange={onSetReduceMotion}
+        />
+      </ModalSection>
+    </Modal>
   )
 }
