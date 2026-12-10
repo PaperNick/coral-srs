@@ -8,7 +8,14 @@ import { ReviewStepsDialog } from './components/steps/ReviewStepsDialog'
 import { AppBar, Main, Shell, ViewFade } from './components/layout'
 import { Button, EmptyState, Loading, Toast } from './components/ui'
 import { useMotionPreference } from './hooks/useMotionPreference'
-import { chosenAnswerMode, readPrefs, withAnswerMode, writePrefs } from './prefs'
+import {
+  chosenAnswerMode,
+  readPrefs,
+  withAnswerMode,
+  withSessionMinutes,
+  writePrefs,
+} from './prefs'
+import type { SessionMinutes } from './timer'
 import { leave, navigate, replaceRoute, routeTitle, routeToHash, useRoute } from './route'
 import { store } from './store'
 import { resolveAnswerMode } from '@shared/domain'
@@ -59,6 +66,8 @@ export default function App() {
   const [error, setError] = useState('')
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [stageEditorDataset, setStageEditorDataset] = useState<string | null>(null)
+  /** Bumped for "Five more minutes": the session starts over, with a fresh timer. */
+  const [sessionRuns, setSessionRuns] = useState(0)
   const [settingsDeckId, setSettingsDeckId] = useState<string | null>(null)
   const [prefs, setPrefs] = useState(readPrefs)
   const [systemDark, setSystemDark] = useState<boolean>(prefersDark)
@@ -107,6 +116,12 @@ export default function App() {
       resolveAnswerMode(deck.answer, chosenAnswerMode(prefs, deck.id)),
     [prefs]
   )
+  const sessionMinutes = prefs.global.sessionMinutes
+  const chooseSessionMinutes = (minutes: SessionMinutes) => {
+    const next = withSessionMinutes(prefs, minutes)
+    writePrefs(next)
+    setPrefs(next)
+  }
   const settingsDeck = datasets?.find(dataset => dataset.id === settingsDeckId) ?? null
   const chooseAnswerMode = useCallback((deckId: string, mode: AnswerMode) => {
     setPrefs(previous => {
@@ -182,6 +197,7 @@ export default function App() {
               onReview={dataset => navigate({ name: 'session', mode: 'review', dataset })}
               onEditStages={setStageEditorDataset}
               answerModeOf={answerModeOf}
+              sessionMinutes={sessionMinutes}
               onDeckSettings={setSettingsDeckId}
             />
           )}
@@ -201,25 +217,31 @@ export default function App() {
           )}
           {!deckPending && !deckMissing && route.name === 'session' && (
             <Session
+              key={`${route.dataset}:${sessionRuns}`}
               dataset={route.dataset}
               language={routeDeck?.language ?? ''}
               answerMode={routeDeck ? answerModeOf(routeDeck) : 'type'}
+              sessionMinutes={sessionMinutes}
               mode={route.mode}
               autoplayLesson={autoplayLesson}
               autoplayReview={autoplayReview}
               markCorrect={markCorrect}
               onDone={leave}
               onReview={reviewCurrentDataset}
+              onMore={() => setSessionRuns(runs => runs + 1)}
             />
           )}
           {!deckPending && !deckMissing && route.name === 'practice' && (
             <Practice
+              key={`${route.dataset}:${sessionRuns}`}
               dataset={route.dataset}
               language={routeDeck?.language ?? ''}
               answerMode={routeDeck ? answerModeOf(routeDeck) : 'type'}
+              sessionMinutes={sessionMinutes}
               autoplay={autoplayReview}
               markCorrect={markCorrect}
               onStop={leave}
+              onMore={() => setSessionRuns(runs => runs + 1)}
             />
           )}
         </ViewFade>
@@ -234,11 +256,13 @@ export default function App() {
         autoplayReview={autoplayReview}
         markCorrect={markCorrect}
         reduceMotion={reduceMotion}
+        sessionMinutes={sessionMinutes}
         onSelectTheme={selectTheme}
         onSetAutoplayLesson={setAutoplayLesson}
         onSetAutoplayReview={setAutoplayReview}
         onSetMarkCorrect={setMarkCorrect}
         onSetReduceMotion={setReduceMotion}
+        onSelectSessionMinutes={chooseSessionMinutes}
         onClose={() => setSettingsOpen(false)}
       />
 

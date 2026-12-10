@@ -43,4 +43,11 @@ describe('practiceSummary', () => {
       time: '4:05',
     })
   })
+
+  it('shows the whole timer as the time when the timer ended the session', () => {
+    const summary = practiceSummary(tallyAnswer(emptyTally, true), 301_800, { minutes: 5 })
+
+    expect(summary.time).toBe('5:00')
+    expect(summary.timeUp).toEqual({ minutes: 5 })
+  })
 })

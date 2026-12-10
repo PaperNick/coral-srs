@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
+import { spelledCount } from '../format'
 import { reviewEnding } from '../session'
 import type { ReviewEnding } from '../session'
+import type { SessionMinutes } from '../timer'
 import { BudRow, StatGrid, SummaryActions, SummaryView } from './summary'
 import { Button, CoralBud, IconNotYet, IconReview, IconRight, IconTime, StatTile } from './ui'
 import type { PippyPose } from './ui'
@@ -15,11 +17,15 @@ export interface ReviewSummaryData {
   accuracy: string
   reefWords: number
   time: string
+  /** Set when the session timer ended the review with words still due. */
+  timeUp?: { minutes: SessionMinutes; total: number }
 }
 
 interface ReviewSummaryProps {
   summary: ReviewSummaryData
   onDone: () => void
+  /** Another block of the same length (only offered after a time's up). */
+  onMore?: () => void
 }
 
 const ENDINGS: Record<ReviewEnding, { pose: PippyPose; title: ReactNode; text: string }> = {
@@ -57,21 +63,40 @@ const ENDINGS: Record<ReviewEnding, { pose: PippyPose; title: ReactNode; text: s
   },
 }
 
+/** The ending when the session timer ran out: kind, with the rest of the words waiting. */
+function timeUpCopy(timeUp: { minutes: SessionMinutes; total: number }, reviewed: number) {
+  const waiting = timeUp.total - reviewed
+  return {
+    pose: 'happy' as const,
+    title: (
+      <>
+        {spelledCount(timeUp.minutes)} minutes
+        <br />
+        well spent.
+      </>
+    ),
+    text:
+      waiting > 0
+        ? `${reviewed} of ${timeUp.total} words reviewed. The other ${waiting} are waiting for next time.`
+        : `${reviewed} of ${timeUp.total} words reviewed. The ones that need another look are waiting for next time.`,
+  }
+}
+
 /**
- * The end of a review: perfect, some words moved up, or none. When none moved up there is no bud
- * row: empty buds would read as a score.
+ * The end of a review: perfect, some words moved up, none, or time's up. When nothing moved up
+ * there is no bud row: empty buds would read as a score.
  */
-export function ReviewSummary({ summary, onDone }: ReviewSummaryProps) {
-  const { reviewed, movedUp, right, notYet, accuracy, reefWords, time } = summary
+export function ReviewSummary({ summary, onDone, onMore }: ReviewSummaryProps) {
+  const { reviewed, movedUp, right, notYet, accuracy, reefWords, time, timeUp } = summary
   const ending = reviewEnding(reviewed, movedUp)
-  const { pose, title, text } = ENDINGS[ending]
+  const { pose, title, text } = timeUp ? timeUpCopy(timeUp, reviewed) : ENDINGS[ending]
   return (
     <SummaryView
       pose={pose}
-      eyebrow="Review complete"
+      eyebrow={timeUp ? 'Time’s up' : 'Review complete'}
       title={title}
       text={text}
-      buds={ending === 'none' ? undefined : <BudRow grown={movedUp} total={reviewed} />}
+      buds={movedUp === 0 ? undefined : <BudRow grown={movedUp} total={reviewed} />}
       stats={
         <StatGrid>
           <StatTile layout="center" icon={<IconReview />} value={reviewed} label="Words reviewed" />
@@ -99,6 +124,11 @@ export function ReviewSummary({ summary, onDone }: ReviewSummaryProps) {
           <Button variant="primary" autoFocus onClick={onDone}>
             Back to the shore
           </Button>
+          {timeUp && onMore && (
+            <Button variant="secondary" icon={<IconTime />} onClick={onMore}>
+              {spelledCount(timeUp.minutes)} more minutes
+            </Button>
+          )}
         </SummaryActions>
       }
     />

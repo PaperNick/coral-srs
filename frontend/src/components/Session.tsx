@@ -1,5 +1,6 @@
 import LessonSession from './LessonSession'
 import ReviewSession from './ReviewSession'
+import type { SessionMinutes } from '../timer'
 import type { AnswerMode, SessionMode } from '@shared/types'
 
 interface SessionProps {
@@ -7,11 +8,14 @@ interface SessionProps {
   dataset: string
   language: string
   answerMode: AnswerMode
+  sessionMinutes: SessionMinutes
   autoplayLesson: boolean
   autoplayReview: boolean
   markCorrect: boolean
   onDone: () => void
   onReview: () => void
+  /** "Five more minutes" after a review's time is up. */
+  onMore: () => void
 }
 
 /** Route a session to its lesson or review implementation. */
@@ -20,11 +24,13 @@ export default function Session({
   dataset,
   language,
   answerMode,
+  sessionMinutes,
   autoplayLesson,
   autoplayReview,
   markCorrect,
   onDone,
   onReview,
+  onMore,
 }: SessionProps) {
   if (mode === 'lesson') {
     return (
@@ -43,9 +49,11 @@ export default function Session({
       dataset={dataset}
       language={language}
       answerMode={answerMode}
+      sessionMinutes={sessionMinutes}
       autoplay={autoplayReview}
       markCorrect={markCorrect}
       onDone={onDone}
+      onMore={onMore}
     />
   )
 }

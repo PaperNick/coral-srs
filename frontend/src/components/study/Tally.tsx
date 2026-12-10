@@ -1,9 +1,13 @@
 import styled, { css } from 'styled-components'
+import { formatClock } from '../../format'
+import { focusRing } from '../../styles/mixins'
 import { bp, color, font, paint } from '../../styles/tokens'
+import { timerLabel } from '../../timer'
+import type { TimerState } from '../../timer'
 import { CoralBud } from '../ui/CoralBud'
-import { IconNotYet, IconRun } from '../ui/icons'
+import { IconNotYet, IconPause, IconRun, IconTime } from '../ui/icons'
 
-const Capsule = styled.div`
+const Capsule = styled.div<{ $compact: boolean }>`
   display: flex;
   align-items: stretch;
   justify-content: center;
@@ -19,14 +23,24 @@ const Capsule = styled.div`
       display: none;
     }
   }
+  ${p =>
+    p.$compact &&
+    css`
+      small {
+        display: none;
+      }
+    `}
 `
 
-const Seg = styled.span<{ $hot?: boolean }>`
+const Seg = styled.span<{ $hot?: boolean; $alert?: boolean; $paused?: boolean }>`
   display: inline-flex;
   align-items: center;
   gap: 7px;
   padding: 6px 12px;
+  border: 0;
   border-radius: 99px;
+  background: transparent;
+  color: inherit;
   font: 800 17px/1 ${font.display};
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -43,6 +57,20 @@ const Seg = styled.span<{ $hot?: boolean }>`
     width: 20px;
     height: 20px;
   }
+  &:is(button) {
+    cursor: pointer;
+    ${focusRing}
+  }
+  &:is(button):disabled {
+    cursor: default;
+  }
+  ${p =>
+    p.$paused &&
+    css`
+      background: ${color.water};
+      border-radius: 99px !important;
+      border-left-color: transparent !important;
+    `}
   ${p =>
     p.$hot &&
     css`
@@ -51,6 +79,17 @@ const Seg = styled.span<{ $hot?: boolean }>`
       border-left-color: transparent !important;
       & + & {
         border-left-color: transparent;
+      }
+    `}
+  ${p =>
+    p.$alert &&
+    css`
+      background: ${paint.coral};
+      color: ${paint.ink};
+      border-radius: 99px !important;
+      border-left-color: transparent !important;
+      svg {
+        color: ${paint.ink} !important;
       }
     `}
 `
@@ -76,15 +115,23 @@ export interface TallyProps {
   run: number
   /** Cards answered (`#12`). */
   count: number
+  /** The session clock, as one more segment. */
+  clock?: { seconds: number; state: TimerState; onToggle?: () => void }
 }
 
 /**
- * The practice tally, one calm capsule: coral buds (right), ↺ (not yet), a wave (in a row) and
- * the card count. Sun stays reserved for reef words.
+ * The practice tally, one calm capsule: coral buds (right), ↺ (not yet), a wave (in a row),
+ * the card count, and the optional clock. Sun stays reserved for reef words.
  */
-export function Tally({ right, notYet, run, count }: TallyProps) {
+export function Tally({ right, notYet, run, count, clock }: TallyProps) {
   return (
-    <Capsule role="group" aria-label={`${right} right, ${notYet} not yet, ${run} in a row`}>
+    <Capsule
+      $compact={Boolean(clock)}
+      role="group"
+      aria-label={`${right} right, ${notYet} not yet, ${run} in a row${
+        clock ? `, ${timerLabel(clock.state, clock.seconds)}` : ''
+      }`}
+    >
       <Seg>
         <CoralBud size={20} />
         {right}
@@ -101,6 +148,26 @@ export function Tally({ right, notYet, run, count }: TallyProps) {
         <small>in a row</small>
       </Seg>
       <Seg style={{ color: 'var(--color-text-secondary)', fontSize: 15 }}>#{count}</Seg>
+      {clock && (
+        <Seg
+          as="button"
+          type="button"
+          $alert={clock.state === 'low'}
+          $paused={clock.state === 'paused'}
+          disabled={!clock.onToggle}
+          onClick={clock.onToggle}
+          aria-label={timerLabel(clock.state, clock.seconds)}
+        >
+          {clock.state === 'paused' ? (
+            <IconPause />
+          ) : (
+            <IconTime
+              style={{ color: clock.state === 'low' ? undefined : 'var(--color-text-secondary)' }}
+            />
+          )}
+          {clock.state === 'up' ? '0:00' : formatClock(clock.seconds)}
+        </Seg>
+      )}
     </Capsule>
   )
 }
