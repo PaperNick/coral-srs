@@ -6,6 +6,7 @@ import {
   lessonSegments,
   recordAnswer,
   requiredTypes,
+  reviewEnding,
   wordPips,
   wordSegments,
   wordState,
@@ -240,5 +241,21 @@ describe('lessonSegments', () => {
 
   it('counts a one-step word as up as soon as it is revealed', () => {
     expect(lessonSegments(steps, 4, true)[2]).toEqual({ state: 'up', now: true })
+  })
+})
+
+describe('reviewEnding', () => {
+  it('is perfect when every reviewed word moved up', () => {
+    expect(reviewEnding(6, 6)).toBe('perfect')
+    expect(reviewEnding(1, 1)).toBe('perfect')
+  })
+
+  it('is some when part of the words moved up', () => {
+    expect(reviewEnding(6, 5)).toBe('some')
+  })
+
+  it('is none when no word moved up, including nothing reviewed', () => {
+    expect(reviewEnding(6, 0)).toBe('none')
+    expect(reviewEnding(0, 0)).toBe('none')
   })
 })
