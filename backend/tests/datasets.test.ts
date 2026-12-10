@@ -2,7 +2,13 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { DEFAULT_LESSON_SIZE, normalizeDataset, normalizeRegistry } from '../../shared/domain'
+import {
+  DEFAULT_LESSON_SIZE,
+  allowedAnswerModes,
+  normalizeDataset,
+  normalizeRegistry,
+  resolveAnswerMode,
+} from '../../shared/domain'
 
 const PRACTICE = {
   id: 'hangul',
@@ -325,5 +331,29 @@ describe('the shipped registry', () => {
       assert.ok(Number.isInteger(deck.version), `${String(deck.id)} version`)
       assert.ok(Array.isArray(deck.ask), `${String(deck.id)} ask`)
     }
+  })
+})
+
+describe('answer mode', () => {
+  it('offers both modes when the deck does not restrict them', () => {
+    assert.deepEqual(allowedAnswerModes(undefined), ['type', 'check'])
+  })
+
+  it('offers only what the deck allows', () => {
+    assert.deepEqual(allowedAnswerModes({ allowed: ['check'] }), ['check'])
+  })
+
+  it("uses the person's choice when the deck allows it", () => {
+    assert.equal(resolveAnswerMode({ default: 'type' }, 'check'), 'check')
+  })
+
+  it('falls back to the deck default, then to type', () => {
+    assert.equal(resolveAnswerMode({ default: 'check' }), 'check')
+    assert.equal(resolveAnswerMode(undefined), 'type')
+  })
+
+  it('ignores a choice the deck does not allow', () => {
+    assert.equal(resolveAnswerMode({ default: 'check', allowed: ['check'] }, 'type'), 'check')
+    assert.equal(resolveAnswerMode({ allowed: ['check'] }), 'check')
   })
 })

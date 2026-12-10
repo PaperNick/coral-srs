@@ -4,6 +4,7 @@
  * Nothing here may import Node or browser APIs; this module must run unchanged
  * in both environments.
  */
+export * from './answerMode'
 export * from './cards'
 export * from './datasets'
 export * from './errors'
