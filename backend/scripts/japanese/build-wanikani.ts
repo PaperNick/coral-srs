@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { DatasetConfig, DatasetItem } from '@shared/types'
 import { toRomaji } from '../../src/syllabaries/japanese/romaji'
+import { srsDeck } from '../registry'
 
 /*
  * Build WaniKani datasets from the WaniKani API (v2).
@@ -70,36 +71,36 @@ interface AudioDownload {
 
 /** One deck per WaniKani subject type. */
 const DATASETS: Record<SubjectType, DatasetConfig> = {
-  radical: {
+  radical: srsDeck({
     id: 'wanikani-radicals',
     name: 'WaniKani Radicals',
     language: 'ja',
     file: 'japanese/wanikani-radicals.json',
-    mode: 'srs',
     type: 'character',
-    badge: 'SRS',
-    description: 'WaniKani radicals. Spaced repetition with stages.',
-  },
-  kanji: {
+    description: 'The WaniKani radicals, reviewed on a schedule that grows with you.',
+    glyph: '一',
+    ask: ['meaning'],
+  }),
+  kanji: srsDeck({
     id: 'wanikani-kanji',
     name: 'WaniKani Kanji',
     language: 'ja',
     file: 'japanese/wanikani-kanji.json',
-    mode: 'srs',
     type: 'character',
-    badge: 'SRS',
-    description: 'WaniKani kanji. Spaced repetition with stages.',
-  },
-  vocabulary: {
+    description: 'The WaniKani kanji, reviewed on a schedule that grows with you.',
+    glyph: '日',
+    ask: ['meaning', 'reading'],
+  }),
+  vocabulary: srsDeck({
     id: 'wanikani-vocabulary',
     name: 'WaniKani Vocabulary',
     language: 'ja',
     file: 'japanese/wanikani-vocabulary.json',
-    mode: 'srs',
     type: 'vocabulary',
-    badge: 'SRS',
-    description: 'WaniKani vocabulary. Spaced repetition with stages.',
-  },
+    description: 'The WaniKani vocabulary, reviewed on a schedule that grows with you.',
+    glyph: '語',
+    ask: ['meaning', 'reading'],
+  }),
 }
 
 const SUBJECT_TYPES: readonly SubjectType[] = ['radical', 'kanji', 'vocabulary']

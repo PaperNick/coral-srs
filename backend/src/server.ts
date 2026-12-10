@@ -2,19 +2,11 @@ import path from 'node:path'
 import express from 'express'
 import type { NextFunction, Request, Response } from 'express'
 import { open } from './db'
-import {
-  grade,
-  gradeCard,
-  LESSON_SIZE,
-  NotFoundError,
-  toCard,
-  toReviewItem,
-} from '../../shared/domain'
+import { grade, gradeCard, NotFoundError, toCard, toReviewItem } from '../../shared/domain'
 import { normalizeAfterId, normalizeLimit, normalizeOffset } from '../../shared/storage'
 import type { StoredItem } from '../../shared/storage/types'
 import type {
   Card,
-  DatasetsResponse,
   GradeResult,
   ItemsResponse,
   LessonCompleteResponse,
@@ -96,8 +88,7 @@ app.get('/api/stats', async (_req, res) => {
 })
 
 app.get('/api/datasets', async (_req, res) => {
-  const body: DatasetsResponse = { datasets: await service.datasets() }
-  res.json(body)
+  res.json(await service.stats())
 })
 
 app.get('/api/practice/items', async (req, res) => {
@@ -150,7 +141,7 @@ app.get('/api/lesson/start', async (req, res) => {
   if (!dataset) {
     return
   }
-  const body: ItemsResponse = { items: (await service.newItems(LESSON_SIZE, dataset)).map(toCard) }
+  const body: ItemsResponse = { items: (await service.lessonItems(dataset)).map(toCard) }
   res.json(body)
 })
 
@@ -348,6 +339,9 @@ const server = app.listen(BACKEND_PORT, async () => {
           ? `${ds.new} new, ${ds.learning} learning, ${ds.due} due`
           : `${ds.total} items`
       console.log(`  ${ds.name}: ${extra}`)
+    }
+    for (const warning of stats.warnings ?? []) {
+      console.warn(`  Warning: ${warning}`)
     }
     console.log('Press Ctrl+C to stop.')
   } catch (error) {

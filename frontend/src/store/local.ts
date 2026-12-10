@@ -1,5 +1,5 @@
 import type { DatasetSource } from '@shared/datasets'
-import { grade, gradeCard, LESSON_SIZE, toCard, toReviewItem } from '@shared/domain'
+import { grade, gradeCard, toCard, toReviewItem } from '@shared/domain'
 import { SrsService } from '@shared/service'
 import type { Store } from '@shared/store'
 import type { ListOptions, Storage, StoredItem } from '@shared/storage/types'
@@ -46,7 +46,7 @@ export class LocalStore implements Store {
 
   startLesson(dataset: string): Promise<ItemsResponse> {
     return this.withService(async service => ({
-      items: (await service.newItems(LESSON_SIZE, dataset)).map(toCard),
+      items: (await service.lessonItems(dataset)).map(toCard),
     }))
   }
 

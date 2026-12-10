@@ -10,6 +10,7 @@ import type {
   SrsSeedConfig,
   SrsStage,
 } from '@shared/types'
+import { DEFAULT_LESSON_SIZE } from '../../shared/domain/datasets'
 import * as grading from '../../shared/domain/grading'
 import { FsDatasetSource } from '../src/datasets/fs-source'
 import { SqliteStorage } from '../src/storage/sqlite'
@@ -134,13 +135,13 @@ describe('item queries', () => {
     })
   }
 
-  it('newItems returns unlearned items ordered by level then id', async () => {
+  it('lessonItems returns unlearned items ordered by level then id', async () => {
     await insertRow({ characters: 'ㄱ', level: 3 })
     await insertRow({ characters: 'ㄴ', level: 1 })
     await insertRow({ characters: 'ㄷ', level: 2 })
     await insertRow({ characters: 'ㄹ', level: 1, srsState: 'learning', stagePosition: 2 })
 
-    const rows = await service.newItems(5, TEST_DATASET)
+    const rows = await service.lessonItems(TEST_DATASET)
     assert.equal(rows.length, 3)
     assert.ok(rows.every(r => r.srs_state === 'new'))
     // Level 1 (ㄴ) before level 2 (ㄷ) before level 3 (ㄱ)
@@ -150,11 +151,28 @@ describe('item queries', () => {
     )
   })
 
-  it('newItems respects the limit', async () => {
+  it('lessonItems stops at the default lesson size for a deck that does not set one', async () => {
     for (let i = 0; i < 10; i++) {
       await insertRow({ characters: `w${i}`, level: 1 })
     }
-    assert.equal((await service.newItems(4, TEST_DATASET)).length, 4)
+    assert.equal((await service.lessonItems(TEST_DATASET)).length, DEFAULT_LESSON_SIZE)
+  })
+
+  it("lessonItems stops at the deck's own lesson size", async () => {
+    for (let i = 0; i < 10; i++) {
+      await insertRow({ characters: `w${i}`, level: 1 })
+    }
+    const deck = {
+      id: TEST_DATASET,
+      name: 'Test words',
+      language: 'ko',
+      file: 'none.json',
+      mode: 'srs',
+      type: 'vocabulary',
+      srs: { lessonSize: 2 },
+    }
+    const custom = new SrsService(storage, { list: async () => [deck], items: async () => [] })
+    assert.equal((await custom.lessonItems(TEST_DATASET)).length, 2)
   })
 
   it('practiceItems returns all items for a dataset ordered by id', async () => {

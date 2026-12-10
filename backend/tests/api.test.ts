@@ -27,7 +27,6 @@ const FIXTURE_DATASETS: DatasetConfig[] = [
     file: 'hangul.json',
     mode: 'practice',
     type: 'character',
-    badge: 'Practice',
     description: 'Endless practice.',
   },
   {
@@ -37,7 +36,6 @@ const FIXTURE_DATASETS: DatasetConfig[] = [
     file: 'words.json',
     mode: 'srs',
     type: 'vocabulary',
-    badge: 'SRS',
     description: 'Spaced repetition.',
   },
   {
@@ -47,7 +45,6 @@ const FIXTURE_DATASETS: DatasetConfig[] = [
     file: 'seen.json',
     mode: 'srs',
     type: 'vocabulary',
-    badge: 'SRS',
     description: 'Cards that only need to be seen.',
   },
 ]

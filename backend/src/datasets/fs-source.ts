@@ -6,13 +6,13 @@ import type { DatasetSource } from '@shared/datasets'
 /**
  * Reads the dataset registry and deck files from the local `data/` directory.
  *
- * Missing files mean "no data" (the server can run with an empty registry), but
- * malformed JSON is a real error and is allowed to surface during startup.
+ * Missing files mean "no data"; a malformed registry starts empty, while a malformed deck
+ * file is a real error that surfaces during startup.
  */
 export class FsDatasetSource implements DatasetSource {
   constructor(private readonly dataDir: string) {}
 
-  async list(): Promise<DatasetConfig[]> {
+  async list(): Promise<unknown[]> {
     const registry = this.readTextFile('datasets.json')
     if (registry === null) {
       return []
@@ -20,7 +20,7 @@ export class FsDatasetSource implements DatasetSource {
 
     try {
       const parsed: unknown = JSON.parse(registry)
-      return Array.isArray(parsed) ? (parsed as DatasetConfig[]) : []
+      return Array.isArray(parsed) ? parsed : []
     } catch {
       // A broken registry should not prevent the app from starting empty.
       return []

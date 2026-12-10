@@ -7,16 +7,16 @@ export type FetchLike = (url: string) => Promise<Response>
 
 /** Reads the built-in registry/decks bundled under `${base}content/`. */
 export class BundledDatasetSource implements DatasetSource {
-  private registry: Promise<DatasetConfig[]> | null = null
+  private registry: Promise<unknown[]> | null = null
 
   constructor(
     private readonly base: string = APP_BASE_URL,
     private readonly fetchImpl: FetchLike = url => fetch(url)
   ) {}
 
-  list(): Promise<DatasetConfig[]> {
+  list(): Promise<unknown[]> {
     this.registry ??= this.fetchJson(joinBaseUrl(this.base, 'content/datasets.json'))
-      .then(registry => (Array.isArray(registry) ? (registry as DatasetConfig[]) : []))
+      .then(registry => (Array.isArray(registry) ? registry : []))
       .catch(error => {
         this.registry = null
         throw error

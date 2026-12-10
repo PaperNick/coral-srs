@@ -3,6 +3,7 @@ import path from 'node:path'
 import type { DatasetConfig, DatasetItem } from '@shared/types'
 import kanaJson from '../../src/syllabaries/japanese/kana.json'
 import { hiraganaToKatakana, toRomaji } from '../../src/syllabaries/japanese/romaji'
+import { practiceDeck } from '../registry'
 
 /*
  * Build the Hiragana and Katakana datasets and download their audio.
@@ -54,27 +55,29 @@ function compareEntries(a: KanaEntry, b: KanaEntry): number {
   return a.kana < b.kana ? -1 : a.kana > b.kana ? 1 : 0
 }
 
-const HIRAGANA_DATASET: DatasetConfig = {
+const HIRAGANA_DATASET = practiceDeck({
   id: 'hiragana',
   name: 'Hiragana',
   language: 'ja',
   file: 'japanese/hiragana.json',
-  mode: 'practice',
   type: 'character',
-  badge: 'Practice',
-  description: 'Practice recognizing Hiragana endlessly! Grind for as long as you like.',
-}
+  description: 'Learn to read the Japanese hiragana syllables.',
+  glyph: 'あ',
+  ask: ['reading'],
+  lengths: [10, 20, 50, 'all'],
+})
 
-const KATAKANA_DATASET: DatasetConfig = {
+const KATAKANA_DATASET = practiceDeck({
   id: 'katakana',
   name: 'Katakana',
   language: 'ja',
   file: 'japanese/katakana.json',
-  mode: 'practice',
   type: 'character',
-  badge: 'Practice',
-  description: 'Practice recognizing Katakana endlessly! Grind for as long as you like.',
-}
+  description: 'Learn to read the Japanese katakana syllables.',
+  glyph: 'ア',
+  ask: ['reading'],
+  lengths: [10, 20, 50, 'all'],
+})
 
 /** Flatten the shared kana maps into entries, each with its level. */
 function entries(): KanaEntry[] {

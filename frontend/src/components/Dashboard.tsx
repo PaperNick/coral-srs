@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
-import { formatDuration as formatInterval, LESSON_SIZE } from '@shared/domain'
+import { DEFAULT_LESSON_SIZE, formatDuration as formatInterval } from '@shared/domain'
 import type { DatasetSummary } from '@shared/types'
 import { languageGlyph, languageName } from '../lang'
 import {
@@ -106,7 +106,7 @@ function DeckActions({
 }: Pick<DashboardProps, 'onLesson' | 'onReview'> & { dataset: DatasetSummary }) {
   const due = dataset.due ?? 0
   const newCount = dataset.new ?? 0
-  const learnCount = Math.min(LESSON_SIZE, newCount)
+  const learnCount = Math.min(dataset.srs?.lessonSize ?? DEFAULT_LESSON_SIZE, newCount)
 
   const hasDue = due > 0
   const hasNew = newCount > 0

@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { DatasetConfig, DatasetItem } from '@shared/types'
+import { practiceDeck } from '../registry'
 
 /*
  * Build the complete hangul dataset (data/korean/hangul.json) and download its audio.
@@ -20,17 +21,17 @@ const AUDIO_URL_PATH = '/static/audio/korean'
 
 const S3 = 'https://90daykoreanaudiobytes.s3-us-west-1.amazonaws.com/'
 
-// Registry entry for this dataset in data/datasets.json.
-const HANGUL_DATASET: DatasetConfig = {
+const HANGUL_DATASET = practiceDeck({
   id: DATASET_ID,
   name: 'Hangul Alphabet',
   language: 'ko',
   file: `korean/${DATASET_ID}.json`,
-  mode: 'practice',
   type: 'character',
-  badge: 'Practice',
-  description: 'Practice recognizing Hangul endlessly! Grind for as long as you like.',
-}
+  description: 'Learn to read the Korean Hangul alphabet.',
+  glyph: '한',
+  ask: ['reading'],
+  lengths: [10, 20, 'all'],
+})
 
 // [characters, readings, level, audioUrl]
 const CARDS: Array<[string, string[], number, string]> = [

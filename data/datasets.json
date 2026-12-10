@@ -6,9 +6,20 @@
     "file": "korean/hangul.json",
     "mode": "practice",
     "type": "character",
-    "badge": "Practice",
-    "description": "Practice recognizing Hangul endlessly! Grind for as long as you like.",
-    "display": { "glyph": "한" }
+    "version": 1,
+    "description": "Learn to read the Korean Hangul alphabet.",
+    "display": {
+      "glyph": "한"
+    },
+    "answer": {
+      "default": "type",
+      "allowed": ["type", "check"]
+    },
+    "ask": ["reading"],
+    "practice": {
+      "length": "endless",
+      "lengths": [10, 20, "all"]
+    }
   },
   {
     "id": "korean-words-6000",
@@ -17,22 +28,68 @@
     "file": "korean/korean-words-6000.json",
     "mode": "srs",
     "type": "vocabulary",
-    "badge": "SRS",
-    "description": "Learn the most common Korean words. Spaced repetition with stages.",
-    "display": { "glyph": "봄" },
+    "version": 1,
+    "description": "The most common Korean words, reviewed on a schedule that grows with you.",
+    "display": {
+      "glyph": "봄"
+    },
+    "answer": {
+      "default": "type",
+      "allowed": ["type", "check"]
+    },
+    "ask": ["meaning", "reading"],
     "srs": {
+      "lessonSize": 5,
       "stages": [
-        { "name": "Apprentice I", "interval": "1h", "color": "purple" },
-        { "name": "Apprentice II", "interval": "4h", "color": "purple" },
-        { "name": "Apprentice III", "interval": "8h", "color": "purple" },
-        { "name": "Apprentice IV", "interval": "1d", "color": "purple" },
-        { "name": "Guru I", "interval": "2d", "color": "gold" },
-        { "name": "Guru II", "interval": "5d", "color": "gold" },
-        { "name": "Master", "interval": "10d", "color": "blue" },
-        { "name": "Enlightened", "interval": "20d", "color": "teal" }
+        {
+          "name": "Step 1",
+          "interval": "1h",
+          "color": "purple"
+        },
+        {
+          "name": "Step 2",
+          "interval": "4h",
+          "color": "purple"
+        },
+        {
+          "name": "Step 3",
+          "interval": "8h",
+          "color": "purple"
+        },
+        {
+          "name": "Step 4",
+          "interval": "1d",
+          "color": "purple"
+        },
+        {
+          "name": "Step 5",
+          "interval": "2d",
+          "color": "gold"
+        },
+        {
+          "name": "Step 6",
+          "interval": "5d",
+          "color": "gold"
+        },
+        {
+          "name": "Step 7",
+          "interval": "10d",
+          "color": "blue"
+        },
+        {
+          "name": "Step 8",
+          "interval": "20d",
+          "color": "teal"
+        }
       ],
-      "lapse": { "resetTo": 0, "delay": "10m" },
-      "labels": { "new": "New", "burned": "Burned" }
+      "lapse": {
+        "resetTo": 0,
+        "delay": "10m"
+      },
+      "labels": {
+        "new": "New",
+        "burned": "Reef words"
+      }
     }
   },
   {
@@ -42,9 +99,20 @@
     "file": "japanese/hiragana.json",
     "mode": "practice",
     "type": "character",
-    "badge": "Practice",
-    "description": "Practice recognizing Hiragana endlessly! Grind for as long as you like.",
-    "display": { "glyph": "あ" }
+    "version": 1,
+    "description": "Learn to read the Japanese hiragana syllables.",
+    "display": {
+      "glyph": "あ"
+    },
+    "answer": {
+      "default": "type",
+      "allowed": ["type", "check"]
+    },
+    "ask": ["reading"],
+    "practice": {
+      "length": "endless",
+      "lengths": [10, 20, 50, "all"]
+    }
   },
   {
     "id": "katakana",
@@ -53,8 +121,19 @@
     "file": "japanese/katakana.json",
     "mode": "practice",
     "type": "character",
-    "badge": "Practice",
-    "description": "Practice recognizing Katakana endlessly! Grind for as long as you like.",
-    "display": { "glyph": "ア" }
+    "version": 1,
+    "description": "Learn to read the Japanese katakana syllables.",
+    "display": {
+      "glyph": "ア"
+    },
+    "answer": {
+      "default": "type",
+      "allowed": ["type", "check"]
+    },
+    "ask": ["reading"],
+    "practice": {
+      "length": "endless",
+      "lengths": [10, 20, 50, "all"]
+    }
   }
 ]

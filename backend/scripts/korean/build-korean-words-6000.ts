@@ -6,6 +6,7 @@ import Database from 'better-sqlite3'
 import * as dbc from '../../src/db'
 import { splitMeanings } from '../../../shared/domain/meanings'
 import type { DatasetConfig, DatasetItem } from '@shared/types'
+import { srsDeck } from '../registry'
 
 interface TopikEntry {
   meanings: string[]
@@ -37,19 +38,18 @@ const CSV_URL =
   'https://raw.githubusercontent.com/johnahnz0rs/frequency-lists/main/src/assets/Korean%20TOPIK%206000%20-%20vocabulary%20list%20final%20release%20v1%20-%20list.csv'
 const TOPIK_CSV = path.join(DATA_DIR, 'topik-6000.csv')
 
-// Registry entry for this dataset in data/datasets.json.
-const WORDS_DATASET: DatasetConfig = {
+const WORDS_DATASET = srsDeck({
   id: DATASET_ID,
   name: 'Korean Words',
   language: 'ko',
   file: `korean/${DATASET_ID}.json`,
-  mode: 'srs',
   type: 'vocabulary',
-  badge: 'SRS',
-  description: 'Learn the most common Korean words. Spaced repetition with stages.',
-}
+  description: 'The most common Korean words, reviewed on a schedule that grows with you.',
+  glyph: '봄',
+  ask: ['meaning', 'reading'],
+})
 
-/** Split a CSV line into its fields, honouring double-quoted cells. */
+/** Split a CSV line into its fields, honoring double-quoted cells. */
 function parseLine(line: string): string[] {
   const fields: string[] = []
   let current = ''

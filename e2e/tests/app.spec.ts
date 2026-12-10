@@ -156,7 +156,6 @@ test('renders a card purely from datasets.json metadata', async ({ page }) => {
             language: 'ko',
             mode: 'practice',
             type: 'character',
-            badge: 'Custom',
             description: 'A made-up dataset.',
             total: 7,
           },
@@ -174,6 +173,55 @@ test('renders a card purely from datasets.json metadata', async ({ page }) => {
   // A practice dataset shows only practice UI
   await expect(deck.getByRole('button', { name: /Learn \d+ new/ })).toHaveCount(0)
   await expect(deck.getByRole('button', { name: /Review \d+/ })).toHaveCount(0)
+})
+
+test("the Learn button follows the deck's own lesson size", async ({ page }) => {
+  await page.route('**/api/datasets', route =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        datasets: [
+          {
+            id: 'small-lessons',
+            name: 'Small Lessons',
+            language: 'ko',
+            mode: 'srs',
+            type: 'vocabulary',
+            srs: { lessonSize: 3 },
+            total: 10,
+            new: 10,
+            learning: 0,
+            due: 0,
+            burned: 0,
+            stages: [],
+          },
+        ],
+      }),
+    })
+  )
+
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: /Learn 3 new/ })).toBeVisible()
+})
+
+test('tells the person when the deck list skipped or adjusted an entry', async ({ page }) => {
+  await page.route('**/api/datasets', route =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        datasets: [],
+        warnings: ["Skipped deck 'hangul': another deck already uses that id."],
+      }),
+    })
+  )
+
+  await page.goto('/')
+  const toast = page.getByText("Skipped deck 'hangul': another deck already uses that id.")
+  await expect(toast).toBeVisible()
+  await toast.click()
+  await expect(toast).toHaveCount(0)
 })
 
 test('shows the empty state when no datasets are configured', async ({ page }) => {

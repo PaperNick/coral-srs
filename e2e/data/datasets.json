@@ -6,8 +6,7 @@
     "file": "hangul.json",
     "mode": "practice",
     "type": "character",
-    "badge": "Practice",
-    "description": "Practice recognizing Hangul endlessly! Grind for as long as you like."
+    "description": "Learn to read the Korean Hangul alphabet."
   },
   {
     "id": "words",
@@ -16,8 +15,7 @@
     "file": "words.json",
     "mode": "srs",
     "type": "vocabulary",
-    "badge": "SRS",
-    "description": "Learn the most common Korean words. Spaced repetition with stages."
+    "description": "The most common Korean words, reviewed on a schedule that grows with you."
   },
   {
     "id": "hangul-seen",
@@ -26,7 +24,6 @@
     "file": "hangul-seen.json",
     "mode": "practice",
     "type": "character",
-    "badge": "Practice",
     "description": "Cards that only need to be seen, with nothing to type."
   }
 ]
