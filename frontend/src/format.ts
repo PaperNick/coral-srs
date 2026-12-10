@@ -14,19 +14,6 @@ function splitSeconds(totalSeconds: number) {
   }
 }
 
-/** Compact duration, e.g. "45s", "2m 05s", or "1h 15m 30s". */
-export function formatDuration(milliseconds: number): string {
-  const { seconds, minutes, hours } = splitSeconds(milliseconds / 1000)
-
-  if (hours > 0) {
-    return `${hours}h ${String(minutes).padStart(2, '0')}m ${String(seconds).padStart(2, '0')}s`
-  }
-  if (minutes > 0) {
-    return `${minutes}m ${String(seconds).padStart(2, '0')}s`
-  }
-  return `${seconds}s`
-}
-
 /** A clock reading: "2:41", or "1:05:30" past an hour. */
 export function formatClock(totalSeconds: number): string {
   const { seconds, minutes, hours } = splitSeconds(totalSeconds)

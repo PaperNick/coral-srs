@@ -10,6 +10,8 @@ const PREFETCH_THRESHOLD = 20
 
 export interface PracticeQueue {
   current: Card | null
+  /** Changes with every card shown, even when the same card comes round again. */
+  turn: number
   startedAt: number
   advance: () => Promise<boolean>
   requeue: (card: Card, offset: number) => void
@@ -28,7 +30,8 @@ export function usePracticeQueue(dataset: string, onStop: () => void): PracticeQ
   const loadingRef = useRef<Promise<Card[]> | null>(null)
   const requestIdRef = useRef(0)
   const sessionRef = useRef(0)
-  const [current, setCurrent] = useState<Card | null>(null)
+  const turnRef = useRef(0)
+  const [shown, setShown] = useState<{ card: Card; turn: number } | null>(null)
   const [startedAt, setStartedAt] = useState(0)
 
   const fetchPage = useCallback(
@@ -134,7 +137,7 @@ export function usePracticeQueue(dataset: string, onStop: () => void): PracticeQ
       positionRef.current = 0
     }
 
-    setCurrent(sequenceRef.current[positionRef.current])
+    setShown({ card: sequenceRef.current[positionRef.current], turn: ++turnRef.current })
 
     if (
       hasMoreRef.current &&
@@ -173,7 +176,7 @@ export function usePracticeQueue(dataset: string, onStop: () => void): PracticeQ
         }
 
         sequenceRef.current = shuffle(items)
-        setCurrent(sequenceRef.current[0])
+        setShown({ card: sequenceRef.current[0], turn: ++turnRef.current })
         setStartedAt(Date.now())
         if (hasMoreRef.current) {
           void appendPage(nextAfterIdRef.current, session).catch(() => {})
@@ -193,5 +196,5 @@ export function usePracticeQueue(dataset: string, onStop: () => void): PracticeQ
     }
   }, [appendPage, fetchPage, onStop])
 
-  return { current, startedAt, advance, requeue }
+  return { current: shown?.card ?? null, turn: shown?.turn ?? 0, startedAt, advance, requeue }
 }

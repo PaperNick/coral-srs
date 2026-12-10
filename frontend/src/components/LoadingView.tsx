@@ -1,3 +1,4 @@
+import { SessionColumn } from './study'
 import { Loading } from './ui'
 
 interface LoadingViewProps {
@@ -6,8 +7,8 @@ interface LoadingViewProps {
 
 export default function LoadingView({ label }: LoadingViewProps) {
   return (
-    <div className="view">
+    <SessionColumn>
       <Loading label={label} />
-    </div>
+    </SessionColumn>
   )
 }

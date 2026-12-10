@@ -28,7 +28,7 @@ async function getJson<T>(page: Page, endpoint: string): Promise<T> {
 
 /** Wait for the summary, then leave it by its back button. */
 async function dismissSummary(page: Page): Promise<void> {
-  const back = page.getByRole('button', { name: /Back to (Dashboard|the shore)/ })
+  const back = page.getByRole('button', { name: 'Back to the shore' })
   await expect(back).toBeVisible()
   await back.click()
 }
@@ -58,9 +58,24 @@ async function answerReviewCard(page: Page, answer: string): Promise<void> {
   await expect(page.getByRole('status')).toBeVisible()
 }
 
+/** The practice tally: right, not yet and the run, in its accessible name. */
+const tally = (page: Page) =>
+  page.getByRole('group', { name: /\d+ right, \d+ not yet, \d+ in a row/ })
+
+/** The word on the card in front of you. */
+const shownWord = async (page: Page): Promise<string> =>
+  ((await page.getByTestId('study-word').textContent()) ?? '').trim()
+
+/** Type into the practice field and check it. */
+async function answerPractice(page: Page, text: string): Promise<void> {
+  await page.getByRole('textbox', { name: 'Type the reading' }).fill(text)
+  await page.getByRole('button', { name: 'Check' }).click()
+  await expect(page.getByRole('status')).toBeVisible()
+}
+
 /** End an endless practice session and dismiss the resulting overview. */
 async function finishPractice(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Finish Practice' }).click()
+  await page.getByRole('button', { name: 'Finish practice' }).click()
   await dismissSummary(page)
 }
 
@@ -254,12 +269,12 @@ test('theme toggle does not reset the current practice item', async ({ page }) =
     .getByRole('button', { name: /Practice/ })
     .first()
     .click()
-  const charBefore = await page.locator('.banner-char').textContent()
+  const charBefore = await shownWord(page)
 
   await page.getByRole('button', { name: 'Open settings' }).click()
   await page.getByRole('button', { name: 'Light' }).click()
 
-  const charAfter = await page.locator('.banner-char').textContent()
+  const charAfter = await shownWord(page)
   expect(charAfter).toBe(charBefore)
 })
 
@@ -286,23 +301,23 @@ test('alphabet practice: grading, tally, input clears, Enter advances, stop', as
     .first()
     .click()
 
-  await expect(page.locator('.stat-chip').first()).toHaveText('#0')
+  await expect(tally(page)).toContainText('#0')
 
-  const firstChar = (await page.locator('.banner-char').textContent())!.trim()
+  const firstChar = await shownWord(page)
   expect(readingsByChar[firstChar]).toBeTruthy()
 
-  // Audio lives in the Reading tab, which only appears once the card is answered
-  await expect(page.locator('.speak-btn')).toHaveCount(0)
+  // Audio is offered only once the card is answered
+  await expect(page.getByRole('button', { name: /Listen/ })).toHaveCount(0)
 
-  // Correct answer -> green result + tally
-  await page.locator('.answer-input').fill(readingsByChar[firstChar][0])
-  await page.getByRole('button', { name: 'Enter' }).click()
-  await expect(page.locator('.result-bar')).toHaveClass(/green/)
-  await expect(page.locator('.stat-chip.ok')).toHaveText('1')
+  // Correct answer -> Sea strip + tally
+  await answerPractice(page, readingsByChar[firstChar][0])
+  await expect(page.getByRole('status')).toContainText('Another layer.')
+  await expect(tally(page)).toHaveAccessibleName('1 right, 0 not yet, 1 in a row')
 
-  // After answering, the Reading-tab speaker button and banner play button are present.
-  await expect(page.locator('.speak-btn').first()).toBeVisible()
-  await expect(page.locator('.banner-audio-btn')).toBeVisible()
+  // After answering, Listen is on the card and the Reading panel has its speaker.
+  await expect(page.getByRole('button', { name: /Listen/ })).toBeVisible()
+  await page.keyboard.press('e')
+  await expect(page.getByRole('button', { name: 'Play audio' })).toBeVisible()
 
   // Pressing "p" plays the character audio (first play -> real request).
   const pAudioPromise = waitForAudio(page, HANGUL_AUDIO)
@@ -310,27 +325,21 @@ test('alphabet practice: grading, tally, input clears, Enter advances, stop', as
   const pAudioRes = await pAudioPromise
   expect(pAudioRes.ok()).toBeTruthy()
 
-  // Enter acts as "Next" and the input clears for the new item (regression)
-  await page.locator('.banner').click() // move focus off the card
+  // Enter acts as "Next" and the field clears for the new card (regression)
   await page.keyboard.press('Enter')
-  await expect(page.locator('.answer-input')).toHaveValue('')
-  const secondChar = (await page.locator('.banner-char').textContent())!.trim()
-  expect(secondChar.length).toBeGreaterThan(0)
+  await expect(page.getByRole('textbox', { name: 'Type the reading' })).toHaveValue('')
+  expect((await shownWord(page)).length).toBeGreaterThan(0)
 
-  // Wrong answer -> red result, miss tallied, streak resets
-  await page.locator('.answer-input').fill('zzzzzz')
-  await page.getByRole('button', { name: 'Enter' }).click()
-  await expect(page.locator('.result-bar')).toHaveClass(/red/)
-  await expect(page.locator('.stat-chip.no')).toHaveText('1')
-  await expect(page.locator('.stat-chip.streak')).toHaveText('0')
+  // Wrong answer -> Peach strip, miss tallied, run resets
+  await answerPractice(page, 'zzzzzz')
+  await expect(page.getByRole('status')).toContainText('Not yet. Let’s anchor it.')
+  await expect(tally(page)).toHaveAccessibleName('1 right, 1 not yet, 0 in a row')
 
-  // Show/reveal path also works
+  // "Show me" reveals without scoring
   await page.keyboard.press('Enter')
-  await page.getByRole('button', { name: 'Show' }).click()
-  await expect(page.locator('.result-bar')).toBeVisible()
-  if ((await page.getByRole('button', { name: 'Next' }).count()) > 0) {
-    await page.getByRole('button', { name: 'Next' }).click()
-  }
+  await page.getByRole('button', { name: 'Show me' }).click()
+  await expect(page.getByRole('status')).toContainText('not scored')
+  await expect(tally(page)).toHaveAccessibleName('1 right, 1 not yet, 0 in a row')
 
   // Finish -> overview -> dashboard
   await finishPractice(page)
@@ -346,20 +355,17 @@ test('practice: finishing shows a session summary with stats', async ({ page }) 
     .first()
     .click()
 
-  const firstChar = (await page.locator('.banner-char').textContent())!.trim()
-  await page.locator('.answer-input').fill(readingsByChar[firstChar][0])
-  await page.getByRole('button', { name: 'Enter' }).click()
-  await expect(page.locator('.stat-chip.ok')).toHaveText('1')
+  const firstChar = await shownWord(page)
+  await answerPractice(page, readingsByChar[firstChar][0])
+  await expect(tally(page)).toHaveAccessibleName('1 right, 0 not yet, 1 in a row')
 
-  await page.getByRole('button', { name: 'Finish Practice' }).click()
+  await page.getByRole('button', { name: 'Finish practice' }).click()
 
-  const summary = page.locator('.summary-overlay')
-  await expect(summary).toBeVisible()
-  await expect(summary).toContainText('Practice complete')
-  await expect(summary.locator('.summary-stat')).toHaveCount(6)
-  await expect(summary).toContainText('Accuracy')
-  await expect(summary).toContainText('Best streak')
-  await summary.getByRole('button', { name: 'Back to Dashboard' }).click()
+  await expect(page.getByRole('heading', { name: 'Nice reps.' })).toBeVisible()
+  for (const label of ['Answered', 'Right', 'Not yet', 'Accuracy', 'Best run', 'Time']) {
+    await expect(page.getByText(label, { exact: true })).toBeVisible()
+  }
+  await dismissSummary(page)
   await expect(page.getByRole('button', { name: /go to the shore/i })).toBeVisible()
 })
 
@@ -374,16 +380,14 @@ test('practice: Mark Correct overrides a wrong answer when enabled', async ({ pa
     .first()
     .click()
 
-  // Type a deliberately wrong answer so the card is graded incorrect.
-  await page.locator('.answer-input').fill('zzzzzz')
-  await page.getByRole('button', { name: 'Enter' }).click()
-  await expect(page.locator('.result-bar')).toHaveClass(/red/)
+  // Type a deliberately wrong answer so the card is graded not yet.
+  await answerPractice(page, 'zzzzzz')
+  await expect(page.getByRole('status')).toContainText('Not yet')
 
   // The override button appears; clicking it flips the result and the tally.
-  await page.getByRole('button', { name: 'Mark Correct' }).click()
-  await expect(page.locator('.result-bar')).toHaveClass(/green/)
-  await expect(page.locator('.stat-chip.ok')).toHaveText('1')
-  await expect(page.locator('.stat-chip.no')).toHaveText('0')
+  await page.getByRole('button', { name: 'I was right' }).click()
+  await expect(page.getByRole('status')).toContainText('Another layer.')
+  await expect(tally(page)).toHaveAccessibleName('1 right, 0 not yet, 1 in a row')
 })
 
 test('practice: self-grade cards accept/reject via button click', async ({ page }) => {
@@ -392,20 +396,26 @@ test('practice: self-grade cards accept/reject via button click', async ({ page 
   const card = page.getByRole('article').filter({ hasText: 'Hangul - Seen' })
   await card.getByRole('button', { name: 'Practice' }).click()
 
-  // No input field - the card is self-graded with accept/reject buttons.
-  await expect(page.locator('.answer-input')).toHaveCount(0)
+  // No input field - the card is self-graded with Not yet / Got it.
+  await expect(page.getByRole('textbox')).toHaveCount(0)
 
-  // Accept -> green, correct tally increments.
-  await page.getByRole('button', { name: 'Got it' }).click()
-  await expect(page.locator('.card')).toHaveClass(/result-correct/)
-  await expect(page.locator('.stat-chip.ok')).toHaveText('1')
+  // Got it -> the choice stays lit, the tally counts it.
+  await page.getByRole('button', { name: /^Got it/ }).click()
+  await expect(page.getByRole('button', { name: /^Got it/ })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  await expect(tally(page)).toHaveAccessibleName('1 right, 0 not yet, 1 in a row')
 
   await page.getByRole('button', { name: 'Next' }).click()
 
-  // Reject -> red, wrong tally increments.
-  await page.getByRole('button', { name: 'Missed it' }).click()
-  await expect(page.locator('.card')).toHaveClass(/result-incorrect/)
-  await expect(page.locator('.stat-chip.no')).toHaveText('1')
+  // Not yet -> the miss is tallied and the run resets.
+  await page.getByRole('button', { name: /^Not yet/ }).click()
+  await expect(page.getByRole('button', { name: /^Not yet/ })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  await expect(tally(page)).toHaveAccessibleName('1 right, 1 not yet, 0 in a row')
 
   await finishPractice(page)
   await expect(page.getByRole('button', { name: /go to the shore/i })).toBeVisible()
@@ -417,23 +427,21 @@ test('practice: self-grade cards accept/reject via keyboard shortcut', async ({ 
   const card = page.getByRole('article').filter({ hasText: 'Hangul - Seen' })
   await card.getByRole('button', { name: 'Practice' }).click()
 
-  await expect(page.locator('.answer-input')).toHaveCount(0)
+  await expect(page.getByRole('textbox')).toHaveCount(0)
 
   // Wait for the card's key handlers to mount before sending keys.
-  await expect(page.getByRole('button', { name: 'Got it' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: /^Got it/ })).toBeEnabled()
 
-  // Accept via keyboard shortcut -> green, correct tally increments.
+  // Got it via the shortcut.
   await page.keyboard.press('2')
-  await expect(page.locator('.card')).toHaveClass(/result-correct/)
-  await expect(page.locator('.stat-chip.ok')).toHaveText('1')
+  await expect(tally(page)).toHaveAccessibleName('1 right, 0 not yet, 1 in a row')
 
   await page.getByRole('button', { name: 'Next' }).click()
-  await expect(page.getByRole('button', { name: 'Missed it' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: /^Not yet/ })).toBeEnabled()
 
-  // Reject via keyboard shortcut -> red, wrong tally increments.
+  // Not yet via the shortcut.
   await page.keyboard.press('1')
-  await expect(page.locator('.card')).toHaveClass(/result-incorrect/)
-  await expect(page.locator('.stat-chip.no')).toHaveText('1')
+  await expect(tally(page)).toHaveAccessibleName('1 right, 1 not yet, 0 in a row')
 
   await finishPractice(page)
   await expect(page.getByRole('button', { name: /go to the shore/i })).toBeVisible()
@@ -445,13 +453,13 @@ test('practice: play button appears after answering', async ({ page }) => {
   const card = page.getByRole('article').filter({ hasText: 'Hangul - Seen' })
   await card.getByRole('button', { name: 'Practice' }).click()
 
-  // No play button before answering.
-  await expect(page.locator('.banner-audio-btn')).toHaveCount(0)
+  // No Listen button before answering.
+  await expect(page.getByRole('button', { name: /Listen/ })).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'Got it' }).click()
+  await page.getByRole('button', { name: /^Got it/ }).click()
 
-  // The play button is visible after answering and plays the audio.
-  const play = page.locator('.banner-audio-btn')
+  // Listen is on the card after answering and plays the audio.
+  const play = page.getByRole('button', { name: /Listen/ })
   await expect(play).toBeVisible()
 
   const audioPromise = waitForAudio(page, HANGUL_AUDIO)
@@ -475,13 +483,12 @@ test('practice: auto-plays audio after answering when autoplay is enabled', asyn
     .first()
     .click()
 
-  const firstChar = (await page.locator('.banner-char').textContent())!.trim()
+  const firstChar = await shownWord(page)
   expect(readingsByChar[firstChar]).toBeTruthy()
 
   // Answer the card; with autoplay on the audio request fires without pressing "p".
   const audioPromise = waitForAudio(page, HANGUL_AUDIO)
-  await page.locator('.answer-input').fill(readingsByChar[firstChar][0])
-  await page.getByRole('button', { name: 'Enter' }).click()
+  await answerPractice(page, readingsByChar[firstChar][0])
 
   const audioRes = await audioPromise
   expect(audioRes.ok()).toBeTruthy()
@@ -496,11 +503,11 @@ test('practice: self-grade cards auto-play audio when autoplay is enabled', asyn
   // "Hangul - Seen" cards have no readings/meanings (self-grade) but do carry audio.
   const card = page.getByRole('article').filter({ hasText: 'Hangul - Seen' })
   await card.getByRole('button', { name: 'Practice' }).click()
-  await expect(page.locator('.answer-input')).toHaveCount(0) // self-grade card
+  await expect(page.getByRole('textbox')).toHaveCount(0) // self-grade card
 
   // Self-grading ("Got it") fires the audio request automatically (no "p" pressed).
   const audioPromise = waitForAudio(page, HANGUL_AUDIO)
-  await page.getByRole('button', { name: 'Got it' }).click()
+  await page.getByRole('button', { name: /^Got it/ }).click()
 
   const audioRes = await audioPromise
   expect(audioRes.ok()).toBeTruthy()
@@ -875,10 +882,10 @@ test('screens live in the URL: Back returns to the dashboard and a refresh keeps
   const hangul = page.getByRole('article').filter({ hasText: 'Hangul Alphabet' })
   await hangul.getByRole('button', { name: 'Practice' }).click()
   await expect(page).toHaveURL(/#\/practice\/hangul$/)
-  await expect(page.locator('.banner-char')).toBeVisible()
+  await expect(page.getByTestId('study-word')).toBeVisible()
 
   await page.reload()
-  await expect(page.locator('.banner-char')).toBeVisible()
+  await expect(page.getByTestId('study-word')).toBeVisible()
 
   await page.goBack()
   await expect(page.getByRole('heading', { name: 'Hangul Alphabet' })).toBeVisible()

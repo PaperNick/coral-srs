@@ -29,9 +29,3 @@ export const SHORTCUTS = {
 export function isShortcut(event: { key: string }, shortcut: string): boolean {
   return String(event.key).toLowerCase() === shortcut.toLowerCase()
 }
-
-/** Return a friendly label for a shortcut key (e.g. " " -> "Space"). */
-export function shortcutLabel(shortcut: string): string {
-  const labels: Record<string, string> = { ' ': 'Space', spacebar: 'Space', enter: 'Enter' }
-  return labels[shortcut.toLowerCase()] || shortcut
-}
