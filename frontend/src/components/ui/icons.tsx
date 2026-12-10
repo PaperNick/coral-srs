@@ -51,6 +51,27 @@ export function IconMeaning(props: LucideProps) {
   )
 }
 
+/** Run: a wave breaking (answers in a row). */
+export function IconRun(props: LucideProps) {
+  const { size = 24, color = 'currentColor', ...rest } = brand(props)
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={rest.strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M2.5 18.5c3 0 4.5-2.2 6-5.5S12 6 15.5 6c2.6 0 4.5 1.8 4.5 4.1 0 1.9-1.4 3.2-3.1 3.2-1.4 0-2.4-1-2.4-2.2" />
+      <path d="M2.5 21.5h19" />
+    </svg>
+  )
+}
+
 const wrap = (Glyph: LucideIcon) =>
   function Wrapped(props: LucideProps) {
     return <Glyph {...brand(props)} />

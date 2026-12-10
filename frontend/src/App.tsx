@@ -192,6 +192,7 @@ export default function App() {
           {!deckPending && !deckMissing && route.name === 'practice' && (
             <Practice
               dataset={route.dataset}
+              language={routeDeck?.language ?? ''}
               autoplay={autoplayReview}
               markCorrect={markCorrect}
               onStop={leave}

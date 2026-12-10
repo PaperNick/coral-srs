@@ -1,32 +1,26 @@
 import { createGlobalStyle } from 'styled-components'
 
-/** Remaps the legacy neutrals (old screens) onto brand paints. Remove with `styles.css`. */
+/** Page-level resets and the base text and background. */
 export const GlobalStyle = createGlobalStyle`
-  :root {
-    --ink: var(--paint-ink);
-    --muted: var(--paint-sea);
-    --line: var(--neutral-line);
-    --card-bg: var(--neutral-white);
-    --card-bg-2: var(--paint-shell);
-    --app-bg: var(--neutral-paper);
-    --code-bg: var(--paint-shell);
-    --input-border: var(--neutral-line);
+  * {
+    box-sizing: border-box;
   }
 
-  html.dark {
-    --ink: var(--paint-shell);
-    --muted: var(--paint-foam);
-    --line: #23464b;
-    --card-bg: var(--neutral-trench);
-    --card-bg-2: var(--neutral-reef);
-    --app-bg: var(--neutral-abyss);
-    --code-bg: var(--neutral-reef);
-    --input-border: #23464b;
+  html,
+  body,
+  #root {
+    margin: 0;
+    min-height: 100%;
   }
 
   html {
     background: var(--color-bg);
     -webkit-font-smoothing: antialiased;
+  }
+
+  .lucide {
+    vertical-align: -0.125em;
+    flex-shrink: 0;
   }
 
   body {
