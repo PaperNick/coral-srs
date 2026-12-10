@@ -10,6 +10,8 @@ import type {
   SrsState,
 } from '../types'
 
+export const LESSON_SIZE = 5
+
 const MINUTE = 60 * 1000
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR

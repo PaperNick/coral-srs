@@ -109,39 +109,38 @@ async function getHangulReadingsByChar(page: Page): Promise<Record<string, strin
 
 test('dashboard lists each dataset as its own card', async ({ page }) => {
   await page.goto('/')
-  await expect(page.locator('.brand')).toHaveText('Coral.SRS')
+  await expect(page.getByRole('button', { name: /go to the shore/i })).toBeVisible()
 
   // Practice card - metadata comes from data/datasets.json, not the UI
-  await expect(page.getByText('Hangul Alphabet')).toBeVisible()
-  await expect(page.getByRole('button', { name: /Practice/ }).first()).toBeVisible()
+  const hangul = page.getByRole('article').filter({ hasText: 'Hangul Alphabet' })
+  await expect(hangul).toBeVisible()
+  await expect(hangul.getByTestId('chip')).toHaveText('Practice')
+  await expect(hangul.getByRole('button', { name: 'Practice' })).toBeVisible()
 
   // Words (SRS) card - seeded words exist
-  await expect(page.getByRole('heading', { name: 'Korean Words' })).toBeVisible()
-  await expect(page.getByRole('button', { name: /Start Lesson/ })).toBeVisible()
+  const words = page.getByRole('article').filter({ hasText: 'Korean Words' })
+  await expect(words.getByRole('heading', { name: 'Korean Words' })).toBeVisible()
+  await expect(words.getByTestId('chip')).toHaveText('Smart review')
+  await expect(words.getByRole('button', { name: /Learn \d+ new/ })).toBeVisible()
 
-  // Dataset stats from the API line up with the UI
+  // Deck counts from the API line up with the UI
   const alpha = await getJson<{ items: { length: number } }>(
     page,
     '/api/practice/items?dataset=hangul'
   )
   expect(alpha.items.length).toBe(3)
+  await expect(hangul.getByTestId('deck-meta')).toContainText('3 characters')
+
   const { datasets } = await getJson<{
     datasets: Array<{ id: string; total: number; mode: string }>
   }>(page, '/api/datasets')
   expect(datasets.length).toBe(3)
-  const words = datasets.find(d => d.id === 'words')
-  expect(words!.total).toBeGreaterThan(0)
-
-  // Card labels/badge/description are surfaced from the dataset metadata
-  await expect(page.locator('.mode-card .badge').first()).toHaveText('Practice')
-  await expect(page.locator('.mode-card').first()).toContainText('Grind for as long as you like.')
-  const { datasets: ui } = await getJson<{
-    datasets: Array<{ id: string; mode: string }>
-  }>(page, '/api/datasets')
-  const compacts = page.locator('.stat.compact .lbl')
-  await expect(compacts.nth(0)).toHaveText('items')
-  await expect(compacts.nth(1)).toHaveText('items')
-  expect(ui.find(d => d.id === 'words')!.mode).toBe('srs')
+  const wordDeck = datasets.find(d => d.id === 'words')
+  expect(wordDeck!.total).toBeGreaterThan(0)
+  await expect(words.getByTestId('deck-meta')).toContainText(
+    `${wordDeck!.total.toLocaleString('en')} words`
+  )
+  expect(wordDeck!.mode).toBe('srs')
 })
 
 test('renders a card purely from datasets.json metadata', async ({ page }) => {
@@ -154,6 +153,7 @@ test('renders a card purely from datasets.json metadata', async ({ page }) => {
           {
             id: 'xyz',
             name: 'Mystery Deck',
+            language: 'ko',
             mode: 'practice',
             type: 'character',
             badge: 'Custom',
@@ -166,15 +166,14 @@ test('renders a card purely from datasets.json metadata', async ({ page }) => {
   )
 
   await page.goto('/')
-  await expect(page.getByText('Mystery Deck')).toBeVisible()
-  await expect(page.locator('.mode-card .badge')).toHaveText('Custom')
-  await expect(page.locator('.mode-card')).toContainText('A made-up dataset.')
-  await expect(page.locator('.stat.compact .num')).toHaveText('7')
-  await expect(page.locator('.stat.compact .lbl')).toHaveText('items')
+  const deck = page.getByRole('article').filter({ hasText: 'Mystery Deck' })
+  await expect(deck).toBeVisible()
+  await expect(deck.getByTestId('chip')).toHaveText('Practice')
+  await expect(deck.getByTestId('deck-meta')).toContainText('7 characters')
+  await expect(deck.getByRole('button', { name: 'Practice' })).toBeVisible()
   // A practice dataset shows only practice UI
-  await expect(page.getByRole('button', { name: /Practice/ })).toBeVisible()
-  await expect(page.getByRole('button', { name: /Start Lesson/ })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /Start Review/ })).toHaveCount(0)
+  await expect(deck.getByRole('button', { name: /Learn \d+ new/ })).toHaveCount(0)
+  await expect(deck.getByRole('button', { name: /Review \d+/ })).toHaveCount(0)
 })
 
 test('shows the empty state when no datasets are configured', async ({ page }) => {
@@ -187,14 +186,10 @@ test('shows the empty state when no datasets are configured', async ({ page }) =
   )
 
   await page.goto('/')
-  // Rendered as a dataset-style card, with the "no items" note as its body.
-  await expect(page.locator('.mode-card')).toHaveCount(1)
-  const card = page.locator('.mode-card').first()
-  await expect(card).toContainText('No practice items yet.')
-  await expect(card.locator('.badge')).toHaveText('Empty')
-  await expect(card).toContainText('data/datasets.json')
-  await expect(card.locator('.stat.compact .num')).toHaveText('0')
-  await expect(card.locator('.empty-note')).toBeVisible()
+  const empty = page.getByTestId('empty-state')
+  await expect(empty).toBeVisible()
+  await expect(empty).toContainText('Your reef is quiet.')
+  await expect(empty).toContainText('data/datasets.json')
 })
 
 test('theme toggle does not reset the current practice item', async ({ page }) => {
@@ -283,7 +278,7 @@ test('alphabet practice: grading, tally, input clears, Enter advances, stop', as
 
   // Finish -> overview -> dashboard
   await finishPractice(page)
-  await expect(page.locator('.brand')).toHaveText('Coral.SRS')
+  await expect(page.getByRole('button', { name: /go to the shore/i })).toBeVisible()
 })
 
 test('practice: finishing shows a session summary with stats', async ({ page }) => {
@@ -309,7 +304,7 @@ test('practice: finishing shows a session summary with stats', async ({ page }) 
   await expect(summary).toContainText('Accuracy')
   await expect(summary).toContainText('Best streak')
   await summary.getByRole('button', { name: 'Back to Dashboard' }).click()
-  await expect(page.locator('.brand')).toHaveText('Coral.SRS')
+  await expect(page.getByRole('button', { name: /go to the shore/i })).toBeVisible()
 })
 
 test('practice: Mark Correct overrides a wrong answer when enabled', async ({ page }) => {
@@ -338,7 +333,7 @@ test('practice: Mark Correct overrides a wrong answer when enabled', async ({ pa
 test('practice: self-grade cards accept/reject via button click', async ({ page }) => {
   await page.goto('/')
 
-  const card = page.locator('.mode-card', { hasText: 'Hangul - Seen' })
+  const card = page.getByRole('article').filter({ hasText: 'Hangul - Seen' })
   await card.getByRole('button', { name: 'Practice' }).click()
 
   // No input field - the card is self-graded with accept/reject buttons.
@@ -357,13 +352,13 @@ test('practice: self-grade cards accept/reject via button click', async ({ page 
   await expect(page.locator('.stat-chip.no')).toHaveText('1')
 
   await finishPractice(page)
-  await expect(page.locator('.brand')).toHaveText('Coral.SRS')
+  await expect(page.getByRole('button', { name: /go to the shore/i })).toBeVisible()
 })
 
 test('practice: self-grade cards accept/reject via keyboard shortcut', async ({ page }) => {
   await page.goto('/')
 
-  const card = page.locator('.mode-card', { hasText: 'Hangul - Seen' })
+  const card = page.getByRole('article').filter({ hasText: 'Hangul - Seen' })
   await card.getByRole('button', { name: 'Practice' }).click()
 
   await expect(page.locator('.answer-input')).toHaveCount(0)
@@ -385,13 +380,13 @@ test('practice: self-grade cards accept/reject via keyboard shortcut', async ({ 
   await expect(page.locator('.stat-chip.no')).toHaveText('1')
 
   await finishPractice(page)
-  await expect(page.locator('.brand')).toHaveText('Coral.SRS')
+  await expect(page.getByRole('button', { name: /go to the shore/i })).toBeVisible()
 })
 
 test('practice: play button appears after answering', async ({ page }) => {
   await page.goto('/')
 
-  const card = page.locator('.mode-card', { hasText: 'Hangul - Seen' })
+  const card = page.getByRole('article').filter({ hasText: 'Hangul - Seen' })
   await card.getByRole('button', { name: 'Practice' }).click()
 
   // No play button before answering.
@@ -409,7 +404,7 @@ test('practice: play button appears after answering', async ({ page }) => {
   expect(audioRes.ok()).toBeTruthy()
 
   await finishPractice(page)
-  await expect(page.locator('.brand')).toHaveText('Coral.SRS')
+  await expect(page.getByRole('button', { name: /go to the shore/i })).toBeVisible()
 })
 
 test('practice: auto-plays audio after answering when autoplay is enabled', async ({ page }) => {
@@ -443,7 +438,7 @@ test('practice: self-grade cards auto-play audio when autoplay is enabled', asyn
   await page.goto('/')
 
   // "Hangul - Seen" cards have no readings/meanings (self-grade) but do carry audio.
-  const card = page.locator('.mode-card', { hasText: 'Hangul - Seen' })
+  const card = page.getByRole('article').filter({ hasText: 'Hangul - Seen' })
   await card.getByRole('button', { name: 'Practice' }).click()
   await expect(page.locator('.answer-input')).toHaveCount(0) // self-grade card
 
@@ -470,7 +465,7 @@ test('word lesson: auto-plays word audio only on the Reading step, not Meaning',
     return // nothing to verify if the first word has no audio
   }
 
-  await page.getByRole('button', { name: /Start Lesson/ }).click()
+  await page.getByRole('button', { name: /Learn \d+ new/ }).click()
 
   // Track any word-audio requests fired during the lesson.
   const audio = trackAudio(page, WORD_AUDIO)
@@ -501,7 +496,7 @@ test('word lesson: pressing "p" plays the word audio after reveal', async ({ pag
     return // nothing to verify if the word has no audio
   }
 
-  await page.getByRole('button', { name: /Start Lesson/ }).click()
+  await page.getByRole('button', { name: /Learn \d+ new/ }).click()
   await page.getByRole('button', { name: 'Reveal' }).click()
   const pAudioPromise = waitForAudio(page, WORD_AUDIO)
   await page.keyboard.press('p')
@@ -518,7 +513,7 @@ test('word lesson walks meaning + reading steps and completes', async ({ page })
   expect(lesson.items.length).toBeGreaterThan(0)
   const expectedSteps = lesson.items.reduce((n, it) => n + (it.meanings.length ? 1 : 0) + 1, 0)
 
-  await page.getByRole('button', { name: /Start Lesson/ }).click()
+  await page.getByRole('button', { name: /Learn \d+ new/ }).click()
   await expect(page.locator('.subtitle-bar')).toContainText('Vocabulary')
   await expect(page.getByRole('button', { name: 'Reveal' })).toBeVisible()
 
@@ -533,7 +528,7 @@ test('word lesson walks meaning + reading steps and completes', async ({ page })
   await summary.getByRole('button', { name: 'Back to Dashboard' }).click()
 
   // Back on the dashboard, SRS stats moved (some words are now learning)
-  await expect(page.getByRole('button', { name: /Start Lesson/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Learn \d+ new/ })).toBeVisible()
   const { datasets } = await getJson<{
     datasets: Array<{ id: string; learning: number }>
   }>(page, '/api/datasets')
@@ -552,7 +547,7 @@ test('word review: auto-plays word audio only when prompted for Reading, not Mea
   // The preceding "lesson walks" test completed a lesson, so the words it learned
   // are now due. This test reuses those due items (it does NOT run its own lesson,
   // because the 10-word seed only supports two full lessons in this serial suite).
-  await expect(page.getByRole('button', { name: /Start Review/ })).toBeEnabled()
+  await expect(page.getByRole('button', { name: /Review \d+/ })).toBeEnabled()
 
   // Every due word becomes a Reading step AND a Meaning step. Fetch the due items
   // so we can look up the correct answer for whatever card we are shown.
@@ -562,7 +557,7 @@ test('word review: auto-plays word audio only when prompted for Reading, not Mea
   expect(due.length).toBeGreaterThan(0)
   expect(due.filter(d => d.audio).length).toBeGreaterThanOrEqual(1)
 
-  await page.getByRole('button', { name: /Start Review/ }).click()
+  await page.getByRole('button', { name: /Review \d+/ }).click()
 
   // Track any word-audio requests fired during review.
   const audio = trackAudio(page, WORD_AUDIO)
@@ -623,20 +618,20 @@ test('word review: grading by meaning/reading, Enter to continue', async ({ page
   await page.goto('/')
 
   // Need due items: run a lesson first.
-  await page.getByRole('button', { name: /Start Lesson/ }).click()
+  await page.getByRole('button', { name: /Learn \d+ new/ }).click()
   await completeLesson(page)
 
   // `backToDashboard` refetches /api/datasets; wait until the dashboard shows
   // due items (the button is disabled whenever due === 0), so we're not racing
   // the refresh or the Loading state.
-  await expect(page.getByRole('button', { name: /Start Review/ })).toBeEnabled()
+  await expect(page.getByRole('button', { name: /Review \d+/ })).toBeEnabled()
 
   const { due } = await getJson<{
     due: Array<{ characters: string; meanings: string[]; readings: string[]; audio: string | null }>
   }>(page, '/api/review/start?dataset=words')
   expect(due.length).toBeGreaterThan(0)
 
-  await page.getByRole('button', { name: /Start Review/ }).click()
+  await page.getByRole('button', { name: /Review \d+/ }).click()
 
   // Read what's actually shown (the queue is shuffled), then find its answer.
   const subtitle = await page.locator('.subtitle-bar').textContent()
@@ -673,7 +668,7 @@ test('word review: grading by meaning/reading, Enter to continue', async ({ page
   // Finish the review and leave the overview.
   await page.getByRole('button', { name: 'Finish Review' }).click()
   await dismissSummary(page)
-  await expect(page.locator('.brand')).toHaveText('Coral.SRS')
+  await expect(page.getByRole('button', { name: /go to the shore/i })).toBeVisible()
 })
 
 test('word review: advances stage only when reading and meaning are both correct', async ({
@@ -681,7 +676,7 @@ test('word review: advances stage only when reading and meaning are both correct
 }) => {
   await page.goto('/')
 
-  await expect(page.getByRole('button', { name: /Start Review/ })).toBeEnabled()
+  await expect(page.getByRole('button', { name: /Review \d+/ })).toBeEnabled()
 
   const stageCount = async (stage: number): Promise<number> => {
     const { datasets } = await getJson<{
@@ -706,7 +701,7 @@ test('word review: advances stage only when reading and meaning are both correct
     })
   )
 
-  await page.getByRole('button', { name: /Start Review/ }).click()
+  await page.getByRole('button', { name: /Review \d+/ }).click()
 
   // The queue is this one item's reading + meaning cards (shuffled). Answer both.
   const answered = new Set<string>()
@@ -733,5 +728,62 @@ test('word review: advances stage only when reading and meaning are both correct
   await expect(summary).toContainText('Review complete')
   await expect(summary).toContainText('Items reviewed')
   await summary.getByRole('button', { name: 'Back to Dashboard' }).click()
-  await expect(page.locator('.brand')).toHaveText('Coral.SRS')
+  await expect(page.getByRole('button', { name: /go to the shore/i })).toBeVisible()
+})
+
+test('deck progress opens a details modal; Escape closes it and focus returns', async ({
+  page,
+}) => {
+  await page.goto('/')
+  const opener = page.getByRole('button', { name: /Deck progress for Korean Words/ })
+  await opener.click()
+
+  const dialog = page.getByRole('dialog', { name: 'Korean Words' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog).toContainText('reef words')
+  await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused()
+
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(opener).toBeFocused()
+})
+
+test('screens live in the URL: Back returns to the dashboard and a refresh keeps the session', async ({
+  page,
+}) => {
+  await page.goto('/')
+  const hangul = page.getByRole('article').filter({ hasText: 'Hangul Alphabet' })
+  await hangul.getByRole('button', { name: 'Practice' }).click()
+  await expect(page).toHaveURL(/#\/practice\/hangul$/)
+  await expect(page.locator('.banner-char')).toBeVisible()
+
+  await page.reload()
+  await expect(page.locator('.banner-char')).toBeVisible()
+
+  await page.goBack()
+  await expect(page.getByRole('heading', { name: 'Hangul Alphabet' })).toBeVisible()
+  await expect(page).not.toHaveURL(/#\/practice/)
+})
+
+test('a link to a deck that does not exist says so and offers a way back', async ({ page }) => {
+  await page.goto('/#/review/no-such-deck')
+  await expect(page.getByRole('heading', { name: "That deck isn't in your reef." })).toBeVisible()
+  await expect(page).toHaveTitle(/Deck not found/)
+
+  await page.getByRole('button', { name: 'Back to your decks' }).click()
+  await expect(page.getByRole('heading', { name: 'Hangul Alphabet' })).toBeVisible()
+  await expect(page).toHaveURL(/#\/$/)
+})
+
+test('settings: Calm motion is saved and applied to the page', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Open settings' }).click()
+  const calm = page.getByRole('switch', { name: 'Calm motion' })
+  await expect(calm).toHaveAttribute('aria-checked', 'false')
+  await calm.click()
+  await expect(calm).toHaveAttribute('aria-checked', 'true')
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduced')
+
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduced')
 })

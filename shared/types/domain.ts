@@ -62,6 +62,9 @@ export interface DatasetConfig {
   type: ItemType
   badge?: string
   description?: string
+  display?: {
+    glyph?: string
+  }
   srs?: DatasetSrsConfig
 }
 
@@ -145,6 +148,8 @@ export interface StageSummary {
   stage: number
   name: string
   count: number
+  /** Stage interval in milliseconds, for compact labels such as "1h" or "20d". */
+  interval?: number
   color?: SrsStageColor
 }
 

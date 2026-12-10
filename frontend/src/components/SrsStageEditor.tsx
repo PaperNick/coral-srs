@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Button, Modal, ModalSection } from './ui'
 import { formatDuration, parseDuration, SRS_STAGE_COLORS } from '@shared/domain'
 import type { ResolvedSrsConfig, SrsStage, SrsStageColor, SrsStageRemoval } from '@shared/types'
 import { store } from '../store'
@@ -224,7 +225,6 @@ function ExistingStageRow({
   )
 }
 
-/** One unsaved stage row. */
 function NewStageRow({ draft, busy, canRemove, onChange, onRemove }: NewStageRowProps) {
   return (
     <div className="stage-editor-row stage-editor-row-new">
@@ -389,10 +389,6 @@ export default function SrsStageEditor({ dataset, onClose, onSaved }: SrsStageEd
     setDeletePrompt(null)
   }, [dataset])
 
-  if (!dataset) {
-    return null
-  }
-
   const keptExisting = config?.stages.filter(stage => deletions[stage.id] === undefined) ?? []
   const remainingStages = keptExisting.length + newStages.length
   const changesPending = hasChanges(config, drafts, newStages, deletions)
@@ -424,6 +420,9 @@ export default function SrsStageEditor({ dataset, onClose, onSaved }: SrsStageEd
   }
 
   const beginDelete = async (stageId: number, stageName: string) => {
+    if (!dataset) {
+      return
+    }
     setBusy(true)
     setError('')
     try {
@@ -478,7 +477,7 @@ export default function SrsStageEditor({ dataset, onClose, onSaved }: SrsStageEd
   }
 
   const submitChanges = async () => {
-    if (!config) {
+    if (!config || !dataset) {
       return
     }
 
@@ -537,23 +536,9 @@ export default function SrsStageEditor({ dataset, onClose, onSaved }: SrsStageEd
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div
-        className="modal stage-editor"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Edit SRS stages"
-        aria-busy={busy}
-        onClick={event => event.stopPropagation()}
-      >
-        <div className="modal-head">
-          <h2 className="modal-title">Edit SRS stages</h2>
-          <button className="modal-close" aria-label="Close stage editor" onClick={onClose}>
-            ×
-          </button>
-        </div>
-
-        <div className="modal-section">
+    <Modal open={dataset !== null} onClose={onClose} title="Review steps" size="lg">
+      <div aria-busy={busy}>
+        <ModalSection>
           {error && <p className="stage-editor-error">{error}</p>}
           {config ? (
             <>
@@ -603,40 +588,29 @@ export default function SrsStageEditor({ dataset, onClose, onSaved }: SrsStageEd
               )}
 
               <div className="stage-editor-add">
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  disabled={busy}
-                  onClick={addNewStage}
-                >
+                <Button disabled={busy} onClick={addNewStage}>
                   Add stage
-                </button>
+                </Button>
               </div>
 
               <div className="stage-editor-footer">
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  disabled={busy}
-                  onClick={onClose}
-                >
+                <Button disabled={busy} onClick={onClose}>
                   Cancel
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary"
+                </Button>
+                <Button
+                  variant="primary"
                   disabled={busy || !changesPending}
                   onClick={submitChanges}
                 >
                   Submit changes
-                </button>
+                </Button>
               </div>
             </>
           ) : (
             !error && <p className="stage-editor-loading">Loading…</p>
           )}
-        </div>
+        </ModalSection>
       </div>
-    </div>
+    </Modal>
   )
 }

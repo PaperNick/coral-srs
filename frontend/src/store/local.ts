@@ -1,5 +1,5 @@
 import type { DatasetSource } from '@shared/datasets'
-import { grade, gradeCard, toCard, toReviewItem } from '@shared/domain'
+import { grade, gradeCard, LESSON_SIZE, toCard, toReviewItem } from '@shared/domain'
 import { SrsService } from '@shared/service'
 import type { Store } from '@shared/store'
 import type { ListOptions, Storage, StoredItem } from '@shared/storage/types'
@@ -21,7 +21,6 @@ import type {
 import { BundledDatasetSource } from '../datasets/bundled-source'
 import { IndexedDbStorage } from '../storage/indexeddb'
 
-const LESSON_SIZE = 5
 const REVIEW_SIZE = 20
 
 /** Web-mode Store backed by SrsService and IndexedDB. */

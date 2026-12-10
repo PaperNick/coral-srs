@@ -2,7 +2,14 @@ import path from 'node:path'
 import express from 'express'
 import type { NextFunction, Request, Response } from 'express'
 import { open } from './db'
-import { grade, gradeCard, NotFoundError, toCard, toReviewItem } from '../../shared/domain'
+import {
+  grade,
+  gradeCard,
+  LESSON_SIZE,
+  NotFoundError,
+  toCard,
+  toReviewItem,
+} from '../../shared/domain'
 import { normalizeAfterId, normalizeLimit, normalizeOffset } from '../../shared/storage'
 import type { StoredItem } from '../../shared/storage/types'
 import type {
@@ -143,7 +150,7 @@ app.get('/api/lesson/start', async (req, res) => {
   if (!dataset) {
     return
   }
-  const body: ItemsResponse = { items: (await service.newItems(5, dataset)).map(toCard) }
+  const body: ItemsResponse = { items: (await service.newItems(LESSON_SIZE, dataset)).map(toCard) }
   res.json(body)
 })
 
