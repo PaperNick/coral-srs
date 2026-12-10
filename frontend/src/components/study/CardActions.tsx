@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import styled from 'styled-components'
+import { SHORTCUTS, shortcutLabel } from '../../shortcuts'
 import { focusRing } from '../../styles/mixins'
 import { dur, ease, font, paint } from '../../styles/tokens'
 import { Kbd } from '../ui/Kbd'
@@ -35,16 +36,15 @@ const Main = styled.button`
 
 export interface CardActionProps {
   children: ReactNode
-  keyHint?: string
   onClick?: () => void
 }
 
 /** "Continue", "Next", "Show me", "Finish round": the one next step on a card. */
-export function CardAction({ children, keyHint = 'Enter', onClick }: CardActionProps) {
+export function CardAction({ children, onClick }: CardActionProps) {
   return (
     <Main type="button" onClick={onClick}>
       {children}
-      <Kbd>{keyHint}</Kbd>
+      <Kbd>{shortcutLabel(SHORTCUTS.next)}</Kbd>
     </Main>
   )
 }

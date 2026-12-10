@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SHORTCUTS, isShortcut } from './shortcuts'
+import { SHORTCUTS, isShortcut, shortcutLabel } from './shortcuts'
 
 afterEach(() => {
   vi.unstubAllEnvs()
@@ -16,6 +16,21 @@ describe('isShortcut', () => {
   it('rejects non-matching keys', () => {
     expect(isShortcut({ key: 'x' }, 'p')).toBe(false)
     expect(isShortcut({ key: 'Enter' }, 'Escape')).toBe(false)
+  })
+})
+
+describe('shortcutLabel', () => {
+  it('writes letters as key caps', () => {
+    expect(shortcutLabel('j')).toBe('J')
+    expect(shortcutLabel('1')).toBe('1')
+  })
+
+  it('names special keys', () => {
+    expect(shortcutLabel(' ')).toBe('Space')
+    expect(shortcutLabel('space')).toBe('Space')
+    expect(shortcutLabel('Spacebar')).toBe('Space')
+    expect(shortcutLabel('Enter')).toBe('Enter')
+    expect(shortcutLabel('enter')).toBe('Enter')
   })
 })
 
