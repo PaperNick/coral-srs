@@ -173,8 +173,10 @@ function gradeQuestion(
 }
 
 /**
- * Grade an item for any question type. Self-grade cards are graded by the
- * client's accept/reject decision; reading/meaning cards compare the typed input.
+ * Grade an item for any question type. When `recalled` is given the person graded themselves
+ * (Check yourself, or a nothing-to-type card), so their word is the result for any question
+ * type. Otherwise a typed answer is compared with the item; a self-grade card with no
+ * decision counts as a miss.
  */
 function gradeCard(
   item: GradeItem,
@@ -182,8 +184,13 @@ function gradeCard(
   questionType: QuestionType,
   recalled?: boolean
 ): GradeResult {
+  if (typeof recalled === 'boolean') {
+    const expectedDisplay =
+      questionType === 'self-grade' ? '' : gradeQuestion(item, '', questionType).expectedDisplay
+    return { correct: recalled, accepted: [], expectedDisplay }
+  }
   if (questionType === 'self-grade') {
-    return { correct: recalled === true, accepted: [], expectedDisplay: '' }
+    return { correct: false, accepted: [], expectedDisplay: '' }
   }
   return gradeQuestion(item, input, questionType)
 }

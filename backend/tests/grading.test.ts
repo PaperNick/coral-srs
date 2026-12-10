@@ -1,6 +1,12 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { grade, gradeQuestion, normalize, parseMeanings } from '../../shared/domain/grading'
+import {
+  grade,
+  gradeCard,
+  gradeQuestion,
+  normalize,
+  parseMeanings,
+} from '../../shared/domain/grading'
 import { splitMeanings } from '../../shared/domain/meanings'
 
 const mkItem = (characters: string, meanings: string[], readings: string[]) => ({
@@ -92,6 +98,41 @@ describe('gradeQuestion - meaning', () => {
     assert.equal(gradeQuestion(r, 'thing', 'meaning').correct, true)
     assert.equal(gradeQuestion(r, 'object', 'meaning').correct, true)
     assert.equal(gradeQuestion(r, 'a thing', 'meaning').correct, true)
+  })
+})
+
+describe('gradeCard - the person grades themselves (Check yourself)', () => {
+  const item = mkItem('가다', ['To go', 'To leave'], ['gada'])
+
+  it('counts "got it" as right for a meaning question, whatever was typed', () => {
+    assert.equal(gradeCard(item, '', 'meaning', true).correct, true)
+  })
+  it('counts "not yet" as a miss for a reading question', () => {
+    assert.equal(gradeCard(item, '', 'reading', false).correct, false)
+  })
+  it('lets the person override what typing would have decided', () => {
+    // "to go" would be right if typed, but the person said not yet.
+    assert.equal(gradeCard(item, 'to go', 'meaning', false).correct, false)
+    assert.equal(gradeCard(item, 'zzz', 'meaning', true).correct, true)
+  })
+  it('still returns the expected answer for meaning and reading cards', () => {
+    assert.equal(gradeCard(item, '', 'meaning', true).expectedDisplay, 'To go, To leave')
+    assert.equal(gradeCard(item, '', 'reading', true).expectedDisplay, 'gada')
+  })
+  it('keeps grading a nothing-to-type card by the decision alone', () => {
+    const bare = mkItem('ㄱ', [], [])
+    assert.equal(gradeCard(bare, '', 'self-grade', true).correct, true)
+    assert.equal(gradeCard(bare, '', 'self-grade', false).correct, false)
+    assert.equal(gradeCard(bare, '', 'self-grade').correct, false)
+  })
+})
+
+describe('gradeCard - typed answers still compare with the item', () => {
+  const item = mkItem('가다', ['To go'], ['gada'])
+
+  it('grades a typed meaning and reading when no decision is given', () => {
+    assert.equal(gradeCard(item, 'to go', 'meaning').correct, true)
+    assert.equal(gradeCard(item, 'zzz', 'reading').correct, false)
   })
 })
 
