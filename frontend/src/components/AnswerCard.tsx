@@ -15,14 +15,13 @@ import {
   CardDetails,
   CardFace,
   CardQuiet,
-  GradeButtons,
   ListenButton,
   ResultStrip,
   StripAction,
   StudyCard,
   WordPips,
 } from './study'
-import type { ResultTone, StudyVariant } from './study'
+import type { ResultTone } from './study'
 import { IconMeaning, IconReading, IconRight } from './ui'
 import type { Card } from '@shared/types'
 
@@ -44,8 +43,8 @@ const sayFor = (outcome: Outcome, shownSay: string): string => {
 
 export interface AnswerCardProps {
   item: Card
-  /** What is asked: meaning (paper), reading (deep water), or recall (nothing to type). */
-  variant: StudyVariant
+  /** What is asked: meaning (paper) or reading (deep water). */
+  variant: 'meaning' | 'reading'
   prompt: string
   /** The strip's caption after "Show me". */
   shownSay: string
@@ -79,20 +78,17 @@ export function AnswerCard({
   continueLabel,
   onContinue,
 }: AnswerCardProps) {
-  const { typed, setTyped, outcome, inputRef, submit, grade, showMe, markAsRight } = answer
-  const kind: AnswerKind = variant === 'meaning' ? 'meaning' : 'reading'
-  const recall = variant === 'recall'
+  const { typed, setTyped, outcome, inputRef, submit, showMe, markAsRight } = answer
+  const kind: AnswerKind = variant
   const answering = outcome === null
   const hasAudio = itemAudioSrc(item) !== null
   const playAudio = hasAudio ? () => playItemAudio(item) : undefined
   const [detailsOpen, setDetailsOpen] = useState(false)
 
-  useShortcut(SHORTCUTS.submit, submit, answering && !recall)
-  useShortcut(SHORTCUTS.missedIt, () => grade(false), answering && recall)
-  useShortcut(SHORTCUTS.gotIt, () => grade(true), answering && recall)
+  useShortcut(SHORTCUTS.submit, submit, answering)
   useShortcut(SHORTCUTS.next, onContinue, !answering)
   useShortcut(SHORTCUTS.playAudio, () => playItemAudio(item), !answering && hasAudio)
-  useShortcut(SHORTCUTS.expandDetails, () => setDetailsOpen(open => !open), !answering && !recall)
+  useShortcut(SHORTCUTS.expandDetails, () => setDetailsOpen(open => !open), !answering)
   useAutoplay(item, !answering && autoplay)
 
   const headline = headlineAnswer(item, kind, outcome?.kind === 'typed' ? outcome.typed : '')
@@ -110,60 +106,49 @@ export function AnswerCard({
       </CardFace>
 
       <CardBody variant={variant}>
-        {recall ? (
-          <GradeButtons
-            variant={variant}
-            onMissed={() => grade(false)}
-            onGot={() => grade(true)}
-            chosen={outcome?.kind === 'graded' ? (outcome.correct ? 'got' : 'missed') : undefined}
+        {outcome?.kind !== 'shown' && (
+          <AnswerField
+            ref={inputRef}
+            kind={kind}
+            value={typed}
+            state={outcome?.kind === 'typed' ? (outcome.correct ? 'ok' : 'no') : 'idle'}
+            onChange={event => setTyped(event.target.value)}
+            onSubmit={submit}
+            autoFocus
           />
-        ) : (
+        )}
+        {outcome ? (
           <>
-            {outcome?.kind !== 'shown' && (
-              <AnswerField
-                ref={inputRef}
-                kind={kind}
-                value={typed}
-                state={outcome?.kind === 'typed' ? (outcome.correct ? 'ok' : 'no') : 'idle'}
-                onChange={event => setTyped(event.target.value)}
-                onSubmit={submit}
-                autoFocus
-              />
-            )}
-            {outcome ? (
-              <>
-                <ResultStrip
-                  tone={toneOf(outcome)}
-                  say={sayFor(outcome, shownSay)}
-                  answer={headline.text}
-                  mono={kind === 'reading'}
-                  more={headline.more}
-                  onMore={() => setDetailsOpen(true)}
-                  icon={outcome.kind === 'shown' ? QUESTION_ICON[kind] : undefined}
-                  action={
-                    markCorrect && outcome.kind === 'typed' && !outcome.correct ? (
-                      <StripAction type="button" onClick={markAsRight}>
-                        <IconRight />I was right
-                      </StripAction>
-                    ) : undefined
-                  }
-                />
-                <CardDetails
-                  item={item}
-                  open={detailsOpen}
-                  onToggle={() => setDetailsOpen(open => !open)}
-                  hits={{ [kind]: headline.hit }}
-                  onListen={playAudio}
-                />
-              </>
-            ) : (
-              <CardActionsRow>
-                <CardQuiet type="button" onClick={showMe}>
-                  Show me
-                </CardQuiet>
-              </CardActionsRow>
-            )}
+            <ResultStrip
+              tone={toneOf(outcome)}
+              say={sayFor(outcome, shownSay)}
+              answer={headline.text}
+              mono={kind === 'reading'}
+              more={headline.more}
+              onMore={() => setDetailsOpen(true)}
+              icon={outcome.kind === 'shown' ? QUESTION_ICON[kind] : undefined}
+              action={
+                markCorrect && outcome.kind === 'typed' && !outcome.correct ? (
+                  <StripAction type="button" onClick={markAsRight}>
+                    <IconRight />I was right
+                  </StripAction>
+                ) : undefined
+              }
+            />
+            <CardDetails
+              item={item}
+              open={detailsOpen}
+              onToggle={() => setDetailsOpen(open => !open)}
+              hits={{ [kind]: headline.hit }}
+              onListen={playAudio}
+            />
           </>
+        ) : (
+          <CardActionsRow>
+            <CardQuiet type="button" onClick={showMe}>
+              Show me
+            </CardQuiet>
+          </CardActionsRow>
         )}
         {outcome && <CardAction onClick={onContinue}>{continueLabel}</CardAction>}
       </CardBody>

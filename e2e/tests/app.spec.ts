@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import type { Page, Response } from '@playwright/test'
+import { resetDeck } from './support/db'
 
 /**
  * The app mutates its SQLite DB as tests run, and the flows build on each other
@@ -390,50 +391,46 @@ test('practice: Mark Correct overrides a wrong answer when enabled', async ({ pa
   await expect(tally(page)).toHaveAccessibleName('1 right, 0 not yet, 1 in a row')
 })
 
-test('practice: self-grade cards accept/reject via button click', async ({ page }) => {
+test('practice: a card with nothing to type is graded directly, and Undo takes it back', async ({
+  page,
+}) => {
   await page.goto('/')
 
   const card = page.getByRole('article').filter({ hasText: 'Hangul - Seen' })
   await card.getByRole('button', { name: 'Practice' }).click()
 
-  // No input field - the card is self-graded with Not yet / Got it.
+  // Nothing to type, so nothing to show: just Not yet / Got it. Undo is not offered before a grade.
   await expect(page.getByRole('textbox')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Show answer' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeHidden()
 
-  // Got it -> the choice stays lit, the tally counts it.
+  // Got it counts at once and the next card follows.
   await page.getByRole('button', { name: /^Got it/ }).click()
-  await expect(page.getByRole('button', { name: /^Got it/ })).toHaveAttribute(
-    'aria-pressed',
-    'true'
-  )
   await expect(tally(page)).toHaveAccessibleName('1 right, 0 not yet, 1 in a row')
+  await expect(page.getByRole('button', { name: 'Undo Got it' })).toBeEnabled()
 
-  await page.getByRole('button', { name: 'Next' }).click()
-
-  // Not yet -> the miss is tallied and the run resets.
+  // Not yet resets the run.
   await page.getByRole('button', { name: /^Not yet/ }).click()
-  await expect(page.getByRole('button', { name: /^Not yet/ })).toHaveAttribute(
-    'aria-pressed',
-    'true'
-  )
   await expect(tally(page)).toHaveAccessibleName('1 right, 1 not yet, 0 in a row')
+
+  // Undo takes back that last grade only.
+  await page.getByRole('button', { name: 'Undo Not yet' }).click()
+  await expect(tally(page)).toHaveAccessibleName('1 right, 0 not yet, 1 in a row')
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeHidden()
 
   await finishPractice(page)
   await expect(page.getByRole('button', { name: /go to the shore/i })).toBeVisible()
 })
 
-test('practice: self-grade cards accept/reject via keyboard shortcut', async ({ page }) => {
+test('practice: nothing-to-type cards are graded with 1 and 2, and Z undoes', async ({ page }) => {
   await page.goto('/')
 
   const card = page.getByRole('article').filter({ hasText: 'Hangul - Seen' })
   await card.getByRole('button', { name: 'Practice' }).click()
-
-  await expect(page.getByRole('textbox')).toHaveCount(0)
-
-  // Wait for the card's key handlers to mount before sending keys.
   await expect(page.getByRole('button', { name: /^Got it/ })).toBeEnabled()
 
-  // Got it via the shortcut. The key may land before the card's handler is attached, so press
-  // until it takes (a press after the card is graded does nothing).
+  // The key may land before the card's handler is attached, so press until it takes (a press
+  // after the card is graded does nothing to the same card).
   await expect(async () => {
     await page.keyboard.press('2')
     await expect(tally(page)).toHaveAccessibleName('1 right, 0 not yet, 1 in a row', {
@@ -441,10 +438,7 @@ test('practice: self-grade cards accept/reject via keyboard shortcut', async ({ 
     })
   }).toPass()
 
-  await page.getByRole('button', { name: 'Next' }).click()
   await expect(page.getByRole('button', { name: /^Not yet/ })).toBeEnabled()
-
-  // Not yet via the shortcut.
   await expect(async () => {
     await page.keyboard.press('1')
     await expect(tally(page)).toHaveAccessibleName('1 right, 1 not yet, 0 in a row', {
@@ -452,22 +446,22 @@ test('practice: self-grade cards accept/reject via keyboard shortcut', async ({ 
     })
   }).toPass()
 
+  await page.keyboard.press('z')
+  await expect(tally(page)).toHaveAccessibleName('1 right, 0 not yet, 1 in a row')
+
   await finishPractice(page)
   await expect(page.getByRole('button', { name: /go to the shore/i })).toBeVisible()
 })
 
-test('practice: play button appears after answering', async ({ page }) => {
+test('practice: a nothing-to-type card with audio offers Listen before you grade', async ({
+  page,
+}) => {
   await page.goto('/')
 
   const card = page.getByRole('article').filter({ hasText: 'Hangul - Seen' })
   await card.getByRole('button', { name: 'Practice' }).click()
 
-  // No Listen button before answering.
-  await expect(page.getByRole('button', { name: /Listen/ })).toHaveCount(0)
-
-  await page.getByRole('button', { name: /^Got it/ }).click()
-
-  // Listen is on the card after answering and plays the audio.
+  // The sound is all there is to check, so Listen is on the card from the start.
   const play = page.getByRole('button', { name: /Listen/ })
   await expect(play).toBeVisible()
 
@@ -476,7 +470,8 @@ test('practice: play button appears after answering', async ({ page }) => {
   const audioRes = await audioPromise
   expect(audioRes.ok()).toBeTruthy()
 
-  await finishPractice(page)
+  // Nothing was graded, so Finish just leaves.
+  await page.getByRole('button', { name: 'Finish practice' }).click()
   await expect(page.getByRole('button', { name: /go to the shore/i })).toBeVisible()
 })
 
@@ -503,23 +498,6 @@ test('practice: auto-plays audio after answering when autoplay is enabled', asyn
   expect(audioRes.ok()).toBeTruthy()
 
   await finishPractice(page)
-})
-
-test('practice: self-grade cards auto-play audio when autoplay is enabled', async ({ page }) => {
-  await enableAutoplay(page, AUTOPLAY_REVIEW)
-  await page.goto('/')
-
-  // "Hangul - Seen" cards have no readings/meanings (self-grade) but do carry audio.
-  const card = page.getByRole('article').filter({ hasText: 'Hangul - Seen' })
-  await card.getByRole('button', { name: 'Practice' }).click()
-  await expect(page.getByRole('textbox')).toHaveCount(0) // self-grade card
-
-  // Self-grading ("Got it") fires the audio request automatically (no "p" pressed).
-  const audioPromise = waitForAudio(page, HANGUL_AUDIO)
-  await page.getByRole('button', { name: /^Got it/ }).click()
-
-  const audioRes = await audioPromise
-  expect(audioRes.ok()).toBeTruthy()
 })
 
 test('word lesson: auto-plays word audio only on the Reading step, not Meaning', async ({
@@ -774,7 +752,7 @@ test('word review: "Show me" reveals the answer without typing', async ({ page }
   await dismissSummary(page)
 })
 
-test('word review: an item with nothing to type is checked yourself, by key or click', async ({
+test('word review: an item with nothing to type is graded directly, by key or click', async ({
   page,
 }) => {
   await page.goto('/')
@@ -798,15 +776,8 @@ test('word review: an item with nothing to type is checked yourself, by key or c
   await expect(page.getByText('Do you know it?')).toBeVisible()
   await expect(page.getByRole('textbox')).toHaveCount(0)
 
+  // Got it counts at once; the only card is done, so the summary opens with its bud.
   await page.keyboard.press('2')
-  await expect(page.getByRole('button', { name: /^Got it/ })).toHaveAttribute(
-    'aria-pressed',
-    'true'
-  )
-  await expect(page.getByRole('button', { name: /^Not yet/ })).toBeDisabled()
-
-  // Enter continues; the only card is done, so the summary opens with its bud.
-  await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { name: /Every word moved up/ })).toBeVisible()
   await expect(page.getByRole('img', { name: '1 of 1 word moved up a step' })).toBeVisible()
   await dismissSummary(page)
@@ -965,6 +936,16 @@ test('settings: Calm motion is saved and applied to the page', async ({ page }) 
   await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduced')
 })
 
+/** Open the app with a deck already set to Check yourself, as if chosen in Deck settings earlier. */
+async function startChecking(page: Page, deckId: string): Promise<void> {
+  await page.addInitScript((id: string) => {
+    ;(globalThis as { localStorage: Storage }).localStorage.setItem(
+      'coralsrs-prefs',
+      JSON.stringify({ decks: { [id]: { answer: 'check' } } })
+    )
+  }, deckId)
+}
+
 test('deck settings: pick Check yourself for one deck; its card says so and it is remembered', async ({
   page,
 }) => {
@@ -1008,4 +989,106 @@ test('deck settings: pick Check yourself for one deck; its card says so and it i
     .getByRole('button', { name: 'Done' })
     .click()
   await expect(wordsCard(page)).not.toContainText('Check yourself')
+})
+
+test('check yourself review: show the answer, then grade; the grade is sent only once it is final', async ({
+  page,
+}) => {
+  // The fixture deck with fresh words, so this needs no lesson first and leaves nothing behind.
+  resetDeck('steps-demo')
+  await startChecking(page, 'steps-demo')
+  await page.goto('/')
+
+  // Two of its new words stand in as due ones.
+  const { items } = await getJson<{ items: DueWord[] }>(
+    page,
+    '/api/lesson/start?dataset=steps-demo'
+  )
+  const [first, second] = items
+  await page.route(/\/api\/review\/start/, route =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ due: [first, second] }),
+    })
+  )
+  const sent: Array<{ question_type: string; recalled?: boolean }> = []
+  page.on('request', request => {
+    if (request.method() === 'POST' && request.url().includes('/api/review/answer')) {
+      sent.push(request.postDataJSON())
+    }
+  })
+
+  await page.goto('/#/review/steps-demo')
+  await expect(page.getByTestId('study-word').first()).toBeVisible()
+  await expect(page.getByRole('textbox')).toHaveCount(0)
+
+  // Front: recall it. The only way on is Show answer.
+  const show = page.getByRole('button', { name: 'Show answer' })
+  await expect(show).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Got it/ })).toBeHidden()
+  await page.keyboard.press('Enter')
+
+  // Back: the answer, with the grade buttons.
+  await expect(page.getByRole('status')).toContainText('Here it is')
+  await page.getByRole('button', { name: /^Got it/ }).click()
+
+  // The grade counted (next card, Undo offered), but nothing has been sent yet.
+  await expect(page.getByRole('button', { name: 'Undo Got it' })).toBeEnabled()
+  await page.waitForTimeout(300)
+  expect(sent).toHaveLength(0)
+
+  // Undo: the same card is back, already turned to its answer, and still nothing was sent.
+  await page.keyboard.press('z')
+  await expect(page.getByRole('status')).toContainText('Here it is')
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeHidden()
+  await page.waitForTimeout(300)
+  expect(sent).toHaveLength(0)
+
+  // Grade it for real, then grade the next card: now the first grade is final and goes out.
+  await page.keyboard.press('2')
+  await expect(page.getByRole('button', { name: 'Show answer' })).toBeVisible()
+  await page.keyboard.press('Space')
+  await expect(page.getByRole('status')).toContainText('Here it is')
+  await page.keyboard.press('1')
+  await expect.poll(() => sent.length).toBe(1)
+  expect(sent[0]).toMatchObject({ recalled: true })
+
+  // Finishing sends the last (held) grade too, then the summary opens.
+  await page.getByRole('button', { name: 'Finish review' }).click()
+  await expect.poll(() => sent.length).toBe(2)
+  expect(sent[1]).toMatchObject({ recalled: false })
+  await expect(page.getByRole('heading', { name: /Anchored|reef grew|moved up/ })).toBeVisible()
+
+  resetDeck('steps-demo')
+})
+
+test('check yourself practice: Show answer, grade, and Undo gives the tally back', async ({
+  page,
+}) => {
+  await startChecking(page, 'hangul')
+  await page.goto('/#/practice/hangul')
+  await expect(page.getByTestId('study-word').first()).toBeVisible()
+  await expect(page.getByRole('textbox')).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Show answer' }).click()
+  await expect(page.getByRole('status')).toContainText('Here it is')
+  await page.getByRole('button', { name: /^Not yet/ }).click()
+  await expect(tally(page)).toHaveAccessibleName('0 right, 1 not yet, 0 in a row')
+
+  await page.getByRole('button', { name: 'Undo Not yet' }).click()
+  await expect(tally(page)).toHaveAccessibleName('0 right, 0 not yet, 0 in a row')
+  await expect(page.getByRole('status')).toContainText('Here it is')
+
+  await page.getByRole('button', { name: /^Got it/ }).click()
+  await expect(tally(page)).toHaveAccessibleName('1 right, 0 not yet, 1 in a row')
+
+  await finishPractice(page)
+})
+
+test('typing a z in an answer field does not trigger Undo', async ({ page }) => {
+  await page.goto('/#/practice/hangul')
+  await expect(page.getByTestId('study-word').first()).toBeVisible()
+  await page.getByRole('textbox', { name: 'Type the reading' }).fill('zzzzzz')
+  await expect(page.getByRole('textbox', { name: 'Type the reading' })).toHaveValue('zzzzzz')
 })

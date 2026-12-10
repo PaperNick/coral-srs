@@ -35,6 +35,10 @@ describe('shortcutLabel', () => {
 })
 
 describe('SHORTCUTS', () => {
+  it('undoes with z unless overridden', () => {
+    expect(SHORTCUTS.undo).toBe('z')
+  })
+
   it('lowercases an env override', async () => {
     vi.stubEnv('VITE_KEY_PLAY_AUDIO', 'J')
     vi.resetModules()

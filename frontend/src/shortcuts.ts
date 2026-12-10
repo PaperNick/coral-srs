@@ -20,8 +20,11 @@ export const SHORTCUTS = {
   expandDetails: key('EXPAND_DETAILS', 'e'),
   missedIt: key('MISSED_IT', '1'),
   gotIt: key('GOT_IT', '2'),
+  undo: key('UNDO', 'z'),
   submit: 'Enter',
   reveal: 'Enter',
+  /** Space also shows the answer on a Check yourself card. */
+  revealAlt: ' ',
   next: 'Enter',
 } as const
 

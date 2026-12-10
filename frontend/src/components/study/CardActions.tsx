@@ -3,6 +3,7 @@ import styled from 'styled-components'
 import { SHORTCUTS, shortcutLabel } from '../../shortcuts'
 import { focusRing } from '../../styles/mixins'
 import { dur, ease, font, paint } from '../../styles/tokens'
+import { IconRecall } from '../ui/icons'
 import { Kbd } from '../ui/Kbd'
 
 /** The main action inside a card: full width, Coral with Ink text in both themes, with its key. */
@@ -73,6 +74,30 @@ export const CardActionsRow = styled.div`
   justify-content: center;
   margin-top: 8px;
 `
+
+const Hint = styled.div`
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 12px;
+  color: var(--c-sub);
+  font: 700 14px/1.2 ${font.body};
+
+  svg {
+    width: 18px;
+    height: 18px;
+  }
+`
+
+/** The quiet line on a Check-yourself front: "Say it to yourself, then show the answer." */
+export function ThinkHint({ children }: { children: ReactNode }) {
+  return (
+    <Hint>
+      <IconRecall />
+      {children}
+    </Hint>
+  )
+}
 
 /** The lesson's dashed "answer hidden" slot: keeps the card the same height before and after Show me. */
 export const RevealSlot = styled.div`

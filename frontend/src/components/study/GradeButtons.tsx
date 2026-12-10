@@ -1,7 +1,7 @@
 import styled, { css } from 'styled-components'
 import { SHORTCUTS, shortcutLabel } from '../../shortcuts'
 import { focusRing } from '../../styles/mixins'
-import { font, paint } from '../../styles/tokens'
+import { bp, font, paint } from '../../styles/tokens'
 import { IconNotYet, IconRight } from '../ui/icons'
 import { Kbd } from '../ui/Kbd'
 import type { StudyVariant } from './StudyCard'
@@ -10,6 +10,10 @@ const Row = styled.div`
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
+
+  @media ${bp.sm} {
+    gap: 8px;
+  }
 `
 
 const buttonTone = (kind: 'missed' | 'got', variant: StudyVariant) => {
@@ -46,6 +50,7 @@ const Btn = styled.button<{ $kind: 'missed' | 'got'; $variant: StudyVariant }>`
   border: 3px solid transparent;
   border-radius: 16px;
   font: 800 17px/1 ${font.body};
+  white-space: nowrap;
   cursor: pointer;
   --kbd-bg: var(--c-bg);
   --kbd-fg: var(--c-fg);
@@ -59,6 +64,15 @@ const Btn = styled.button<{ $kind: 'missed' | 'got'; $variant: StudyVariant }>`
     cursor: default;
     opacity: 0.45;
   }
+  /* On phones: tighter, and no key hints (there is no keyboard), so "Not yet" never wraps. */
+  @media ${bp.sm} {
+    gap: 8px;
+    padding: 0 8px;
+
+    ${Kbd} {
+      display: none;
+    }
+  }
   &[aria-pressed='true'] {
     opacity: 1;
     border-color: ${paint.coral};
@@ -66,11 +80,13 @@ const Btn = styled.button<{ $kind: 'missed' | 'got'; $variant: StudyVariant }>`
   ${focusRing}
 `
 
+/**
+ * `state` locks both buttons after grading and keeps the chosen one bright.
+ */
 export interface GradeButtonsProps {
   variant: StudyVariant
   onMissed: () => void
   onGot: () => void
-  /** After grading: both buttons lock, the chosen one stays bright. */
   chosen?: 'missed' | 'got'
 }
 

@@ -3,23 +3,15 @@ import { isCorrect, useCardAnswer } from '../hooks/useCardAnswer'
 import type { PipView } from '../session'
 import { store } from '../store'
 import { AnswerCard } from './AnswerCard'
-import type { StudyVariant } from './study'
+import { QUESTIONS } from './questions'
 import type { ReviewCard as ReviewCardType } from '@shared/types'
 
-const QUESTIONS: Record<
-  ReviewCardType['question_type'],
-  { variant: StudyVariant; prompt: string }
-> = {
-  meaning: { variant: 'meaning', prompt: 'What does it mean?' },
-  reading: { variant: 'reading', prompt: 'How does it sound?' },
-  'self-grade': { variant: 'recall', prompt: 'Do you know it?' },
-}
-
+/**
+ * `pips` shows the word's two questions when it is asked both ways.
+ */
 interface ReviewCardProps {
   item: ReviewCardType
-  /** Language tag of the deck: picks the word's font and direction. */
   language: string
-  /** This word's two questions, when it is asked both ways. */
   pips: { meaning: PipView; reading: PipView } | null
   autoplay: boolean
   markCorrect: boolean
@@ -38,8 +30,7 @@ const ReviewCard = forwardRef<ReviewCardHandle, ReviewCardProps>(function Review
   ref
 ) {
   const answer = useCardAnswer({
-    check: async (input, recalled) =>
-      (await store.reviewAnswer(item.id, input, item.question_type, recalled)).correct,
+    check: async input => (await store.reviewAnswer(item.id, input, item.question_type)).correct,
   })
   const { outcome } = answer
   const committedRef = useRef(false)
@@ -59,7 +50,8 @@ const ReviewCard = forwardRef<ReviewCardHandle, ReviewCardProps>(function Review
     onNext()
   }
 
-  const { variant, prompt } = QUESTIONS[item.question_type]
+  const { prompt } = QUESTIONS[item.question_type]
+  const variant = item.question_type === 'meaning' ? 'meaning' : 'reading'
   return (
     <AnswerCard
       item={item}

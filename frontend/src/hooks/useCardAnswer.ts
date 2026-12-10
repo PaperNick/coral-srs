@@ -1,37 +1,35 @@
 import { useRef, useState } from 'react'
 import type { RefObject } from 'react'
 
-/** How a card was answered. "Show me" and a recall grade carry no typed text. */
-export type Outcome =
-  | { kind: 'typed'; correct: boolean; typed: string }
-  | { kind: 'shown' }
-  | { kind: 'graded'; correct: boolean }
+/** How a typed card was answered. "Show me" carries no typed text. */
+export type Outcome = { kind: 'typed'; correct: boolean; typed: string } | { kind: 'shown' }
 
 /** "Show me" is a miss for scoring; the screens decide whether to count it. */
-export const isCorrect = (outcome: Outcome): boolean => outcome.kind !== 'shown' && outcome.correct
+export const isCorrect = (outcome: Outcome): boolean => outcome.kind === 'typed' && outcome.correct
 
+/**
+ * `outcome` is null while the card is still being answered.
+ */
 export interface CardAnswer {
   typed: string
   setTyped: (value: string) => void
   outcome: Outcome | null
   inputRef: RefObject<HTMLInputElement>
   submit: () => Promise<void>
-  grade: (recalled: boolean) => Promise<void>
   showMe: () => void
-  /** "I was right": flips a typed miss to right. */
   markAsRight: () => void
 }
 
+/**
+ * `onSettled` runs once per card, right after it is graded or shown.
+ */
 interface Options {
-  /** Asks whether the answer was right. A failed request counts as a miss (or as recalled, for a grade). */
-  check: (input: string, recalled?: boolean) => Promise<boolean>
-  /** Called once, right after the card is answered, graded or shown. */
+  check: (input: string) => Promise<boolean>
   onSettled?: (outcome: Outcome) => void
-  /** Called when "I was right" turns a miss into a right answer. */
   onOverride?: () => void
 }
 
-/** The answering of one card: type and check, grade yourself, or show me. One answer per card. */
+/** The answering of one typed card: type and check, or show me. One answer per card. */
 export function useCardAnswer({ check, onSettled, onOverride }: Options): CardAnswer {
   const [typed, setTyped] = useState('')
   const [outcome, setOutcome] = useState<Outcome | null>(null)
@@ -44,15 +42,15 @@ export function useCardAnswer({ check, onSettled, onOverride }: Options): CardAn
   }
 
   // Locks first so a double press cannot ask twice.
-  const ask = async (input: string, recalled?: boolean): Promise<boolean | null> => {
+  const ask = async (input: string): Promise<boolean | null> => {
     if (lockedRef.current) {
       return null
     }
     lockedRef.current = true
     try {
-      return await check(input, recalled)
+      return await check(input)
     } catch {
-      return recalled === true
+      return false
     }
   }
 
@@ -64,13 +62,6 @@ export function useCardAnswer({ check, onSettled, onOverride }: Options): CardAn
     const correct = await ask(typed)
     if (correct !== null) {
       settle({ kind: 'typed', correct, typed })
-    }
-  }
-
-  const grade = async (recalled: boolean) => {
-    const correct = await ask('', recalled)
-    if (correct !== null) {
-      settle({ kind: 'graded', correct })
     }
   }
 
@@ -90,5 +81,5 @@ export function useCardAnswer({ check, onSettled, onOverride }: Options): CardAn
     onOverride?.()
   }
 
-  return { typed, setTyped, outcome, inputRef, submit, grade, showMe, markAsRight }
+  return { typed, setTyped, outcome, inputRef, submit, showMe, markAsRight }
 }
