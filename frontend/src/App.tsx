@@ -122,7 +122,8 @@ export default function App() {
   }, [onDashboard, refresh])
 
   const routeDataset = 'dataset' in route ? route.dataset : null
-  const deckName = datasets?.find(dataset => dataset.id === routeDataset)?.name
+  const routeDeck = datasets?.find(dataset => dataset.id === routeDataset)
+  const deckName = routeDeck?.name
   // A deck screen waits for the deck list, so a direct link never opens a session for an unknown id.
   const deckPending = Boolean(routeDataset && !datasets)
   const deckMissing = Boolean(datasets && routeDataset && deckName === undefined)
@@ -179,6 +180,7 @@ export default function App() {
           {!deckPending && !deckMissing && route.name === 'session' && (
             <Session
               dataset={route.dataset}
+              language={routeDeck?.language ?? ''}
               mode={route.mode}
               autoplayLesson={autoplayLesson}
               autoplayReview={autoplayReview}

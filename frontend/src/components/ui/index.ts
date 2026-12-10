@@ -1,5 +1,6 @@
 /** Build screens from these, not from raw CSS, so the brand rules travel with every component. */
 export * from './icons'
+export { Kbd } from './Kbd'
 export { Overline } from './Overline'
 export { Dot } from './Dot'
 export { IconBadge } from './IconBadge'

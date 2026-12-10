@@ -1,19 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { store } from '../store'
 import { formatAccuracy, formatDuration } from '../format'
-import { buildProgress, expandSteps } from '../session'
+import {
+  buildProgress,
+  expandSteps,
+  isPassed,
+  recordAnswer,
+  wordPips,
+  wordSegments,
+} from '../session'
 import type { ItemProgress } from '../session'
 import { shuffle } from '../shuffle'
 import LoadingView from './LoadingView'
 import ReviewCard from './ReviewCard'
 import type { ReviewCardHandle } from './ReviewCard'
-import SessionMeter from './SessionMeter'
 import SessionSummary from './SessionSummary'
 import type { SummaryStat } from './SessionSummary'
+import { SessionBar, SessionColumn, SessionFooter } from './study'
+import { Button } from './ui'
 import type { Card, ReviewCard as ReviewCardType } from '@shared/types'
 
 interface ReviewSessionProps {
   dataset: string
+  /** Language tag of the deck, for the word's font and direction. */
+  language: string
   autoplay: boolean
   markCorrect: boolean
   onDone: () => void
@@ -51,6 +61,7 @@ function reviewSummary(stats: SessionStats, elapsed: string): SummaryStat[] {
 /** Review due items, re-queue misses, then show the review overview. */
 export default function ReviewSession({
   dataset,
+  language,
   autoplay,
   markCorrect,
   onDone,
@@ -61,7 +72,7 @@ export default function ReviewSession({
   const [finishing, setFinishing] = useState(false)
   const [summary, setSummary] = useState<SummaryStat[] | null>(null)
   const doneRef = useRef(false)
-  const progressRef = useRef<Map<number, ItemProgress>>(new Map())
+  const [progress, setProgress] = useState<Map<number, ItemProgress>>(new Map())
   const reviewCardRef = useRef<ReviewCardHandle>(null)
   const statsRef = useRef<SessionStats>(emptyStats())
   const pendingRef = useRef<Promise<unknown>[]>([])
@@ -87,7 +98,7 @@ export default function ReviewSession({
     const load = async () => {
       setLoading(true)
       doneRef.current = false
-      progressRef.current = new Map()
+      setProgress(new Map())
       statsRef.current = emptyStats()
       pendingRef.current = []
 
@@ -112,9 +123,8 @@ export default function ReviewSession({
         onDone()
         return
       }
-      // Shuffle steps and track each item's required types.
       const steps = shuffle(expandSteps(due))
-      progressRef.current = buildProgress(steps)
+      setProgress(buildProgress(steps))
       startedAtRef.current = Date.now()
       setQueue(steps)
       setIndex(0)
@@ -144,37 +154,37 @@ export default function ReviewSession({
     pendingRef.current.push(pending)
   }, [])
 
-  // Pass once all required types are correct without a miss. A miss resets and
+  // A word passes once all its required types are right without a miss. A miss
   // re-queues the card.
   const handleAnswered = useCallback(
     (correct: boolean) => {
       if (!current) {
         return
       }
-      const progress = progressRef.current.get(current.id)
-      if (!progress) {
+      const wordProgress = progress.get(current.id)
+      if (!wordProgress) {
         return
       }
+      const updated = recordAnswer(wordProgress, current.question_type, correct)
+      setProgress(previous => new Map(previous).set(current.id, updated))
+
       const stats = statsRef.current
       stats.items.add(current.id)
       stats.answers += 1
       if (!correct) {
         stats.wrong += 1
-        progress.failed = true
         schedule(current.id, false)
         setQueue(q => [...q, current])
         return
       }
       stats.correct += 1
-      progress.correct.add(current.question_type)
-      if (!progress.failed && progress.correct.size === progress.required.size) {
+      if (isPassed(updated)) {
         schedule(current.id, true)
       }
     },
-    [current, schedule]
+    [current, progress, schedule]
   )
 
-  // Commit the current card, then show the overview.
   const finishReviewEarly = useCallback(() => {
     reviewCardRef.current?.commit()
     if (statsRef.current.answers === 0) {
@@ -204,22 +214,29 @@ export default function ReviewSession({
   }
 
   return (
-    <div className="view session-view">
-      <SessionMeter label="Review" current={index + 1} total={queue.length} />
+    <SessionColumn>
+      <SessionBar
+        segments={wordSegments(progress, current.id)}
+        label="Words this session"
+        current={index + 1}
+        total={queue.length}
+      />
       <ReviewCard
         ref={reviewCardRef}
         key={current.id + ':' + current.question_type}
         item={current}
+        language={language}
+        pips={wordPips(progress.get(current.id), current.question_type)}
         autoplay={autoplay}
         markCorrect={markCorrect}
         onAnswered={handleAnswered}
         onNext={next}
       />
-      <div className="below-card-actions">
-        <button className="ghost-link" onClick={finishReviewEarly}>
-          Finish Review
-        </button>
-      </div>
-    </div>
+      <SessionFooter>
+        <Button variant="quiet" onClick={finishReviewEarly}>
+          Finish review
+        </Button>
+      </SessionFooter>
+    </SessionColumn>
   )
 }

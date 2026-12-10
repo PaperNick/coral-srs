@@ -1,0 +1,105 @@
+import styled, { css } from 'styled-components'
+import { focusRing } from '../../styles/mixins'
+import { font, paint } from '../../styles/tokens'
+import { IconNotYet, IconRight } from '../ui/icons'
+import { Kbd } from '../ui/Kbd'
+import type { StudyVariant } from './StudyCard'
+
+const Row = styled.div`
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+`
+
+const buttonTone = (kind: 'missed' | 'got', variant: StudyVariant) => {
+  if (kind === 'got') {
+    return variant === 'reading'
+      ? css`
+          background: ${paint.foam};
+          color: ${paint.ink};
+        `
+      : css`
+          background: ${paint.sea};
+          color: ${paint.shell};
+        `
+  }
+  return variant === 'reading'
+    ? css`
+        background: transparent;
+        border-color: ${paint.peach};
+        color: ${paint.peach};
+      `
+    : css`
+        background: var(--neutral-white);
+        border-color: ${paint.peach};
+        color: ${paint.clay};
+      `
+}
+
+const Btn = styled.button<{ $kind: 'missed' | 'got'; $variant: StudyVariant }>`
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 64px;
+  border: 3px solid transparent;
+  border-radius: 16px;
+  font: 800 17px/1 ${font.body};
+  cursor: pointer;
+  --kbd-bg: var(--c-bg);
+  --kbd-fg: var(--c-fg);
+
+  svg {
+    width: 22px;
+    height: 22px;
+  }
+  ${p => buttonTone(p.$kind, p.$variant)}
+  &:disabled {
+    cursor: default;
+    opacity: 0.45;
+  }
+  &[aria-pressed='true'] {
+    opacity: 1;
+    border-color: ${paint.coral};
+  }
+  ${focusRing}
+`
+
+export interface GradeButtonsProps {
+  variant: StudyVariant
+  onMissed: () => void
+  onGot: () => void
+  /** After grading: both buttons lock, the chosen one stays bright. */
+  chosen?: 'missed' | 'got'
+}
+
+/** "Check yourself": Not yet (1) / Got it (2). Grading is also how the answer is revealed. */
+export function GradeButtons({ variant, onMissed, onGot, chosen }: GradeButtonsProps) {
+  const locked = chosen !== undefined
+  return (
+    <Row>
+      <Btn
+        type="button"
+        $kind="missed"
+        $variant={variant}
+        disabled={locked}
+        aria-pressed={chosen === 'missed'}
+        onClick={onMissed}
+      >
+        <IconNotYet />
+        Not yet <Kbd>1</Kbd>
+      </Btn>
+      <Btn
+        type="button"
+        $kind="got"
+        $variant={variant}
+        disabled={locked}
+        aria-pressed={chosen === 'got'}
+        onClick={onGot}
+      >
+        <IconRight />
+        Got it <Kbd>2</Kbd>
+      </Btn>
+    </Row>
+  )
+}
