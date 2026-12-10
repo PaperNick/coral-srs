@@ -1,5 +1,6 @@
 export { DeckHead, DeckGlyph, LanguageHeader } from './DeckHead'
 export type { DeckHeadProps } from './DeckHead'
+export { DeckSettingsModal } from './DeckSettingsModal'
 export { DeckProgress } from './DeckProgress'
 export { StepBuckets } from './StepBuckets'
 export type { BucketSpec } from './StepBuckets'

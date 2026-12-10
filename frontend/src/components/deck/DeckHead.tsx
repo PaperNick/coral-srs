@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import styled from 'styled-components'
+import styled, { css } from 'styled-components'
 import { textDirection } from '../../lang'
 import { bp, color, font, text } from '../../styles/tokens'
 
@@ -31,7 +31,7 @@ export function DeckGlyph({
   )
 }
 
-const Head = styled.div<{ $compact: boolean }>`
+const Head = styled.div<{ $compact: boolean; $inlineActions: boolean }>`
   display: grid;
   grid-template-columns: ${p => (p.$compact ? '48px' : '56px')} 1fr auto;
   align-items: center;
@@ -42,7 +42,7 @@ const Head = styled.div<{ $compact: boolean }>`
     font: 800 21px/1.1 ${font.display};
   }
   @media ${bp.sm} {
-    grid-template-columns: 48px 1fr;
+    grid-template-columns: ${p => (p.$inlineActions ? '48px 1fr auto' : '48px 1fr')};
   }
 `
 
@@ -55,18 +55,22 @@ const Sub = styled.div`
   font-size: ${text.caption};
 `
 
-const Actions = styled.div`
+const Actions = styled.div<{ $inline: boolean }>`
   display: inline-flex;
   align-items: center;
   gap: 8px;
 
   @media ${bp.sm} {
-    grid-column: 1 / -1;
-    margin-top: 4px;
+    ${p =>
+      !p.$inline &&
+      css`
+        grid-column: 1 / -1;
+        margin-top: 4px;
 
-    > :first-child {
-      flex: 1;
-    }
+        > :first-child {
+          flex: 1;
+        }
+      `}
   }
 `
 
@@ -80,17 +84,27 @@ export interface DeckHeadProps {
   actions?: ReactNode
   /** The tighter version used for practice decks stacked in a list. */
   compact?: boolean
+  /** Icon-only actions stay beside the title on phones instead of dropping to their own row. */
+  inlineActions?: boolean
 }
 
-export function DeckHead({ glyph, lang, title, meta, actions, compact = false }: DeckHeadProps) {
+export function DeckHead({
+  glyph,
+  lang,
+  title,
+  meta,
+  actions,
+  compact = false,
+  inlineActions = false,
+}: DeckHeadProps) {
   return (
-    <Head $compact={compact}>
+    <Head $compact={compact} $inlineActions={inlineActions}>
       <DeckGlyph glyph={glyph} lang={lang} size={compact ? 48 : 56} />
       <div>
         <h3>{title}</h3>
         <Sub data-testid="deck-meta">{meta}</Sub>
       </div>
-      {actions && <Actions>{actions}</Actions>}
+      {actions && <Actions $inline={inlineActions}>{actions}</Actions>}
     </Head>
   )
 }
