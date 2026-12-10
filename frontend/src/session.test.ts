@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { buildProgress, expandSteps, requiredTypes } from './session'
+import {
+  buildProgress,
+  expandSteps,
+  isPassed,
+  recordAnswer,
+  requiredTypes,
+  wordPips,
+  wordSegments,
+  wordState,
+} from './session'
+import type { ItemProgress } from './session'
 import type { Card } from '@shared/types'
 
 function makeCard(overrides: Partial<Card> = {}): Card {
@@ -96,5 +106,105 @@ describe('buildProgress', () => {
     const card = makeCard({ id: 1, readings: ['han'], meanings: ['Korean'] })
 
     expect(buildProgress(expandSteps([card])).size).toBe(1)
+  })
+})
+
+function makeProgress(overrides: Partial<ItemProgress> = {}): ItemProgress {
+  return {
+    required: new Set(['meaning', 'reading']),
+    correct: new Set(),
+    failed: false,
+    ...overrides,
+  }
+}
+
+describe('recordAnswer', () => {
+  it('adds a right answer without touching the original', () => {
+    const before = makeProgress()
+    const after = recordAnswer(before, 'meaning', true)
+
+    expect(after.correct).toEqual(new Set(['meaning']))
+    expect(before.correct.size).toBe(0)
+  })
+
+  it('marks a miss as failed and keeps what was right', () => {
+    const after = recordAnswer(makeProgress({ correct: new Set(['meaning']) }), 'reading', false)
+
+    expect(after.failed).toBe(true)
+    expect(after.correct).toEqual(new Set(['meaning']))
+  })
+})
+
+describe('isPassed and wordState', () => {
+  it('moves up only when every required question is right', () => {
+    expect(isPassed(makeProgress({ correct: new Set(['meaning']) }))).toBe(false)
+    expect(isPassed(makeProgress({ correct: new Set(['meaning', 'reading']) }))).toBe(true)
+  })
+
+  it('never passes after a miss', () => {
+    const progress = makeProgress({ correct: new Set(['meaning', 'reading']), failed: true })
+
+    expect(isPassed(progress)).toBe(false)
+    expect(wordState(progress)).toBe('miss')
+  })
+
+  it('tells untouched, half done and moved up apart', () => {
+    expect(wordState(makeProgress())).toBe('todo')
+    expect(wordState(makeProgress({ correct: new Set(['reading']) }))).toBe('half')
+    expect(wordState(makeProgress({ correct: new Set(['meaning', 'reading']) }))).toBe('up')
+  })
+
+  it('counts a single-question word as moved up after one right answer', () => {
+    const progress = makeProgress({ required: new Set(['self-grade']) })
+
+    expect(wordState(recordAnswer(progress, 'self-grade', true))).toBe('up')
+  })
+})
+
+describe('wordSegments', () => {
+  it('sorts moved up, then missed, then half, then untouched', () => {
+    const progress = new Map<number, ItemProgress>([
+      [1, makeProgress()],
+      [2, makeProgress({ correct: new Set(['meaning']) })],
+      [3, makeProgress({ failed: true })],
+      [4, makeProgress({ correct: new Set(['meaning', 'reading']) })],
+    ])
+
+    expect(wordSegments(progress, undefined).map(segment => segment.state)).toEqual([
+      'up',
+      'miss',
+      'half',
+      'todo',
+    ])
+  })
+
+  it('marks the first segment in the current word state as now', () => {
+    const progress = new Map<number, ItemProgress>([
+      [1, makeProgress()],
+      [2, makeProgress()],
+      [3, makeProgress({ correct: new Set(['meaning', 'reading']) })],
+    ])
+
+    expect(wordSegments(progress, 2).map(segment => segment.now)).toEqual([false, true, false])
+  })
+
+  it('marks nothing when the current word is unknown', () => {
+    const progress = new Map([[1, makeProgress()]])
+
+    expect(wordSegments(progress, 9).some(segment => segment.now)).toBe(false)
+  })
+})
+
+describe('wordPips', () => {
+  it('shows the current question as now and the other by what is done', () => {
+    const progress = makeProgress({ correct: new Set(['meaning']) })
+
+    expect(wordPips(progress, 'reading')).toEqual({ meaning: 'done', reading: 'now' })
+    expect(wordPips(makeProgress(), 'meaning')).toEqual({ meaning: 'now', reading: 'todo' })
+  })
+
+  it('has no pips for a word asked only one way', () => {
+    expect(wordPips(makeProgress({ required: new Set(['reading']) }), 'reading')).toBeNull()
+    expect(wordPips(undefined, 'reading')).toBeNull()
   })
 })

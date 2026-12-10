@@ -1,25 +1,68 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
-import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { Check } from 'lucide-react'
+import { forwardRef, useCallback, useImperativeHandle, useRef, useState } from 'react'
+import { headlineAnswer } from '../answer'
+import type { AnswerKind } from '../answer'
+import { itemAudioSrc, playItemAudio, useAutoplay } from '../audio'
+import { useShortcut } from '../hooks/useShortcut'
+import type { PipView } from '../session'
+import { SHORTCUTS } from '../shortcuts'
 import { store } from '../store'
-import { playItemAudio, useAutoplay } from '../audio'
-import { SHORTCUTS, isShortcut } from '../shortcuts'
-import AnswerInput from './AnswerInput'
-import { ItemDetails } from './LessonCard'
-import PlayAudioButton from './PlayAudioButton'
-import SelfGradeHints from './SelfGradeHints'
-import ShortcutHints from './ShortcutHints'
-import type { Card, ReviewCard as ReviewCardType } from '@shared/types'
+import {
+  AnswerField,
+  CardAction,
+  CardActionsRow,
+  CardBody,
+  CardDetails,
+  CardFace,
+  CardQuiet,
+  GradeButtons,
+  ListenButton,
+  ResultStrip,
+  StripAction,
+  StudyCard,
+  WordPips,
+} from './study'
+import type { ResultTone, StudyVariant } from './study'
+import { IconMeaning, IconReading, IconRight } from './ui'
+import type { ReviewCard as ReviewCardType } from '@shared/types'
 
-interface Result {
-  correct: boolean
-  expected: string
-  item: Card
-  revealed?: boolean
+const QUESTION_ICON = { meaning: <IconMeaning />, reading: <IconReading /> }
+
+/** How the card was answered. "Show me" and a recall grade carry no typed text. */
+type Outcome =
+  | { kind: 'typed'; correct: boolean; typed: string }
+  | { kind: 'shown' }
+  | { kind: 'graded'; correct: boolean }
+
+const QUESTIONS: Record<
+  ReviewCardType['question_type'],
+  { variant: StudyVariant; prompt: string }
+> = {
+  meaning: { variant: 'meaning', prompt: 'What does it mean?' },
+  reading: { variant: 'reading', prompt: 'How does it sound?' },
+  'self-grade': { variant: 'recall', prompt: 'Do you know it?' },
+}
+
+const isCorrect = (outcome: Outcome): boolean => outcome.kind !== 'shown' && outcome.correct
+
+const toneOf = (outcome: Outcome): ResultTone => {
+  if (outcome.kind === 'shown') {
+    return 'shown'
+  }
+  return isCorrect(outcome) ? 'ok' : 'no'
+}
+
+const SAY: Record<ResultTone, string> = {
+  ok: 'Another layer.',
+  no: 'Not yet. Let’s anchor it.',
+  shown: 'Here it is · it’ll come back soon',
 }
 
 interface ReviewCardProps {
   item: ReviewCardType
+  /** Language tag of the deck: picks the word's font and direction. */
+  language: string
+  /** This word's two questions, when it is asked both ways. */
+  pips: { meaning: PipView; reading: PipView } | null
   autoplay: boolean
   markCorrect: boolean
   onAnswered: (correct: boolean) => void
@@ -31,76 +74,75 @@ export interface ReviewCardHandle {
   commit: () => void
 }
 
-/** Single review card: grade, allow an override, then continue. */
+/** One review question: answer it, see the result, optionally override a miss, then continue. */
 const ReviewCard = forwardRef<ReviewCardHandle, ReviewCardProps>(function ReviewCard(
-  { item, autoplay, markCorrect, onAnswered, onNext },
+  { item, language, pips, autoplay, markCorrect, onAnswered, onNext },
   ref
 ) {
-  const [phase, setPhase] = useState<'input' | 'result'>('input')
-  const [result, setResult] = useState<Result | null>(null)
+  const [typed, setTyped] = useState('')
+  const [outcome, setOutcome] = useState<Outcome | null>(null)
+  const [detailsOpen, setDetailsOpen] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
+  const lockedRef = useRef(false)
   const committedRef = useRef(false)
-  const isMeaning = item.question_type === 'meaning'
-  const isSelfGrade = item.question_type === 'self-grade'
-  const label = isMeaning ? 'Vocabulary Meaning' : isSelfGrade ? 'Vocabulary' : 'Vocabulary Reading'
-  const placeholder = isMeaning ? 'Type the meaning…' : 'Type the reading…'
-  const typeClass = isSelfGrade ? 'self-grade' : isMeaning ? 'meaning' : 'reading'
-  const expected = (cardItem: Card): string => {
-    if (isSelfGrade) {
-      return ''
+
+  const { variant, prompt } = QUESTIONS[item.question_type]
+  const kind: AnswerKind = item.question_type === 'meaning' ? 'meaning' : 'reading'
+  const recall = item.question_type === 'self-grade'
+  const hasAudio = itemAudioSrc(item) !== null
+
+  const settle = async (input: string, recalled?: boolean) => {
+    if (lockedRef.current) {
+      return null
     }
-    return isMeaning ? cardItem.meanings.join(', ') : cardItem.readings.join(', ')
+    lockedRef.current = true
+    try {
+      const response = await store.reviewAnswer(item.id, input, item.question_type, recalled)
+      return response.correct
+    } catch {
+      return recalled === true
+    }
   }
 
-  const submit = async (value: string) => {
-    if (!value || !value.trim()) {
-      if (inputRef.current) {
-        inputRef.current.focus()
-      }
+  const submit = async () => {
+    if (!typed.trim()) {
+      inputRef.current?.focus()
       return
     }
-    try {
-      const response = await store.reviewAnswer(item.id, value, item.question_type)
-      setResult({
-        correct: response.correct,
-        expected: response.expected || expected(item),
-        item: response.item,
-      })
-    } catch {
-      setResult({ correct: false, expected: expected(item), item })
+    const correct = await settle(typed)
+    if (correct !== null) {
+      setOutcome({ kind: 'typed', correct, typed })
     }
-    setPhase('result')
   }
 
-  // Reveal the answer and treat the card as a miss (resets the item's stage).
-  const dontKnow = () => {
-    setResult({ correct: false, expected: expected(item), item, revealed: true })
-    setPhase('result')
-  }
-
-  const gradeSelf = async (recalled: boolean) => {
-    try {
-      const response = await store.reviewAnswer(item.id, '', 'self-grade', recalled)
-      setResult({
-        correct: response.correct,
-        expected: response.expected || expected(item),
-        item: response.item,
-      })
-    } catch {
-      setResult({ correct: recalled, expected: '', item })
+  const grade = async (recalled: boolean) => {
+    const correct = await settle('', recalled)
+    if (correct !== null) {
+      setOutcome({ kind: 'graded', correct })
     }
-    setPhase('result')
   }
 
-  // Report the result once so advance and early finish cannot double-count.
+  // Revealing without an answer counts as a miss, so the word comes back.
+  const showMe = () => {
+    if (lockedRef.current) {
+      return
+    }
+    lockedRef.current = true
+    setOutcome({ kind: 'shown' })
+  }
+
+  const markAsRight = () => {
+    setOutcome(previous => (previous?.kind === 'typed' ? { ...previous, correct: true } : previous))
+  }
+
+  // Report the result once, so advancing and finishing early cannot both count it.
   const commit = useCallback(() => {
-    if (committedRef.current || !result) {
+    if (committedRef.current || !outcome) {
       return
     }
     committedRef.current = true
-    onAnswered(result.correct)
-  }, [result, onAnswered])
-
+    onAnswered(isCorrect(outcome))
+  }, [outcome, onAnswered])
   useImperativeHandle(ref, () => ({ commit }), [commit])
 
   const advance = () => {
@@ -108,157 +150,90 @@ const ReviewCard = forwardRef<ReviewCardHandle, ReviewCardProps>(function Review
     onNext()
   }
 
-  const markAsCorrect = () => {
-    setResult(previous => (previous ? { ...previous, correct: true } : previous))
-  }
+  const answering = outcome === null
+  const typing = answering && !recall
+  useShortcut(SHORTCUTS.submit, submit, typing)
+  useShortcut(SHORTCUTS.missedIt, () => grade(false), answering && recall)
+  useShortcut(SHORTCUTS.gotIt, () => grade(true), answering && recall)
+  useShortcut(SHORTCUTS.next, advance, !answering)
+  useShortcut(SHORTCUTS.playAudio, () => playItemAudio(item), !answering && hasAudio)
+  useShortcut(SHORTCUTS.expandDetails, () => setDetailsOpen(open => !open), !answering && !recall)
+  useAutoplay(item, !answering && autoplay && item.question_type !== 'meaning')
 
-  const onKey = (event: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (phase === 'input' && isShortcut(event, SHORTCUTS.submit)) {
-      submit(event.currentTarget.value)
-    }
-    if (phase === 'result' && isShortcut(event, SHORTCUTS.next)) {
-      advance()
-    }
-  }
-
-  // On the result screen the input is disabled, so let SHORTCUTS.next (Enter) elsewhere act as "Continue".
-  useEffect(() => {
-    const handler = (event: KeyboardEvent) => {
-      if (!isShortcut(event, SHORTCUTS.next) || phase !== 'result') {
-        return
-      }
-      event.preventDefault()
-      advance()
-    }
-    window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
-  }, [phase, advance])
-
-  // Self-grade cards are graded by keyboard: "missed it" or "got it".
-  useEffect(() => {
-    if (!isSelfGrade) {
-      return
-    }
-    const handler = (event: KeyboardEvent) => {
-      if (phase !== 'input') {
-        return
-      }
-      if (isShortcut(event, SHORTCUTS.missedIt)) {
-        event.preventDefault()
-        gradeSelf(false)
-      } else if (isShortcut(event, SHORTCUTS.gotIt)) {
-        event.preventDefault()
-        gradeSelf(true)
-      }
-    }
-    window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
-  }, [isSelfGrade, phase, gradeSelf])
-
-  useEffect(() => {
-    if (phase === 'input' && inputRef.current) {
-      inputRef.current.focus()
-    }
-  }, [phase])
-
-  useAutoplay(item, phase === 'result' && autoplay && item.question_type !== 'meaning')
-
-  // "p" plays the word audio once the card has been answered.
-  useEffect(() => {
-    const handler = (event: KeyboardEvent) => {
-      if (!isShortcut(event, SHORTCUTS.playAudio)) {
-        return
-      }
-      if (phase !== 'result') {
-        return
-      }
-      playItemAudio(item)
-    }
-    window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
-  }, [phase, item])
-
-  const correct = result ? result.correct : false
-  const cardClass = phase === 'result' ? (correct ? 'result-correct' : 'result-incorrect') : ''
-  const showMarkCorrect =
-    markCorrect &&
-    !isSelfGrade &&
-    phase === 'result' &&
-    !!result &&
-    !result.correct &&
-    !result.revealed
+  const headline = headlineAnswer(item, kind, outcome?.kind === 'typed' ? outcome.typed : '')
+  const playAudio = hasAudio ? () => playItemAudio(item) : undefined
 
   return (
-    <div className={`card ${cardClass} type-${typeClass}`}>
-      <div className="banner">
-        <div className="banner-char">{item.characters}</div>
-        {phase === 'result' && <PlayAudioButton item={item} />}
-      </div>
-      <div className="subtitle-bar">{label}</div>
+    <StudyCard variant={variant}>
+      <CardFace
+        variant={variant}
+        word={item.characters}
+        lang={language}
+        prompt={answering ? prompt : undefined}
+        audio={answering ? undefined : <ListenButton available={hasAudio} onListen={playAudio} />}
+      >
+        {answering && pips && <WordPips meaning={pips.meaning} reading={pips.reading} />}
+      </CardFace>
 
-      {phase === 'result' && result!.expected && (
-        <div className={`result-bar ${correct ? 'green' : 'red'}`}>{result!.expected}</div>
-      )}
-
-      <div className="answer-zone">
-        {isSelfGrade ? (
-          <div className="self-grade">
-            <button
-              className="self-grade-btn miss"
-              onClick={() => gradeSelf(false)}
-              disabled={phase === 'result'}
-            >
-              Missed it
-            </button>
-            <button
-              className="self-grade-btn got"
-              onClick={() => gradeSelf(true)}
-              disabled={phase === 'result'}
-            >
-              Got it
-            </button>
-          </div>
-        ) : (
-          <AnswerInput
-            inputRef={inputRef}
-            onKeyDown={onKey}
-            placeholder={placeholder}
-            disabled={phase === 'result'}
-            autoFocus
-            actionLabel="Enter"
-            onAction={() => submit(inputRef.current!.value)}
-            actionHidden={phase !== 'input'}
+      <CardBody variant={variant}>
+        {recall ? (
+          <GradeButtons
+            variant={variant}
+            onMissed={() => grade(false)}
+            onGot={() => grade(true)}
+            chosen={outcome?.kind === 'graded' ? (outcome.correct ? 'got' : 'missed') : undefined}
           />
-        )}
-      </div>
-
-      {phase === 'result' && !isSelfGrade && (
-        <ItemDetails item={result!.item} defaultOpen={isMeaning ? 'meaning' : 'reading'} />
-      )}
-
-      <div className="action-row">
-        {phase === 'input' ? (
-          isSelfGrade ? (
-            <SelfGradeHints />
-          ) : (
-            <button className="dont-know-btn" onClick={dontKnow}>
-              Don't know
-            </button>
-          )
-        ) : showMarkCorrect ? (
-          <button className="mark-correct-btn" onClick={markAsCorrect}>
-            <Check size={16} /> Mark Correct
-          </button>
         ) : (
-          <ShortcutHints />
+          <>
+            {outcome?.kind !== 'shown' && (
+              <AnswerField
+                ref={inputRef}
+                kind={kind}
+                value={typed}
+                state={outcome?.kind === 'typed' ? (outcome.correct ? 'ok' : 'no') : 'idle'}
+                onChange={event => setTyped(event.target.value)}
+                onSubmit={submit}
+                autoFocus
+              />
+            )}
+            {outcome ? (
+              <>
+                <ResultStrip
+                  tone={toneOf(outcome)}
+                  say={SAY[toneOf(outcome)]}
+                  answer={headline.text}
+                  mono={kind === 'reading'}
+                  more={headline.more}
+                  onMore={() => setDetailsOpen(true)}
+                  icon={outcome.kind === 'shown' ? QUESTION_ICON[kind] : undefined}
+                  action={
+                    markCorrect && outcome.kind === 'typed' && !outcome.correct ? (
+                      <StripAction type="button" onClick={markAsRight}>
+                        <IconRight />I was right
+                      </StripAction>
+                    ) : undefined
+                  }
+                />
+                <CardDetails
+                  item={item}
+                  open={detailsOpen}
+                  onToggle={() => setDetailsOpen(open => !open)}
+                  hits={{ [kind]: headline.hit }}
+                  onListen={playAudio}
+                />
+              </>
+            ) : (
+              <CardActionsRow>
+                <CardQuiet type="button" onClick={showMe}>
+                  Show me
+                </CardQuiet>
+              </CardActionsRow>
+            )}
+          </>
         )}
-        {phase === 'result' && (
-          <button className="next-btn" onClick={advance}>
-            Continue
-          </button>
-        )}
-      </div>
-    </div>
+        {outcome && <CardAction onClick={advance}>Continue</CardAction>}
+      </CardBody>
+    </StudyCard>
   )
 })
 

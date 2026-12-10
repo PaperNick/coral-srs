@@ -33,6 +33,31 @@ async function dismissSummary(page: Page): Promise<void> {
   await summary.getByRole('button', { name: 'Back to Dashboard' }).click()
 }
 
+interface DueWord {
+  characters: string
+  meanings: string[]
+  readings: string[]
+  audio: string | null
+}
+
+/** What a review card asks, and the answer that is right for it, read from what is on screen. */
+async function currentReviewQuestion(page: Page, due: DueWord[]) {
+  const characters = ((await page.getByTestId('study-word').textContent()) ?? '').trim()
+  const word = due.find(item => item.characters === characters)
+  if (!word) {
+    throw new Error(`Could not find a review card for "${characters}"`)
+  }
+  const asksReading = (await page.getByRole('textbox', { name: 'Type the reading' }).count()) > 0
+  return { word, asksReading, answer: asksReading ? word.readings[0] : word.meanings[0] }
+}
+
+/** Type an answer into the review card and check it. */
+async function answerReviewCard(page: Page, answer: string): Promise<void> {
+  await page.getByRole('textbox', { name: /^Type the/ }).fill(answer)
+  await page.getByRole('button', { name: 'Check' }).click()
+  await expect(page.getByRole('status')).toBeVisible()
+}
+
 /** End an endless practice session and dismiss the resulting overview. */
 async function finishPractice(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Finish Practice' }).click()
@@ -588,9 +613,7 @@ test('word review: auto-plays word audio only when prompted for Reading, not Mea
 
   // Every due word becomes a Reading step AND a Meaning step. Fetch the due items
   // so we can look up the correct answer for whatever card we are shown.
-  const { due } = await getJson<{
-    due: Array<{ characters: string; meanings: string[]; readings: string[]; audio: string | null }>
-  }>(page, '/api/review/start?dataset=words')
+  const { due } = await getJson<{ due: DueWord[] }>(page, '/api/review/start?dataset=words')
   expect(due.length).toBeGreaterThan(0)
   expect(due.filter(d => d.audio).length).toBeGreaterThanOrEqual(1)
 
@@ -609,25 +632,14 @@ test('word review: auto-plays word audio only when prompted for Reading, not Mea
   let sawReadingAutoplay = false
   let sawMeaningQuiet = false
   for (let index = 0; index < totalCards; index++) {
-    const subtitle = (await page.locator('.subtitle-bar').textContent())!
-    const displayedChar = (await page.locator('.banner-char').textContent())!.trim()
-    const item = due.find(d => d.characters === displayedChar)
-    if (!item) {
-      throw new Error(`Could not find a review card for "${displayedChar}"`)
-    }
-
-    const isReading = /Reading/.test(subtitle)
-    const answer = isReading ? item.readings[0] : item.meanings[0]
+    const { word, asksReading, answer } = await currentReviewQuestion(page, due)
 
     const before = audio.count()
-    await page.locator('.answer-input').fill(answer)
-    await page.getByRole('button', { name: 'Enter' }).click()
-    // Wait for grading to finish (the result bar signals the card was answered).
-    await expect(page.locator('.result-bar')).toBeVisible()
+    await answerReviewCard(page, answer)
 
     // Only cards with audio can produce an auditable request either way.
-    if (item.audio) {
-      if (isReading) {
+    if (word.audio) {
+      if (asksReading) {
         // Auto-play fires on a Reading card: wait for the audio request.
         await expect.poll(() => audio.count() - before, { timeout: 5_000 }).toBeGreaterThan(0)
         sawReadingAutoplay = true
@@ -644,7 +656,6 @@ test('word review: auto-plays word audio only when prompted for Reading, not Mea
     }
 
     // Advance to the next card.
-    await page.locator('.banner').click()
     await page.keyboard.press('Enter')
   }
 
@@ -667,51 +678,125 @@ test('word review: grading by meaning/reading, Enter to continue', async ({ page
   // the refresh or the Loading state.
   await expect(wordsCard(page).getByRole('button', { name: /Review \d+/ })).toBeEnabled()
 
-  const { due } = await getJson<{
-    due: Array<{ characters: string; meanings: string[]; readings: string[]; audio: string | null }>
-  }>(page, '/api/review/start?dataset=words')
+  const { due } = await getJson<{ due: DueWord[] }>(page, '/api/review/start?dataset=words')
   expect(due.length).toBeGreaterThan(0)
 
   await wordsCard(page)
     .getByRole('button', { name: /Review \d+/ })
     .click()
 
-  // Read what's actually shown (the queue is shuffled), then find its answer.
-  const subtitle = await page.locator('.subtitle-bar').textContent()
-  expect(subtitle).toMatch(/Vocabulary (Meaning|Reading)/)
-  const displayedChar = (await page.locator('.banner-char').textContent())!.trim()
-  const item = due.find(d => d.characters === displayedChar)
-  expect(item).toBeTruthy()
+  // Read what's actually shown (the queue is shuffled), then answer it.
+  const { word, answer } = await currentReviewQuestion(page, due)
+  await answerReviewCard(page, answer)
+  await expect(page.getByRole('status')).toContainText('Another layer.')
 
-  // Answer as prompted (read from the API data)
-  const isMeaning = /Meaning/.test(subtitle!)
-  const answer = isMeaning ? item!.meanings[0] : item!.readings[0]
-  await page.locator('.answer-input').fill(answer)
-  await page.getByRole('button', { name: 'Enter' }).click()
-  await expect(page.locator('.result-bar')).toHaveClass(/green/)
-  await expect(page.locator('.details')).toBeVisible()
-
-  // Pressing "e" after answering expands both the Meaning and Reading tabs
+  // Details start closed; "e" opens them, and shows the meaning and the reading.
+  const details = page.getByRole('button', { name: /^Details/ })
+  await expect(details).toHaveAttribute('aria-expanded', 'false')
   await page.keyboard.press('e')
-  await expect(page.locator('.detail-row.open')).toHaveCount(2)
+  await expect(details).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByText(word.readings[0], { exact: true }).first()).toBeVisible()
 
   // Pressing "p" plays the word audio (only words that have audio).
-  if (item!.audio) {
+  if (word.audio) {
     const pAudioPromise = waitForAudio(page, WORD_AUDIO)
     await page.keyboard.press('p')
     const pAudioRes = await pAudioPromise
     expect(pAudioRes.ok()).toBeTruthy()
+  } else {
+    await expect(page.getByText('No audio')).toBeVisible()
   }
 
-  // Enter (not the button) continues to the next item and clears the input
-  await page.locator('.banner').click()
+  // Enter (not the button) continues to the next card, with an empty field
   await page.keyboard.press('Enter')
-  await expect(page.locator('.answer-input')).toHaveValue('')
+  await expect(page.getByRole('textbox', { name: /^Type the/ })).toHaveValue('')
 
   // Finish the review and leave the overview.
-  await page.getByRole('button', { name: 'Finish Review' }).click()
+  await page.getByRole('button', { name: 'Finish review' }).click()
   await dismissSummary(page)
   await expect(page.getByRole('button', { name: /go to the shore/i })).toBeVisible()
+})
+
+test('word review: a miss shows the answer calmly, and "I was right" overrides it', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await expect(wordsCard(page).getByRole('button', { name: /Review \d+/ })).toBeEnabled()
+  const { due } = await getJson<{ due: DueWord[] }>(page, '/api/review/start?dataset=words')
+
+  await wordsCard(page)
+    .getByRole('button', { name: /Review \d+/ })
+    .click()
+
+  const { answer } = await currentReviewQuestion(page, due)
+  await answerReviewCard(page, 'zzzzzz')
+  const strip = page.getByRole('status')
+  await expect(strip).toContainText('Not yet. Let’s anchor it.')
+  await expect(strip).toContainText(answer)
+
+  await strip.getByRole('button', { name: 'I was right' }).click()
+  await expect(strip).toContainText('Another layer.')
+  await expect(strip.getByRole('button', { name: 'I was right' })).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Finish review' }).click()
+  await dismissSummary(page)
+})
+
+test('word review: "Show me" reveals the answer without typing', async ({ page }) => {
+  await page.goto('/')
+  await expect(wordsCard(page).getByRole('button', { name: /Review \d+/ })).toBeEnabled()
+  const { due } = await getJson<{ due: DueWord[] }>(page, '/api/review/start?dataset=words')
+
+  await wordsCard(page)
+    .getByRole('button', { name: /Review \d+/ })
+    .click()
+
+  const { answer } = await currentReviewQuestion(page, due)
+  await page.getByRole('button', { name: 'Show me' }).click()
+  await expect(page.getByRole('textbox')).toHaveCount(0)
+  await expect(page.getByRole('status')).toContainText(answer)
+  await expect(page.getByRole('button', { name: 'I was right' })).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Finish review' }).click()
+  await dismissSummary(page)
+})
+
+test('word review: an item with nothing to type is checked yourself, by key or click', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await expect(wordsCard(page).getByRole('button', { name: /Review \d+/ })).toBeEnabled()
+  const { due } = await getJson<{ due: DueWord[] }>(page, '/api/review/start?dataset=words')
+
+  // The same word with no meanings or readings: nothing to type, so it is a recall card.
+  const bare = { ...due[0], meanings: [], readings: [] }
+  await page.route(/\/api\/review\/start/, route =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ due: [bare] }),
+    })
+  )
+  await wordsCard(page)
+    .getByRole('button', { name: /Review \d+/ })
+    .click()
+
+  await expect(page.getByTestId('study-word')).toHaveText(bare.characters)
+  await expect(page.getByText('Do you know it?')).toBeVisible()
+  await expect(page.getByRole('textbox')).toHaveCount(0)
+
+  await page.keyboard.press('2')
+  await expect(page.getByRole('button', { name: /^Got it/ })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  await expect(page.getByRole('button', { name: /^Not yet/ })).toBeDisabled()
+
+  // Enter continues; the only card is done, so the overview opens.
+  await page.keyboard.press('Enter')
+  const summary = page.locator('.summary-overlay')
+  await expect(summary).toContainText('Review complete')
+  await summary.getByRole('button', { name: 'Back to Dashboard' }).click()
 })
 
 test('word review: advances stage only when reading and meaning are both correct', async ({
@@ -730,9 +815,7 @@ test('word review: advances stage only when reading and meaning are both correct
   const stage1Before = await stageCount(1)
 
   // Pin the review to a single due item so the stage change is deterministic.
-  const { due } = await getJson<{
-    due: Array<{ id: number; characters: string; readings: string[]; meanings: string[] }>
-  }>(page, '/api/review/start?dataset=words')
+  const { due } = await getJson<{ due: DueWord[] }>(page, '/api/review/start?dataset=words')
   const target = due[0]
   expect(target).toBeTruthy()
 
@@ -751,14 +834,10 @@ test('word review: advances stage only when reading and meaning are both correct
   // The queue is this one item's reading + meaning cards (shuffled). Answer both.
   const answered = new Set<string>()
   for (let index = 0; index < 2; index++) {
-    const subtitle = (await page.locator('.subtitle-bar').textContent())!
-    const isReading = /Reading/.test(subtitle)
-    const answer = isReading ? target.readings[0] : target.meanings[0]
-    await page.locator('.answer-input').fill(answer)
-    await page.getByRole('button', { name: 'Enter' }).click()
-    await expect(page.locator('.result-bar')).toHaveClass(/green/)
-    answered.add(isReading ? 'reading' : 'meaning')
-    await page.locator('.banner').click()
+    const { asksReading, answer } = await currentReviewQuestion(page, [target])
+    await answerReviewCard(page, answer)
+    await expect(page.getByRole('status')).toContainText('Another layer.')
+    answered.add(asksReading ? 'reading' : 'meaning')
     await page.keyboard.press('Enter')
   }
   expect(answered.has('reading')).toBe(true)

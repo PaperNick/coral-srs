@@ -54,3 +54,72 @@ export function buildProgress(steps: ReviewCard[]): Map<number, ItemProgress> {
   }
   return progress
 }
+
+/** Where a word stands in the session: untouched, one question right, moved up, or missed. */
+export type WordState = 'todo' | 'half' | 'up' | 'miss'
+
+/** Return the progress after one answer. A miss sticks: the word drops a step even if later answered right. */
+export function recordAnswer(
+  progress: ItemProgress,
+  type: QuestionType,
+  correct: boolean
+): ItemProgress {
+  if (!correct) {
+    return { ...progress, failed: true }
+  }
+  return { ...progress, correct: new Set(progress.correct).add(type) }
+}
+
+/** A word moves up only when every required question is right and it never missed. */
+export function isPassed(progress: ItemProgress): boolean {
+  return !progress.failed && progress.correct.size === progress.required.size
+}
+
+export function wordState(progress: ItemProgress): WordState {
+  if (progress.failed) {
+    return 'miss'
+  }
+  if (isPassed(progress)) {
+    return 'up'
+  }
+  return progress.correct.size > 0 ? 'half' : 'todo'
+}
+
+const SEGMENT_ORDER: WordState[] = ['up', 'miss', 'half', 'todo']
+
+export interface WordSegment {
+  state: WordState
+  /** The word on screen: the first segment in its state. */
+  now: boolean
+}
+
+/** One segment per word, sorted by state so shuffled questions never make the bar jump. */
+export function wordSegments(
+  progress: Map<number, ItemProgress>,
+  currentId: number | undefined
+): WordSegment[] {
+  const states = [...progress.values()].map(wordState)
+  states.sort((a, b) => SEGMENT_ORDER.indexOf(a) - SEGMENT_ORDER.indexOf(b))
+  const currentState = currentId === undefined ? undefined : progress.get(currentId)
+  const nowIndex = currentState ? states.indexOf(wordState(currentState)) : -1
+  return states.map((state, index) => ({ state, now: index === nowIndex }))
+}
+
+export type PipView = 'todo' | 'now' | 'done'
+
+/** The word's two questions as pips. Only words asked both ways have them. */
+export function wordPips(
+  progress: ItemProgress | undefined,
+  current: QuestionType
+): { meaning: PipView; reading: PipView } | null {
+  if (!progress || !progress.required.has('meaning') || !progress.required.has('reading')) {
+    return null
+  }
+  const pip = (type: 'meaning' | 'reading'): PipView => {
+    if (type === current) {
+      return 'now'
+    }
+    return progress.correct.has(type) ? 'done' : 'todo'
+  }
+  return { meaning: pip('meaning'), reading: pip('reading') }
+}
