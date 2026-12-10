@@ -15,6 +15,11 @@ export interface PracticeQueue {
   startedAt: number
   advance: () => Promise<boolean>
   requeue: (card: Card, offset: number) => void
+  /**
+   * Undo: put `card` back as the current card (the one that was next moves along), and, when
+   * the card's miss had sent it round again, drop that extra copy.
+   */
+  returnTo: (card: Card, dropRequeued: boolean) => void
 }
 
 /**
@@ -154,6 +159,19 @@ export function usePracticeQueue(dataset: string, onStop: () => void): PracticeQ
     sequenceRef.current.splice(insertAt, 0, card)
   }, [])
 
+  const returnTo = useCallback((card: Card, dropRequeued: boolean) => {
+    const sequence = sequenceRef.current
+    if (dropRequeued) {
+      // The same object was requeued, so identity finds the extra copy and not a later page's.
+      const copy = sequence.indexOf(card, positionRef.current)
+      if (copy !== -1) {
+        sequence.splice(copy, 1)
+      }
+    }
+    sequence.splice(positionRef.current, 0, card)
+    setShown({ card, turn: ++turnRef.current })
+  }, [])
+
   useEffect(() => {
     const session = ++sessionRef.current
     let cancelled = false
@@ -196,5 +214,12 @@ export function usePracticeQueue(dataset: string, onStop: () => void): PracticeQ
     }
   }, [appendPage, fetchPage, onStop])
 
-  return { current: shown?.card ?? null, turn: shown?.turn ?? 0, startedAt, advance, requeue }
+  return {
+    current: shown?.card ?? null,
+    turn: shown?.turn ?? 0,
+    startedAt,
+    advance,
+    requeue,
+    returnTo,
+  }
 }

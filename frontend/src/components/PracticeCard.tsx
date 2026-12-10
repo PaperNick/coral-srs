@@ -18,7 +18,7 @@ interface PracticeCardProps {
   onNext: () => void
 }
 
-/** One practice card: type the reading, or check yourself when there is nothing to type. */
+/** One practice card where you type the reading. */
 export default function PracticeCard({
   item,
   language,
@@ -29,10 +29,8 @@ export default function PracticeCard({
   onOverride,
   onNext,
 }: PracticeCardProps) {
-  const recall = item.readings.length === 0
   const answer = useCardAnswer({
-    check: async (input, recalled) =>
-      recall ? recalled === true : (await store.practiceAnswer(item.id, input)).correct,
+    check: async input => (await store.practiceAnswer(item.id, input)).correct,
     onSettled: outcome => (outcome.kind === 'shown' ? onShown() : onAnswered(isCorrect(outcome))),
     onOverride,
   })
@@ -40,8 +38,8 @@ export default function PracticeCard({
   return (
     <AnswerCard
       item={item}
-      variant={recall ? 'recall' : 'reading'}
-      prompt={recall ? 'Do you know it?' : 'How does it sound?'}
+      variant="reading"
+      prompt="How does it sound?"
       shownSay="Here it is · not scored, it’ll come back"
       language={language}
       answer={answer}

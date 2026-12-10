@@ -1,11 +1,12 @@
 import LessonSession from './LessonSession'
 import ReviewSession from './ReviewSession'
-import type { SessionMode } from '@shared/types'
+import type { AnswerMode, SessionMode } from '@shared/types'
 
 interface SessionProps {
   mode: SessionMode
   dataset: string
   language: string
+  answerMode: AnswerMode
   autoplayLesson: boolean
   autoplayReview: boolean
   markCorrect: boolean
@@ -18,6 +19,7 @@ export default function Session({
   mode,
   dataset,
   language,
+  answerMode,
   autoplayLesson,
   autoplayReview,
   markCorrect,
@@ -40,6 +42,7 @@ export default function Session({
     <ReviewSession
       dataset={dataset}
       language={language}
+      answerMode={answerMode}
       autoplay={autoplayReview}
       markCorrect={markCorrect}
       onDone={onDone}

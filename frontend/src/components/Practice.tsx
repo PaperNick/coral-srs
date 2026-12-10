@@ -1,12 +1,17 @@
 import { useCallback, useState } from 'react'
 import { usePracticeQueue } from '../hooks/usePracticeQueue'
+import { useShortcut } from '../hooks/useShortcut'
+import { SHORTCUTS } from '../shortcuts'
 import { emptyTally, practiceSummary, tallyAnswer, tallyOverride } from '../practice'
-import type { PracticeSummaryData } from '../practice'
+import type { PracticeSummaryData, PracticeTally } from '../practice'
+import { CheckCard } from './CheckCard'
 import LoadingView from './LoadingView'
 import PracticeCard from './PracticeCard'
 import { PracticeSummary } from './PracticeSummary'
-import { SessionColumn, SessionFooter, Tally } from './study'
+import { QUESTIONS } from './questions'
+import { SessionColumn, SessionFooter, Tally, UndoButton } from './study'
 import { Button } from './ui'
+import type { AnswerMode, Card } from '@shared/types'
 
 /** How many cards later a miss, or a card shown without a score, comes back. */
 const MISS_RETURNS_AFTER = 4
@@ -16,22 +21,36 @@ interface PracticeProps {
   dataset: string
   /** Language tag of the deck, for the word's font and direction. */
   language: string
+  /** How the deck is answered. Cards with nothing to type are always checked yourself. */
+  answerMode: AnswerMode
   autoplay: boolean
   markCorrect: boolean
   onStop: () => void
+}
+
+interface UndoPoint {
+  label: string
+  card: Card
+  tally: PracticeTally
+  /** The grade was a miss, so the card was sent round again; Undo takes that copy out. */
+  requeued: boolean
 }
 
 /** Endless practice: cards keep coming until you finish. */
 export default function Practice({
   dataset,
   language,
+  answerMode,
   autoplay,
   markCorrect,
   onStop,
 }: PracticeProps) {
   const [tally, setTally] = useState(emptyTally)
   const [summary, setSummary] = useState<PracticeSummaryData | null>(null)
-  const { current, turn, startedAt, advance, requeue } = usePracticeQueue(dataset, onStop)
+  const { current, turn, startedAt, advance, requeue, returnTo } = usePracticeQueue(dataset, onStop)
+  const [undoPoint, setUndoPoint] = useState<UndoPoint | null>(null)
+  /** The card on screen came back from Undo: it starts already turned to its answer. */
+  const [returned, setReturned] = useState(false)
 
   const answered = useCallback(
     (correct: boolean) => {
@@ -50,6 +69,34 @@ export default function Practice({
   }, [current, requeue])
 
   const override = useCallback(() => setTally(tallyOverride), [])
+
+  // Check yourself: the grade counts at once and the next card follows. Practice sends nothing
+  // to the server, so Undo only has to put the tally and the queue back.
+  const gradeCheck = (recalled: boolean) => {
+    if (!current) {
+      return
+    }
+    setUndoPoint({
+      label: recalled ? 'Got it' : 'Not yet',
+      card: current,
+      tally,
+      requeued: !recalled,
+    })
+    setReturned(false)
+    answered(recalled)
+    advance()
+  }
+
+  const undoLast = () => {
+    if (!undoPoint) {
+      return
+    }
+    setTally(undoPoint.tally)
+    returnTo(undoPoint.card, undoPoint.requeued)
+    setUndoPoint(null)
+    setReturned(true)
+  }
+  useShortcut(SHORTCUTS.undo, undoLast, undoPoint !== null)
 
   const finish = () => {
     if (tally.answered === 0) {
@@ -71,21 +118,41 @@ export default function Practice({
     return <LoadingView label="Warming up…" />
   }
 
+  const nothingToType = current.readings.length === 0
+  const checkFlow = answerMode === 'check' || nothingToType
+  const question = QUESTIONS[nothingToType ? 'self-grade' : 'reading']
+
   return (
     <SessionColumn>
       <Tally right={tally.correct} notYet={tally.wrong} run={tally.run} count={tally.answered} />
-      <PracticeCard
-        key={turn}
-        item={current}
-        language={language}
-        autoplay={autoplay}
-        markCorrect={markCorrect}
-        onAnswered={answered}
-        onShown={shown}
-        onOverride={override}
-        onNext={advance}
-      />
-      <SessionFooter>
+      {checkFlow ? (
+        <CheckCard
+          key={turn}
+          item={current}
+          variant={question.variant}
+          prompt={question.prompt}
+          language={language}
+          autoplay={autoplay}
+          startRevealed={returned}
+          onGrade={gradeCheck}
+        />
+      ) : (
+        <PracticeCard
+          key={turn}
+          item={current}
+          language={language}
+          autoplay={autoplay}
+          markCorrect={markCorrect}
+          onAnswered={answered}
+          onShown={shown}
+          onOverride={override}
+          onNext={() => {
+            setReturned(false)
+            advance()
+          }}
+        />
+      )}
+      <SessionFooter undo={<UndoButton last={undoPoint?.label ?? null} onUndo={undoLast} />}>
         <Button variant="quiet" onClick={finish}>
           Finish practice
         </Button>

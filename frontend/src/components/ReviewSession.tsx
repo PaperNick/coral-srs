@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useShortcut } from '../hooks/useShortcut'
+import { SHORTCUTS } from '../shortcuts'
 import { store } from '../store'
 import { formatAccuracy, formatClock } from '../format'
 import {
@@ -12,18 +14,22 @@ import {
 import type { ItemProgress } from '../session'
 import { shuffle } from '../shuffle'
 import LoadingView from './LoadingView'
+import { CheckCard } from './CheckCard'
+import { QUESTIONS } from './questions'
 import ReviewCard from './ReviewCard'
 import type { ReviewCardHandle } from './ReviewCard'
 import { ReviewSummary } from './ReviewSummary'
 import type { ReviewSummaryData } from './ReviewSummary'
-import { SessionBar, SessionColumn, SessionFooter } from './study'
+import { SessionBar, SessionColumn, SessionFooter, UndoButton } from './study'
 import { Button } from './ui'
-import type { ReviewCard as ReviewCardType } from '@shared/types'
+import type { AnswerMode, QuestionType, ReviewCard as ReviewCardType } from '@shared/types'
 
 interface ReviewSessionProps {
   dataset: string
   /** Language tag of the deck, for the word's font and direction. */
   language: string
+  /** How the deck is answered. Cards with nothing to type are always checked yourself. */
+  answerMode: AnswerMode
   autoplay: boolean
   markCorrect: boolean
   onDone: () => void
@@ -49,6 +55,32 @@ function emptyStats(): SessionStats {
   }
 }
 
+function cloneStats(stats: SessionStats): SessionStats {
+  return {
+    ...stats,
+    reviewed: new Set(stats.reviewed),
+    movedUp: new Set(stats.movedUp),
+    reefWords: new Set(stats.reefWords),
+  }
+}
+
+/** A grade from Check yourself, held back so Undo can take it back before anything is sent. */
+interface HeldGrade {
+  itemId: number
+  type: QuestionType
+  recalled: boolean
+  /** The schedule it leads to: a miss drops the word, a pass moves it up, otherwise none yet. */
+  schedule: boolean | null
+}
+
+interface UndoPoint {
+  label: string
+  queue: ReviewCardType[]
+  index: number
+  progress: Map<number, ItemProgress>
+  stats: SessionStats
+}
+
 function reviewSummary(stats: SessionStats, elapsedMs: number): ReviewSummaryData {
   return {
     reviewed: stats.reviewed.size,
@@ -65,6 +97,7 @@ function reviewSummary(stats: SessionStats, elapsedMs: number): ReviewSummaryDat
 export default function ReviewSession({
   dataset,
   language,
+  answerMode,
   autoplay,
   markCorrect,
   onDone,
@@ -80,6 +113,52 @@ export default function ReviewSession({
   const statsRef = useRef<SessionStats>(emptyStats())
   const pendingRef = useRef<Promise<unknown>[]>([])
   const startedAtRef = useRef(0)
+  const heldRef = useRef<HeldGrade | null>(null)
+  const [undoPoint, setUndoPoint] = useState<UndoPoint | null>(null)
+  /** Changes with every Undo, so the card that comes back starts over, already turned. */
+  const [returns, setReturns] = useState(0)
+  const [returned, setReturned] = useState(false)
+
+  const scheduleNow = useCallback(async (itemId: number, correct: boolean) => {
+    try {
+      const response = await store.reviewSchedule(itemId, correct)
+      if (response.item.burned) {
+        statsRef.current.reefWords.add(itemId)
+      }
+    } catch {
+      // Ignore scheduling errors; the session can still finish.
+    }
+  }, [])
+
+  // Send the held grade: log it, then schedule. Runs before the next grade, at the end of the
+  // session and when the person leaves, so a grade is only ever sent once it can no longer be undone.
+  const sendHeld = useCallback(() => {
+    const held = heldRef.current
+    if (!held) {
+      return
+    }
+    heldRef.current = null
+    pendingRef.current.push(
+      (async () => {
+        try {
+          await store.reviewAnswer(held.itemId, '', held.type, held.recalled)
+        } catch {
+          // Ignore logging errors; the session can still finish.
+        }
+        if (held.schedule !== null) {
+          await scheduleNow(held.itemId, held.schedule)
+        }
+      })()
+    )
+  }, [scheduleNow])
+
+  useEffect(() => {
+    window.addEventListener('pagehide', sendHeld)
+    return () => {
+      window.removeEventListener('pagehide', sendHeld)
+      sendHeld()
+    }
+  }, [sendHeld])
 
   const finish = useCallback(async () => {
     if (doneRef.current) {
@@ -87,13 +166,14 @@ export default function ReviewSession({
     }
     doneRef.current = true
     setFinishing(true)
+    sendHeld()
 
     // Wait for pending schedule calls so reef word counts are accurate.
     await Promise.allSettled(pendingRef.current)
 
     setSummary(reviewSummary(statsRef.current, Date.now() - startedAtRef.current))
     setFinishing(false)
-  }, [])
+  }, [sendHeld])
 
   useEffect(() => {
     let cancelled = false
@@ -138,31 +218,23 @@ export default function ReviewSession({
 
   const next = useCallback(() => setIndex(current => current + 1), [])
 
-  // Apply the SRS schedule and record reef words.
-  const schedule = useCallback((itemId: number, correct: boolean) => {
-    const pending = (async () => {
-      try {
-        const response = await store.reviewSchedule(itemId, correct)
-        if (response.item.burned) {
-          statsRef.current.reefWords.add(itemId)
-        }
-      } catch {
-        // Ignore scheduling errors; the session can still finish.
-      }
-    })()
-    pendingRef.current.push(pending)
-  }, [])
+  const schedule = useCallback(
+    (itemId: number, correct: boolean) => {
+      pendingRef.current.push(scheduleNow(itemId, correct))
+    },
+    [scheduleNow]
+  )
 
-  // A word passes once all its required types are right without a miss. A miss
-  // re-queues the card.
-  const handleAnswered = useCallback(
-    (correct: boolean) => {
+  // Count an answer: the word's progress, the stats, and a miss re-queues the card. Returns the
+  // schedule it leads to (a miss drops the word, a pass moves it up), or null if none yet.
+  const applyAnswer = useCallback(
+    (correct: boolean): boolean | null => {
       if (!current) {
-        return
+        return null
       }
       const wordProgress = progress.get(current.id)
       if (!wordProgress) {
-        return
+        return null
       }
       const updated = recordAnswer(wordProgress, current.question_type, correct)
       setProgress(previous => new Map(previous).set(current.id, updated))
@@ -172,18 +244,73 @@ export default function ReviewSession({
       stats.answers += 1
       if (!correct) {
         stats.wrong += 1
-        schedule(current.id, false)
         setQueue(q => [...q, current])
-        return
+        return false
       }
       stats.correct += 1
       if (isPassed(updated)) {
         stats.movedUp.add(current.id)
-        schedule(current.id, true)
+        return true
+      }
+      return null
+    },
+    [current, progress]
+  )
+
+  // A typed answer counts when you continue, and is sent at once.
+  const handleAnswered = useCallback(
+    (correct: boolean) => {
+      if (!current) {
+        return
+      }
+      const scheduleOutcome = applyAnswer(correct)
+      if (scheduleOutcome !== null) {
+        schedule(current.id, scheduleOutcome)
       }
     },
-    [current, progress, schedule]
+    [applyAnswer, current, schedule]
   )
+
+  // Check yourself: the grade counts at once and the next card follows, but nothing is sent
+  // until the next grade, so Undo can still take it back.
+  const gradeCheck = (recalled: boolean) => {
+    if (!current) {
+      return
+    }
+    sendHeld()
+    const point: UndoPoint = {
+      label: recalled ? 'Got it' : 'Not yet',
+      queue,
+      index,
+      progress,
+      stats: cloneStats(statsRef.current),
+    }
+    const outcome = applyAnswer(recalled)
+    heldRef.current = {
+      itemId: current.id,
+      type: current.question_type,
+      recalled,
+      schedule: outcome,
+    }
+    setUndoPoint(point)
+    setReturned(false)
+    setIndex(index + 1)
+  }
+
+  const undoLast = () => {
+    if (!undoPoint) {
+      return
+    }
+    heldRef.current = null
+    setQueue(undoPoint.queue)
+    setIndex(undoPoint.index)
+    setProgress(undoPoint.progress)
+    statsRef.current = undoPoint.stats
+    setUndoPoint(null)
+    setReturned(true)
+    setReturns(count => count + 1)
+  }
+  useShortcut(SHORTCUTS.undo, undoLast, undoPoint !== null)
 
   const finishReviewEarly = useCallback(() => {
     reviewCardRef.current?.commit()
@@ -217,6 +344,9 @@ export default function ReviewSession({
     return <LoadingView label="Wrapping up…" />
   }
 
+  const question = QUESTIONS[current.question_type]
+  const checkFlow = answerMode === 'check' || current.question_type === 'self-grade'
+
   return (
     <SessionColumn>
       <SessionBar
@@ -225,18 +355,35 @@ export default function ReviewSession({
         current={index + 1}
         total={queue.length}
       />
-      <ReviewCard
-        ref={reviewCardRef}
-        key={current.id + ':' + current.question_type}
-        item={current}
-        language={language}
-        pips={wordPips(progress.get(current.id), current.question_type)}
-        autoplay={autoplay}
-        markCorrect={markCorrect}
-        onAnswered={handleAnswered}
-        onNext={next}
-      />
-      <SessionFooter>
+      {checkFlow ? (
+        <CheckCard
+          key={`${current.id}:${current.question_type}:${returns}`}
+          item={current}
+          variant={question.variant}
+          prompt={question.prompt}
+          language={language}
+          pips={wordPips(progress.get(current.id), current.question_type)}
+          autoplay={autoplay && current.question_type === 'reading'}
+          startRevealed={returned}
+          onGrade={gradeCheck}
+        />
+      ) : (
+        <ReviewCard
+          ref={reviewCardRef}
+          key={current.id + ':' + current.question_type}
+          item={current}
+          language={language}
+          pips={wordPips(progress.get(current.id), current.question_type)}
+          autoplay={autoplay}
+          markCorrect={markCorrect}
+          onAnswered={handleAnswered}
+          onNext={() => {
+            setReturned(false)
+            next()
+          }}
+        />
+      )}
+      <SessionFooter undo={<UndoButton last={undoPoint?.label ?? null} onUndo={undoLast} />}>
         <Button variant="quiet" onClick={finishReviewEarly}>
           Finish review
         </Button>

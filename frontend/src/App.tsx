@@ -204,6 +204,7 @@ export default function App() {
             <Session
               dataset={route.dataset}
               language={routeDeck?.language ?? ''}
+              answerMode={routeDeck ? answerModeOf(routeDeck) : 'type'}
               mode={route.mode}
               autoplayLesson={autoplayLesson}
               autoplayReview={autoplayReview}
@@ -216,6 +217,7 @@ export default function App() {
             <Practice
               dataset={route.dataset}
               language={routeDeck?.language ?? ''}
+              answerMode={routeDeck ? answerModeOf(routeDeck) : 'type'}
               autoplay={autoplayReview}
               markCorrect={markCorrect}
               onStop={leave}

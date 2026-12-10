@@ -102,6 +102,7 @@ const env = {
   VITE_KEY_EXPAND_DETAILS: 'e',
   VITE_KEY_MISSED_IT: '1',
   VITE_KEY_GOT_IT: '2',
+  VITE_KEY_UNDO: 'z',
 }
 
 const servers = [launch('backend'), launch('frontend')]

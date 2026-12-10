@@ -163,9 +163,9 @@ const AudioSlot = styled.div`
   right: 16px;
 `
 
-const WordText = styled.div`
-  margin: 40px 0 6px;
-  font: 700 clamp(64px, 11vw, 104px) / 1.15 ${font.script};
+const WordText = styled.div<{ $compact: boolean }>`
+  margin: ${p => (p.$compact ? '34px 0 0' : '40px 0 6px')};
+  font: 700 ${p => (p.$compact ? '56px' : 'clamp(64px, 11vw, 104px)')} / 1.15 ${font.script};
 `
 
 const Prompt = styled.div`
@@ -187,23 +187,20 @@ export interface StudyCardProps {
 
 /** The card shell. Build it from `CardFace` and `CardBody`. */
 export function StudyCard({ variant, children }: StudyCardProps) {
-  return (
-    <Root $variant={variant}>
-      {children}
-    </Root>
-  )
+  return <Root $variant={variant}>{children}</Root>
 }
 
+/**
+ * `lang` picks the word's font and direction; `flipped` shrinks the word for the answer;
+ * `corner` and `footer` fill the card's slots.
+ */
 export interface CardFaceProps {
   variant: StudyVariant
   word: string
-  /** Language tag of the word (`ko`, `zh-Hant`, `ar`): picks the font and the reading direction. */
   lang: string
-  /** "What does it mean?" / "How does it sound?" / "Do you know it?" */
   prompt?: string
-  /** Top-right slot, normally a `ListenButton` (or the "No audio" note). */
+  compact?: boolean
   audio?: ReactNode
-  /** Under the prompt: `WordPips`, a thinking hint, a "Learning" chip. */
   children?: ReactNode
 }
 
@@ -212,6 +209,7 @@ export function CardFace({
   word,
   lang,
   prompt,
+  compact = false,
   audio,
   children,
 }: CardFaceProps) {
@@ -223,7 +221,7 @@ export function CardFace({
         {TAG_LABEL[variant]}
       </Tag>
       {audio && <AudioSlot>{audio}</AudioSlot>}
-      <WordText lang={lang} dir={textDirection(lang)} data-testid="study-word">
+      <WordText $compact={compact} lang={lang} dir={textDirection(lang)} data-testid="study-word">
         {word}
       </WordText>
       {prompt && <Prompt>{prompt}</Prompt>}
