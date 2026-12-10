@@ -29,3 +29,15 @@ export const SHORTCUTS = {
 export function isShortcut(event: { key: string }, shortcut: string): boolean {
   return String(event.key).toLowerCase() === shortcut.toLowerCase()
 }
+
+/** How a key is written on a key cap: "P", "Space", "Enter", "1". */
+export function shortcutLabel(shortcut: string): string {
+  const name = shortcut.toLowerCase()
+  if (name === ' ' || name === 'space' || name === 'spacebar') {
+    return 'Space'
+  }
+  if (name === 'enter') {
+    return 'Enter'
+  }
+  return shortcut.length === 1 ? shortcut.toUpperCase() : shortcut
+}

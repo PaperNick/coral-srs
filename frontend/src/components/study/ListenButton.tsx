@@ -1,4 +1,5 @@
 import styled from 'styled-components'
+import { SHORTCUTS, shortcutLabel } from '../../shortcuts'
 import { focusRing } from '../../styles/mixins'
 import { font } from '../../styles/tokens'
 import { IconListen, IconMute } from '../ui/icons'
@@ -40,8 +41,10 @@ const NoAudio = styled.span`
   }
 `
 
+/**
+ * `available` is false when the item has no audio; it shows a quiet note instead.
+ */
 export interface ListenButtonProps {
-  /** Missing audio shows a quiet "No audio" note instead of a button (and no P shortcut). */
   available?: boolean
   onListen?: () => void
 }
@@ -59,7 +62,7 @@ export function ListenButton({ available = true, onListen }: ListenButtonProps) 
   return (
     <Root type="button" onClick={onListen}>
       <IconListen />
-      Listen <Kbd>P</Kbd>
+      Listen <Kbd>{shortcutLabel(SHORTCUTS.playAudio)}</Kbd>
     </Root>
   )
 }

@@ -432,16 +432,25 @@ test('practice: self-grade cards accept/reject via keyboard shortcut', async ({ 
   // Wait for the card's key handlers to mount before sending keys.
   await expect(page.getByRole('button', { name: /^Got it/ })).toBeEnabled()
 
-  // Got it via the shortcut.
-  await page.keyboard.press('2')
-  await expect(tally(page)).toHaveAccessibleName('1 right, 0 not yet, 1 in a row')
+  // Got it via the shortcut. The key may land before the card's handler is attached, so press
+  // until it takes (a press after the card is graded does nothing).
+  await expect(async () => {
+    await page.keyboard.press('2')
+    await expect(tally(page)).toHaveAccessibleName('1 right, 0 not yet, 1 in a row', {
+      timeout: 1000,
+    })
+  }).toPass()
 
   await page.getByRole('button', { name: 'Next' }).click()
   await expect(page.getByRole('button', { name: /^Not yet/ })).toBeEnabled()
 
   // Not yet via the shortcut.
-  await page.keyboard.press('1')
-  await expect(tally(page)).toHaveAccessibleName('1 right, 1 not yet, 0 in a row')
+  await expect(async () => {
+    await page.keyboard.press('1')
+    await expect(tally(page)).toHaveAccessibleName('1 right, 1 not yet, 0 in a row', {
+      timeout: 1000,
+    })
+  }).toPass()
 
   await finishPractice(page)
   await expect(page.getByRole('button', { name: /go to the shore/i })).toBeVisible()

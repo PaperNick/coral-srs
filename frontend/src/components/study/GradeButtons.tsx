@@ -1,4 +1,5 @@
 import styled, { css } from 'styled-components'
+import { SHORTCUTS, shortcutLabel } from '../../shortcuts'
 import { focusRing } from '../../styles/mixins'
 import { font, paint } from '../../styles/tokens'
 import { IconNotYet, IconRight } from '../ui/icons'
@@ -87,7 +88,7 @@ export function GradeButtons({ variant, onMissed, onGot, chosen }: GradeButtonsP
         onClick={onMissed}
       >
         <IconNotYet />
-        Not yet <Kbd>1</Kbd>
+        Not yet <Kbd>{shortcutLabel(SHORTCUTS.missedIt)}</Kbd>
       </Btn>
       <Btn
         type="button"
@@ -98,7 +99,7 @@ export function GradeButtons({ variant, onMissed, onGot, chosen }: GradeButtonsP
         onClick={onGot}
       >
         <IconRight />
-        Got it <Kbd>2</Kbd>
+        Got it <Kbd>{shortcutLabel(SHORTCUTS.gotIt)}</Kbd>
       </Btn>
     </Row>
   )

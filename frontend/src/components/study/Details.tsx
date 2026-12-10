@@ -1,4 +1,5 @@
 import styled, { css } from 'styled-components'
+import { SHORTCUTS, shortcutLabel } from '../../shortcuts'
 import { focusRing } from '../../styles/mixins'
 import { font, paint } from '../../styles/tokens'
 import { IconDown, IconListen, IconMeaning, IconNext, IconReading } from '../ui/icons'
@@ -36,10 +37,12 @@ const Toggle = styled.button`
   ${focusRing}
 `
 
+/**
+ * `hint` is the small text after the label, e.g. "meaning & reading".
+ */
 export interface DetailsToggleProps {
   open: boolean
   onToggle: () => void
-  /** The small hint after the label, e.g. "meaning & reading". */
   hint?: string
 }
 
@@ -49,7 +52,7 @@ export function DetailsToggle({ open, onToggle, hint = 'meaning & reading' }: De
     <Toggle type="button" aria-expanded={open} onClick={onToggle}>
       {open ? <IconDown /> : <IconNext />}
       Details <small>{hint}</small>
-      <Kbd>E</Kbd>
+      <Kbd>{shortcutLabel(SHORTCUTS.expandDetails)}</Kbd>
     </Toggle>
   )
 }
@@ -180,17 +183,17 @@ const MoreButton = styled.button`
   ${focusRing}
 `
 
+/**
+ * `values` is one answer or several chips; `hit` highlights the one the learner gave;
+ * `max` caps the chips before "+N more".
+ */
 export interface DetailPanelProps {
   kind: 'meaning' | 'reading'
-  /** One answer (a plain value) or several (chips). */
   values: string[]
-  /** The answer the learner matched, highlighted with a ✓. */
   hit?: string
-  /** Show only this many chips and a "+N more" button for the rest. */
   limit?: number
   expanded?: boolean
   onExpand?: () => void
-  /** Reading panels get a speaker when the item has audio. */
   onListen?: () => void
 }
 
