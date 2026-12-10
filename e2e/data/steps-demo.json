@@ -1,0 +1,50 @@
+[
+  {
+    "type": "vocabulary",
+    "characters": "하나",
+    "readings": ["hana"],
+    "meanings": ["One"],
+    "level": 1,
+    "audio": null
+  },
+  {
+    "type": "vocabulary",
+    "characters": "둘",
+    "readings": ["dul"],
+    "meanings": ["Two"],
+    "level": 1,
+    "audio": null
+  },
+  {
+    "type": "vocabulary",
+    "characters": "셋",
+    "readings": ["set"],
+    "meanings": ["Three"],
+    "level": 1,
+    "audio": null
+  },
+  {
+    "type": "vocabulary",
+    "characters": "넷",
+    "readings": ["net"],
+    "meanings": ["Four"],
+    "level": 1,
+    "audio": null
+  },
+  {
+    "type": "vocabulary",
+    "characters": "다섯",
+    "readings": ["daseot"],
+    "meanings": ["Five"],
+    "level": 1,
+    "audio": null
+  },
+  {
+    "type": "vocabulary",
+    "characters": "여섯",
+    "readings": ["yeoseot"],
+    "meanings": ["Six"],
+    "level": 1,
+    "audio": null
+  }
+]

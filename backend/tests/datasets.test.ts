@@ -240,6 +240,45 @@ describe('normalizeDataset smart review', () => {
   })
 })
 
+describe('normalizeDataset review steps', () => {
+  const steps = (...intervals: string[]) => ({
+    ...SRS,
+    srs: { stages: intervals.map((interval, index) => ({ name: `Step ${index + 1}`, interval })) },
+  })
+
+  it('accepts steps that each wait longer than the one before', () => {
+    const { dataset, warnings } = normalize(steps('1h', '4h', '1d'))
+    assert.deepEqual(warnings, [])
+    assert.equal(dataset?.srs?.stages?.length, 3)
+  })
+
+  it('skips a deck whose steps do not get longer', () => {
+    for (const intervals of [
+      ['4h', '1h'],
+      ['1h', '1h'],
+      ['1h', '4h', '2h'],
+    ]) {
+      const { dataset, warnings } = normalize(steps(...intervals))
+      assert.equal(dataset, null, intervals.join(', '))
+      assert.match(
+        warnings[0],
+        /'words' has review steps that cannot be used\. Step \d "Step \d" must come back later/
+      )
+    }
+  })
+
+  it('skips a deck with an interval that cannot be read', () => {
+    const { dataset, warnings } = normalize(steps('1h', 'soon'))
+    assert.equal(dataset, null)
+    assert.match(warnings[0], /Step 2: Invalid SRS interval 'soon'/)
+  })
+
+  it('leaves a deck without declared steps alone', () => {
+    assert.ok(normalize(SRS).dataset)
+    assert.ok(normalize({ ...SRS, srs: { stages: [] } }).dataset)
+  })
+})
+
 describe('normalizeRegistry', () => {
   it('keeps the first deck for a repeated id and says so', () => {
     const { datasets, warnings } = normalizeRegistry([

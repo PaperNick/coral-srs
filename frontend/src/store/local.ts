@@ -13,10 +13,8 @@ import type {
   ReviewScheduleResponse,
   ReviewStartResponse,
   SrsConfigResponse,
-  SrsStageCreateRequest,
-  SrsStageDeleteRequest,
   SrsStageImpactResponse,
-  SrsStageUpdateRequest,
+  SrsStepsSaveRequest,
 } from '@shared/types'
 import { BundledDatasetSource } from '../datasets/bundled-source'
 import { IndexedDbStorage } from '../storage/indexeddb'
@@ -113,28 +111,12 @@ export class LocalStore implements Store {
     return this.withService(service => service.srsConfigFor(dataset))
   }
 
-  addSrsStage(dataset: string, input: SrsStageCreateRequest): Promise<SrsConfigResponse> {
-    return this.withService(service => service.addSrsStage(dataset, input))
-  }
-
-  updateSrsStage(
-    dataset: string,
-    stageId: number,
-    input: SrsStageUpdateRequest
-  ): Promise<SrsConfigResponse> {
-    return this.withService(service => service.updateSrsStage(dataset, stageId, input))
+  saveSrsSteps(dataset: string, request: SrsStepsSaveRequest): Promise<SrsConfigResponse> {
+    return this.withService(service => service.saveSrsSteps(dataset, request))
   }
 
   getSrsStageImpact(dataset: string, stageId: number): Promise<SrsStageImpactResponse> {
     return this.withService(service => service.srsStageImpact(dataset, stageId))
-  }
-
-  deleteSrsStage(
-    dataset: string,
-    stageId: number,
-    input: SrsStageDeleteRequest
-  ): Promise<SrsConfigResponse> {
-    return this.withService(service => service.deleteSrsStage(dataset, stageId, input.removal))
   }
 
   /** Open/seeding happens once, on first use, and is shared by all callers. */

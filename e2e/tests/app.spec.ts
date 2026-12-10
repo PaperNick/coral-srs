@@ -16,6 +16,9 @@ test.beforeEach(async ({ page }) => {
   })
 })
 
+/** The Korean Words card; the dashboard also lists other smart-review decks. */
+const wordsCard = (page: Page) => page.getByRole('article').filter({ hasText: 'Korean Words' })
+
 /** Fetch a JSON endpoint and assert the request succeeded. */
 async function getJson<T>(page: Page, endpoint: string): Promise<T> {
   const response = await page.request.get(endpoint)
@@ -134,7 +137,7 @@ test('dashboard lists each dataset as its own card', async ({ page }) => {
   const { datasets } = await getJson<{
     datasets: Array<{ id: string; total: number; mode: string }>
   }>(page, '/api/datasets')
-  expect(datasets.length).toBe(3)
+  expect(datasets.length).toBe(4)
   const wordDeck = datasets.find(d => d.id === 'words')
   expect(wordDeck!.total).toBeGreaterThan(0)
   await expect(words.getByTestId('deck-meta')).toContainText(
@@ -176,33 +179,13 @@ test('renders a card purely from datasets.json metadata', async ({ page }) => {
 })
 
 test("the Learn button follows the deck's own lesson size", async ({ page }) => {
-  await page.route('**/api/datasets', route =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        datasets: [
-          {
-            id: 'small-lessons',
-            name: 'Small Lessons',
-            language: 'ko',
-            mode: 'srs',
-            type: 'vocabulary',
-            srs: { lessonSize: 3 },
-            total: 10,
-            new: 10,
-            learning: 0,
-            due: 0,
-            burned: 0,
-            stages: [],
-          },
-        ],
-      }),
-    })
-  )
-
   await page.goto('/')
-  await expect(page.getByRole('button', { name: /Learn 3 new/ })).toBeVisible()
+  // Steps Demo sets lessonSize 6 (the default is 5) and has six new words.
+  const deck = page.getByRole('article').filter({ hasText: 'Steps Demo' })
+  await expect(deck.getByRole('button', { name: /Learn 6 new/ })).toBeVisible()
+
+  const lesson = await getJson<{ items: unknown[] }>(page, '/api/lesson/start?dataset=steps-demo')
+  expect(lesson.items).toHaveLength(6)
 })
 
 test('tells the person when the deck list skipped or adjusted an entry', async ({ page }) => {
@@ -513,7 +496,9 @@ test('word lesson: auto-plays word audio only on the Reading step, not Meaning',
     return // nothing to verify if the first word has no audio
   }
 
-  await page.getByRole('button', { name: /Learn \d+ new/ }).click()
+  await wordsCard(page)
+    .getByRole('button', { name: /Learn \d+ new/ })
+    .click()
 
   // Track any word-audio requests fired during the lesson.
   const audio = trackAudio(page, WORD_AUDIO)
@@ -544,7 +529,9 @@ test('word lesson: pressing "p" plays the word audio after reveal', async ({ pag
     return // nothing to verify if the word has no audio
   }
 
-  await page.getByRole('button', { name: /Learn \d+ new/ }).click()
+  await wordsCard(page)
+    .getByRole('button', { name: /Learn \d+ new/ })
+    .click()
   await page.getByRole('button', { name: 'Reveal' }).click()
   const pAudioPromise = waitForAudio(page, WORD_AUDIO)
   await page.keyboard.press('p')
@@ -561,7 +548,9 @@ test('word lesson walks meaning + reading steps and completes', async ({ page })
   expect(lesson.items.length).toBeGreaterThan(0)
   const expectedSteps = lesson.items.reduce((n, it) => n + (it.meanings.length ? 1 : 0) + 1, 0)
 
-  await page.getByRole('button', { name: /Learn \d+ new/ }).click()
+  await wordsCard(page)
+    .getByRole('button', { name: /Learn \d+ new/ })
+    .click()
   await expect(page.locator('.subtitle-bar')).toContainText('Vocabulary')
   await expect(page.getByRole('button', { name: 'Reveal' })).toBeVisible()
 
@@ -576,7 +565,7 @@ test('word lesson walks meaning + reading steps and completes', async ({ page })
   await summary.getByRole('button', { name: 'Back to Dashboard' }).click()
 
   // Back on the dashboard, SRS stats moved (some words are now learning)
-  await expect(page.getByRole('button', { name: /Learn \d+ new/ })).toBeVisible()
+  await expect(wordsCard(page).getByRole('button', { name: /Learn \d+ new/ })).toBeVisible()
   const { datasets } = await getJson<{
     datasets: Array<{ id: string; learning: number }>
   }>(page, '/api/datasets')
@@ -595,7 +584,7 @@ test('word review: auto-plays word audio only when prompted for Reading, not Mea
   // The preceding "lesson walks" test completed a lesson, so the words it learned
   // are now due. This test reuses those due items (it does NOT run its own lesson,
   // because the 10-word seed only supports two full lessons in this serial suite).
-  await expect(page.getByRole('button', { name: /Review \d+/ })).toBeEnabled()
+  await expect(wordsCard(page).getByRole('button', { name: /Review \d+/ })).toBeEnabled()
 
   // Every due word becomes a Reading step AND a Meaning step. Fetch the due items
   // so we can look up the correct answer for whatever card we are shown.
@@ -605,7 +594,9 @@ test('word review: auto-plays word audio only when prompted for Reading, not Mea
   expect(due.length).toBeGreaterThan(0)
   expect(due.filter(d => d.audio).length).toBeGreaterThanOrEqual(1)
 
-  await page.getByRole('button', { name: /Review \d+/ }).click()
+  await wordsCard(page)
+    .getByRole('button', { name: /Review \d+/ })
+    .click()
 
   // Track any word-audio requests fired during review.
   const audio = trackAudio(page, WORD_AUDIO)
@@ -666,20 +657,24 @@ test('word review: grading by meaning/reading, Enter to continue', async ({ page
   await page.goto('/')
 
   // Need due items: run a lesson first.
-  await page.getByRole('button', { name: /Learn \d+ new/ }).click()
+  await wordsCard(page)
+    .getByRole('button', { name: /Learn \d+ new/ })
+    .click()
   await completeLesson(page)
 
   // `backToDashboard` refetches /api/datasets; wait until the dashboard shows
   // due items (the button is disabled whenever due === 0), so we're not racing
   // the refresh or the Loading state.
-  await expect(page.getByRole('button', { name: /Review \d+/ })).toBeEnabled()
+  await expect(wordsCard(page).getByRole('button', { name: /Review \d+/ })).toBeEnabled()
 
   const { due } = await getJson<{
     due: Array<{ characters: string; meanings: string[]; readings: string[]; audio: string | null }>
   }>(page, '/api/review/start?dataset=words')
   expect(due.length).toBeGreaterThan(0)
 
-  await page.getByRole('button', { name: /Review \d+/ }).click()
+  await wordsCard(page)
+    .getByRole('button', { name: /Review \d+/ })
+    .click()
 
   // Read what's actually shown (the queue is shuffled), then find its answer.
   const subtitle = await page.locator('.subtitle-bar').textContent()
@@ -724,7 +719,7 @@ test('word review: advances stage only when reading and meaning are both correct
 }) => {
   await page.goto('/')
 
-  await expect(page.getByRole('button', { name: /Review \d+/ })).toBeEnabled()
+  await expect(wordsCard(page).getByRole('button', { name: /Review \d+/ })).toBeEnabled()
 
   const stageCount = async (stage: number): Promise<number> => {
     const { datasets } = await getJson<{
@@ -749,7 +744,9 @@ test('word review: advances stage only when reading and meaning are both correct
     })
   )
 
-  await page.getByRole('button', { name: /Review \d+/ }).click()
+  await wordsCard(page)
+    .getByRole('button', { name: /Review \d+/ })
+    .click()
 
   // The queue is this one item's reading + meaning cards (shuffled). Answer both.
   const answered = new Set<string>()

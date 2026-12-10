@@ -3,7 +3,7 @@ import Dashboard from './components/Dashboard'
 import Session from './components/Session'
 import Practice from './components/Practice'
 import SettingsModal from './components/SettingsModal'
-import SrsStageEditor from './components/SrsStageEditor'
+import { ReviewStepsDialog } from './components/steps/ReviewStepsDialog'
 import { AppBar, Main, Shell, ViewFade } from './components/layout'
 import { Button, EmptyState, Loading, Toast } from './components/ui'
 import { useMotionPreference } from './hooks/useMotionPreference'
@@ -215,8 +215,8 @@ export default function App() {
         onClose={() => setSettingsOpen(false)}
       />
 
-      <SrsStageEditor
-        dataset={stageEditorDataset}
+      <ReviewStepsDialog
+        deck={datasets?.find(dataset => dataset.id === stageEditorDataset) ?? null}
         onClose={() => setStageEditorDataset(null)}
         onSaved={refresh}
       />

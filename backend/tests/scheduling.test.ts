@@ -299,21 +299,24 @@ describe('per-dataset SRS config', () => {
     assert.equal(r.availableAt, null)
   })
 
-  it('adds and updates stages through the service', async () => {
+  it('saves a whole ladder in one go: adds a step, then edits it', async () => {
     const before = await service.srsConfigFor(CUSTOM_DATASET.id)
-    const added = await service.addSrsStage(CUSTOM_DATASET.id, {
-      name: 'Three',
-      interval: '3h',
-      color: 'blue',
+    const [one, two] = before.stages
+    const ladder = [
+      { id: one.id, name: one.name, interval: '1h' },
+      { id: two.id, name: two.name, interval: '2h' },
+    ]
+
+    const added = await service.saveSrsSteps(CUSTOM_DATASET.id, {
+      steps: [...ladder, { name: 'Three', interval: '3h', color: 'blue' }],
     })
     const three = added.stages[2]
     assert.equal(three.name, 'Three')
     assert.equal(three.interval, 3 * HOUR)
     assert.equal(three.position, 2)
 
-    const updated = await service.updateSrsStage(CUSTOM_DATASET.id, three.id, {
-      name: 'Three (slow)',
-      interval: '6h',
+    const updated = await service.saveSrsSteps(CUSTOM_DATASET.id, {
+      steps: [...ladder, { id: three.id, name: 'Three (slow)', interval: '6h' }],
     })
     const changed = updated.stages.find(stage => stage.id === three.id)
     assert.equal(changed?.name, 'Three (slow)')
@@ -321,7 +324,37 @@ describe('per-dataset SRS config', () => {
     assert.ok(updated.version > before.version)
   })
 
-  it('deletes a stage after moving its items', async () => {
+  it('accepts a ladder that is only valid as a whole, and rejects one that is not', async () => {
+    const [one, two] = (await service.srsConfigFor(CUSTOM_DATASET.id)).stages
+
+    // Step 1 moves past step 2's old interval, but step 2 moves on too: fine as a whole.
+    const longer = await service.saveSrsSteps(CUSTOM_DATASET.id, {
+      steps: [
+        { id: one.id, name: 'One', interval: '5h' },
+        { id: two.id, name: 'Two', interval: '9h' },
+      ],
+    })
+    assert.deepEqual(
+      longer.stages.map(stage => stage.interval),
+      [5 * HOUR, 9 * HOUR]
+    )
+
+    const before = await service.srsConfigFor(CUSTOM_DATASET.id)
+    await assert.rejects(
+      service.saveSrsSteps(CUSTOM_DATASET.id, {
+        steps: [
+          { id: one.id, name: 'One', interval: '12h' },
+          { id: two.id, name: 'Two', interval: '9h' },
+        ],
+      }),
+      /Step 2 "Two" must come back later than step 1 "One"/
+    )
+    const after = await service.srsConfigFor(CUSTOM_DATASET.id)
+    assert.deepEqual(after.stages, before.stages)
+    assert.equal(after.version, before.version)
+  })
+
+  it('deletes a step after moving its items', async () => {
     const config = await service.srsConfigFor(CUSTOM_DATASET.id)
     const id = await insert(config.stages[0].id)
 
@@ -331,9 +364,9 @@ describe('per-dataset SRS config', () => {
     assert.equal(impact.learning, 1)
     assert.equal(impact.due, 1)
 
-    const next = await service.deleteSrsStage(CUSTOM_DATASET.id, config.stages[0].id, {
-      action: 'move',
-      targetStageId: config.stages[1].id,
+    const next = await service.saveSrsSteps(CUSTOM_DATASET.id, {
+      steps: [{ id: config.stages[1].id, name: 'Two', interval: '2h' }],
+      removals: { [config.stages[0].id]: { action: 'move', targetStageId: config.stages[1].id } },
     })
     assert.equal(next.stages.length, 1)
     assert.equal(next.stages[0].id, config.stages[1].id)

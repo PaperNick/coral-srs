@@ -4,23 +4,23 @@ import styled from 'styled-components'
 import { focusRing } from '../../styles/mixins'
 import { color, dur, ease, font, radius, tapMin, text } from '../../styles/tokens'
 
+/**
+ * `description` makes the rich layout; `preview` is a small flat sample at the end;
+ * `disabled` is shown with the reason in `description`.
+ */
 export interface ChoiceCardProps {
   selected: boolean
   label: string
-  /** A line explaining the choice. Makes the card the "rich" layout. */
   description?: string
-  /** A leading icon for the rich layout. */
   icon?: ReactNode
-  /** A small flat preview shown at the end (theme swatches). */
   preview?: ReactNode
-  /** Shown dimmed and not pickable, with the reason in `description`. */
   disabled?: boolean
   onClick: () => void
 }
 
-const Root = styled.button<{ $rich: boolean }>`
+const Root = styled.button<{ $rich: boolean; $icon: boolean }>`
   display: grid;
-  grid-template-columns: ${p => (p.$rich ? 'auto 1fr auto' : '1fr auto')};
+  grid-template-columns: ${p => (p.$icon ? 'auto 1fr auto' : '1fr auto')};
   align-items: center;
   gap: 12px;
   width: 100%;
@@ -106,8 +106,15 @@ export function ChoiceCard({
 }: ChoiceCardProps) {
   const rich = Boolean(icon || description)
   return (
-    <Root type="button" aria-pressed={selected} disabled={disabled} $rich={rich} onClick={onClick}>
-      {rich && <Glyph>{icon}</Glyph>}
+    <Root
+      type="button"
+      aria-pressed={selected}
+      disabled={disabled}
+      $rich={rich}
+      $icon={Boolean(icon)}
+      onClick={onClick}
+    >
+      {icon && <Glyph>{icon}</Glyph>}
       {rich ? (
         <Text>
           {label}

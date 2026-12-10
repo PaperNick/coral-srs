@@ -10,10 +10,8 @@ import type {
   ReviewScheduleResponse,
   ReviewStartResponse,
   SrsConfigResponse,
-  SrsStageCreateRequest,
-  SrsStageDeleteRequest,
   SrsStageImpactResponse,
-  SrsStageUpdateRequest,
+  SrsStepsSaveRequest,
 } from '@shared/types'
 
 /** Read the `{ error }` body the API sends, when present. */
@@ -36,7 +34,6 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return (await response.json()) as T
 }
 
-/** Build fetch options for a JSON request. */
 function jsonRequest(method: string, body: unknown): RequestInit {
   return {
     method,
@@ -45,12 +42,10 @@ function jsonRequest(method: string, body: unknown): RequestInit {
   }
 }
 
-/** Build a dataset-scoped query path. */
 function datasetPath(path: string, dataset: string): string {
   return `${path}?dataset=${encodeURIComponent(dataset)}`
 }
 
-/** Build a dataset/stage-scoped API path. */
 function stagePath(dataset: string, stageId?: number): string {
   const base = `/api/datasets/${encodeURIComponent(dataset)}/srs`
   return stageId === undefined ? base : `${base}/stages/${stageId}`
@@ -125,28 +120,12 @@ export class HttpStore implements Store {
     return request<SrsConfigResponse>(stagePath(dataset))
   }
 
-  addSrsStage(dataset: string, input: SrsStageCreateRequest): Promise<SrsConfigResponse> {
-    return request<SrsConfigResponse>(`${stagePath(dataset)}/stages`, jsonRequest('POST', input))
-  }
-
-  updateSrsStage(
-    dataset: string,
-    stageId: number,
-    input: SrsStageUpdateRequest
-  ): Promise<SrsConfigResponse> {
-    return request<SrsConfigResponse>(stagePath(dataset, stageId), jsonRequest('PATCH', input))
+  saveSrsSteps(dataset: string, steps: SrsStepsSaveRequest): Promise<SrsConfigResponse> {
+    return request<SrsConfigResponse>(stagePath(dataset), jsonRequest('PUT', steps))
   }
 
   getSrsStageImpact(dataset: string, stageId: number): Promise<SrsStageImpactResponse> {
     return request<SrsStageImpactResponse>(`${stagePath(dataset, stageId)}/impact`)
-  }
-
-  deleteSrsStage(
-    dataset: string,
-    stageId: number,
-    input: SrsStageDeleteRequest
-  ): Promise<SrsConfigResponse> {
-    return request<SrsConfigResponse>(stagePath(dataset, stageId), jsonRequest('DELETE', input))
   }
 }
 

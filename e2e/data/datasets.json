@@ -25,5 +25,47 @@
     "mode": "practice",
     "type": "character",
     "description": "Cards that only need to be seen, with nothing to type."
+  },
+  {
+    "id": "steps-demo",
+    "name": "Steps Demo",
+    "language": "ko",
+    "file": "steps-demo.json",
+    "mode": "srs",
+    "type": "vocabulary",
+    "version": 1,
+    "description": "Six words for the review steps tests, which reset this deck after each test.",
+    "srs": {
+      "lessonSize": 6,
+      "stages": [
+        {
+          "name": "Step 1",
+          "interval": "1h",
+          "color": "purple"
+        },
+        {
+          "name": "Step 2",
+          "interval": "4h",
+          "color": "purple"
+        },
+        {
+          "name": "Step 3",
+          "interval": "8h",
+          "color": "gold"
+        },
+        {
+          "name": "Step 4",
+          "interval": "1d"
+        }
+      ],
+      "lapse": {
+        "resetTo": 0,
+        "delay": "10m"
+      },
+      "labels": {
+        "new": "New",
+        "burned": "Reef words"
+      }
+    }
   }
 ]

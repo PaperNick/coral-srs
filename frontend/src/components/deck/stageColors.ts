@@ -1,31 +1,55 @@
 import type { SrsStageColor } from '@shared/types'
+import { color as themeColor, paint } from '../../styles/tokens'
 
 /**
- * A deck's review steps can be tinted. The tints are BRAND PAINTS, not a rainbow: several
- * named colors share one paint, so the interval label stays the primary cue and the dot is a
- * grouping hint only. Ink flips to Shell in dark so it never vanishes.
+ * `light` and `dark` are the dot and step-node fills.
  */
-const LIGHT: Record<SrsStageColor, string> = {
-  purple: 'var(--paint-ink)',
-  blue: 'var(--paint-sea)',
-  teal: 'var(--paint-foam)',
-  green: 'var(--paint-sea)',
-  gold: 'var(--paint-sun)',
-  orange: 'var(--paint-coral)',
-  red: 'var(--paint-clay)',
-  pink: 'var(--paint-peach)',
+interface Paints {
+  bg: string
+  fg: string
 }
 
-const DARK: Record<SrsStageColor, string> = {
-  ...LIGHT,
-  purple: 'var(--paint-shell)',
-  blue: 'var(--paint-foam)',
-  teal: 'var(--paint-sea)',
-  green: 'var(--paint-foam)',
-  red: 'var(--paint-peach)',
+/**
+ * Step colors are BRAND PAINTS, not a rainbow. Ink flips to Shell in dark so it never
+ * vanishes, and Clay flips to Peach.
+ */
+const PAINTS: Record<SrsStageColor, { light: Paints; dark: Paints }> = {
+  purple: {
+    light: { bg: paint.ink, fg: paint.shell },
+    dark: { bg: paint.shell, fg: paint.ink },
+  },
+  blue: {
+    light: { bg: paint.sea, fg: paint.shell },
+    dark: { bg: paint.foam, fg: paint.ink },
+  },
+  teal: {
+    light: { bg: paint.foam, fg: paint.ink },
+    dark: { bg: paint.sea, fg: paint.shell },
+  },
+  gold: {
+    light: { bg: paint.sun, fg: paint.ink },
+    dark: { bg: paint.sun, fg: paint.ink },
+  },
+  orange: {
+    light: { bg: paint.coral, fg: paint.ink },
+    dark: { bg: paint.coral, fg: paint.ink },
+  },
+  red: {
+    light: { bg: paint.clay, fg: paint.shell },
+    dark: { bg: paint.peach, fg: paint.ink },
+  },
 }
 
-export const stageDot = (color: SrsStageColor | undefined) => ({
-  light: color ? LIGHT[color] : 'var(--color-border)',
-  dark: color ? DARK[color] : 'var(--color-border)',
-})
+const NONE: Paints = { bg: themeColor.border, fg: themeColor.textSecondary }
+
+export function stepPaints(color: SrsStageColor | null | undefined): {
+  light: Paints
+  dark: Paints
+} {
+  return color ? PAINTS[color] : { light: NONE, dark: NONE }
+}
+
+export const stageDot = (color: SrsStageColor | undefined) => {
+  const { light, dark } = stepPaints(color)
+  return { light: light.bg, dark: dark.bg }
+}

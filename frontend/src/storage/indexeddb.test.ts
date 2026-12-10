@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { IndexedDbStorage } from './indexeddb'
 import type { NewItem } from '@shared/storage/types'
-import type { SrsSeedConfig, SrsStage } from '@shared/types'
+import type { SrsSeedConfig, SrsStage, SrsStageChanges } from '@shared/types'
 
 const HOUR = 60 * 60 * 1000
 
@@ -44,6 +44,10 @@ describe('IndexedDbStorage', () => {
       throw new Error(`missing ${dataset} stage ${position}`)
     }
     return stage.id
+  }
+
+  function saveStages(dataset: string, changes: Partial<SrsStageChanges>) {
+    return storage.saveSrsStages(dataset, { add: [], update: [], remove: [], ...changes })
   }
 
   function item(dataset: string, characters: string, overrides: Partial<NewItem> = {}): NewItem {
@@ -251,10 +255,8 @@ describe('IndexedDbStorage', () => {
     const before = await storage.getSrsConfig('korean')
     expect(before).toBeDefined()
 
-    const added = await storage.createSrsStage('korean', {
-      name: 'Four',
-      interval: 4 * HOUR,
-      color: 'blue',
+    const added = await saveStages('korean', {
+      add: [{ name: 'Four', interval: 4 * HOUR, color: 'blue' }],
     })
     expect(added.stages).toHaveLength(4)
     expect(added.version).toBeGreaterThan(before?.version ?? 0)
@@ -262,14 +264,25 @@ describe('IndexedDbStorage', () => {
     expect(last.position).toBe(3)
     expect(last.name).toBe('Four')
 
-    const updated = await storage.updateSrsStage('korean', last.id, {
-      name: 'Four (slow)',
-      interval: 8 * HOUR,
+    const updated = await saveStages('korean', {
+      update: [{ id: last.id, patch: { name: 'Four (slow)', interval: 8 * HOUR } }],
     })
     const changed = updated.stages.find(stage => stage.id === last.id)
     expect(changed?.name).toBe('Four (slow)')
     expect(changed?.interval).toBe(8 * HOUR)
     expect(changed?.color).toBe('blue')
+  })
+
+  it('applies a mixed set of changes in one version bump', async () => {
+    const before = await storage.getSrsConfig('korean')
+    expect(before).toBeDefined()
+    const after = await saveStages('korean', {
+      add: [{ name: 'Four', interval: 4 * HOUR }],
+      update: [{ id: stageId('korean', 0), patch: { name: 'One (slow)' } }],
+      remove: [{ id: stageId('korean', 2), removal: { action: 'burn' } }],
+    })
+    expect(after.version).toBe((before?.version ?? 0) + 1)
+    expect(after.stages.map(stage => stage.name)).toEqual(['One (slow)', 'Two', 'Four'])
   })
 
   it('reports stage impact and moves items when a stage is deleted', async () => {
@@ -281,9 +294,13 @@ describe('IndexedDbStorage', () => {
     const impact = await storage.srsStageImpact('korean', stageId('korean', 1), 100)
     expect(impact).toEqual({ learning: 1, due: 1 })
 
-    const config = await storage.deleteSrsStage('korean', stageId('korean', 1), {
-      action: 'move',
-      targetStageId: stageId('korean', 2),
+    const config = await saveStages('korean', {
+      remove: [
+        {
+          id: stageId('korean', 1),
+          removal: { action: 'move', targetStageId: stageId('korean', 2) },
+        },
+      ],
     })
     expect(config.stages.map(stage => [stage.position, stage.name])).toEqual([
       [0, 'One'],
@@ -322,7 +339,9 @@ describe('IndexedDbStorage', () => {
       answered_at: 10,
     })
 
-    await storage.deleteSrsStage('korean', stageId('korean', 1), { action: 'burn' })
+    await saveStages('korean', {
+      remove: [{ id: stageId('korean', 1), removal: { action: 'burn' } }],
+    })
 
     const reviews = await storage.listReviews()
     expect(reviews.find(review => review.item_id === itemId)?.srs_stage_id).toBeNull()
@@ -337,8 +356,12 @@ describe('IndexedDbStorage', () => {
       item('japanese', 'reset', { ...learning('japanese', 1), available_at: 5 })
     )
 
-    await storage.deleteSrsStage('korean', stageId('korean', 1), { action: 'burn' })
-    await storage.deleteSrsStage('japanese', stageId('japanese', 1), { action: 'reset-new' })
+    await saveStages('korean', {
+      remove: [{ id: stageId('korean', 1), removal: { action: 'burn' } }],
+    })
+    await saveStages('japanese', {
+      remove: [{ id: stageId('japanese', 1), removal: { action: 'reset-new' } }],
+    })
 
     expect(await storage.getItem(burned)).toMatchObject({
       srs_state: 'burned',
@@ -357,18 +380,35 @@ describe('IndexedDbStorage', () => {
     expect(before).toBeDefined()
     expect(before?.lapse.resetTo).toBe(stages.korean[0].id)
 
-    const after = await storage.deleteSrsStage('korean', stages.korean[0].id, {
-      action: 'burn',
+    const after = await saveStages('korean', {
+      remove: [{ id: stages.korean[0].id, removal: { action: 'burn' } }],
     })
     expect(after.lapse.resetTo).toBe(stages.korean[1].id)
   })
 
   it('rejects deleting the last stage', async () => {
-    await storage.deleteSrsStage('korean', stageId('korean', 1), { action: 'burn' })
-    await storage.deleteSrsStage('korean', stageId('korean', 2), { action: 'burn' })
+    await saveStages('korean', {
+      remove: [{ id: stageId('korean', 1), removal: { action: 'burn' } }],
+    })
+    await saveStages('korean', {
+      remove: [{ id: stageId('korean', 2), removal: { action: 'burn' } }],
+    })
     await expect(
-      storage.deleteSrsStage('korean', stageId('korean', 0), { action: 'burn' })
+      saveStages('korean', {
+        remove: [{ id: stageId('korean', 0), removal: { action: 'burn' } }],
+      })
     ).rejects.toThrow(/last SRS stage/)
+  })
+
+  it('rolls back the whole save when one change fails', async () => {
+    const before = await storage.getSrsConfig('korean')
+    await expect(
+      saveStages('korean', {
+        add: [{ name: 'Four', interval: 4 * HOUR }],
+        update: [{ id: 999999, patch: { name: 'Ghost' } }],
+      })
+    ).rejects.toThrow(/not found/)
+    expect(await storage.getSrsConfig('korean')).toEqual(before)
   })
 
   it('replaces a dataset atomically and keeps its SRS config', async () => {
