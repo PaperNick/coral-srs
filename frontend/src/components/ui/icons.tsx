@@ -7,11 +7,13 @@ import {
   Clock,
   CornerDownLeft,
   Eye,
+  Keyboard,
   Pencil,
   PenLine,
   Plus,
   RotateCcw,
   Settings,
+  SlidersHorizontal,
   Trash2,
   Undo2,
   Volume2,
@@ -86,6 +88,8 @@ export const IconMute = wrap(VolumeX)
 export const IconEnter = wrap(CornerDownLeft)
 export const IconSettings = wrap(Settings)
 export const IconEdit = wrap(Pencil)
+export const IconDeckSettings = wrap(SlidersHorizontal)
+export const IconType = wrap(Keyboard)
 export const IconLearn = wrap(BookOpen)
 export const IconReview = wrap(Waves)
 export const IconPractice = wrap(PenLine)

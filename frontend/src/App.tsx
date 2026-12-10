@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Dashboard from './components/Dashboard'
+import { DeckSettingsModal } from './components/deck'
 import Session from './components/Session'
 import Practice from './components/Practice'
 import SettingsModal from './components/SettingsModal'
@@ -7,9 +8,11 @@ import { ReviewStepsDialog } from './components/steps/ReviewStepsDialog'
 import { AppBar, Main, Shell, ViewFade } from './components/layout'
 import { Button, EmptyState, Loading, Toast } from './components/ui'
 import { useMotionPreference } from './hooks/useMotionPreference'
+import { chosenAnswerMode, readPrefs, withAnswerMode, writePrefs } from './prefs'
 import { leave, navigate, replaceRoute, routeTitle, routeToHash, useRoute } from './route'
 import { store } from './store'
-import type { DatasetSummary, Theme } from '@shared/types'
+import { resolveAnswerMode } from '@shared/domain'
+import type { AnswerMode, DatasetSummary, Theme } from '@shared/types'
 
 /** Browser chrome (mobile address bar) follows the page background in the current theme. */
 const readThemeColor = (): string =>
@@ -56,6 +59,8 @@ export default function App() {
   const [error, setError] = useState('')
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [stageEditorDataset, setStageEditorDataset] = useState<string | null>(null)
+  const [settingsDeckId, setSettingsDeckId] = useState<string | null>(null)
+  const [prefs, setPrefs] = useState(readPrefs)
   const [systemDark, setSystemDark] = useState<boolean>(prefersDark)
   const [navStuck, setNavStuck] = useState(false)
   const [theme, setTheme] = useState<Theme>(() => {
@@ -95,6 +100,22 @@ export default function App() {
     window.localStorage.setItem(THEME_KEY, next)
     setTheme(next)
   }
+
+  // How a deck is answered: the person's choice, else the deck's default, else typing.
+  const answerModeOf = useCallback(
+    (deck: DatasetSummary): AnswerMode =>
+      resolveAnswerMode(deck.answer, chosenAnswerMode(prefs, deck.id)),
+    [prefs]
+  )
+  const settingsDeck = datasets?.find(dataset => dataset.id === settingsDeckId) ?? null
+  const chooseAnswerMode = useCallback(
+    (deckId: string, mode: AnswerMode) => {
+      const next = withAnswerMode(prefs, deckId, mode)
+      writePrefs(next)
+      setPrefs(next)
+    },
+    [prefs]
+  )
 
   const warnedAboutDecks = useRef(false)
   const refresh = useCallback(async () => {
@@ -161,6 +182,8 @@ export default function App() {
               onLesson={dataset => navigate({ name: 'session', mode: 'lesson', dataset })}
               onReview={dataset => navigate({ name: 'session', mode: 'review', dataset })}
               onEditStages={setStageEditorDataset}
+              answerModeOf={answerModeOf}
+              onDeckSettings={setSettingsDeckId}
             />
           )}
           {deckPending && <Loading label="Opening your deck…" />}
@@ -216,6 +239,14 @@ export default function App() {
         onSetMarkCorrect={setMarkCorrect}
         onSetReduceMotion={setReduceMotion}
         onClose={() => setSettingsOpen(false)}
+      />
+
+      <DeckSettingsModal
+        deck={settingsDeck}
+        mode={settingsDeck ? answerModeOf(settingsDeck) : 'type'}
+        onSelectMode={chooseAnswerMode}
+        onEditSteps={setStageEditorDataset}
+        onClose={() => setSettingsDeckId(null)}
       />
 
       <ReviewStepsDialog

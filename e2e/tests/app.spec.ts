@@ -964,3 +964,48 @@ test('settings: Calm motion is saved and applied to the page', async ({ page }) 
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduced')
 })
+
+test('deck settings: pick Check yourself for one deck; its card says so and it is remembered', async ({
+  page,
+}) => {
+  await page.goto('/')
+  const words = wordsCard(page)
+  await expect(words.getByTestId('chip')).toHaveCount(1) // just "Smart review"
+
+  await words.getByRole('button', { name: 'Deck settings' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Korean Words' })
+  await expect(dialog.getByRole('button', { name: /Type it/ })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  await expect(dialog).toContainText('Review steps')
+
+  await dialog.getByRole('button', { name: /Check yourself/ }).click()
+  await expect(dialog.getByRole('button', { name: /Check yourself/ })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  await dialog.getByRole('button', { name: 'Done' }).click()
+  await expect(dialog).toBeHidden()
+
+  await expect(words).toContainText('Check yourself')
+  // Other decks stay as they were.
+  await expect(page.getByRole('article').filter({ hasText: 'Hangul Alphabet' })).not.toContainText(
+    'Check yourself'
+  )
+
+  // It is a per-device preference: it survives a reload.
+  await page.reload()
+  await expect(wordsCard(page)).toContainText('Check yourself')
+
+  await wordsCard(page).getByRole('button', { name: 'Deck settings' }).click()
+  await page
+    .getByRole('dialog', { name: 'Korean Words' })
+    .getByRole('button', { name: /Type it/ })
+    .click()
+  await page
+    .getByRole('dialog', { name: 'Korean Words' })
+    .getByRole('button', { name: 'Done' })
+    .click()
+  await expect(wordsCard(page)).not.toContainText('Check yourself')
+})

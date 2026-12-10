@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { DEFAULT_LESSON_SIZE, formatDuration as formatInterval } from '@shared/domain'
-import type { DatasetSummary } from '@shared/types'
+import type { AnswerMode, DatasetSummary } from '@shared/types'
 import { languageGlyph, languageName } from '../lang'
 import {
   DeckHead,
@@ -18,7 +18,10 @@ import {
   Card,
   Chip,
   EmptyState,
+  IconButton,
+  IconDeckSettings,
   IconEdit,
+  IconRecall,
   IconLearn,
   IconPractice,
   IconReview,
@@ -51,6 +54,9 @@ interface DashboardProps {
   onLesson: (id: string) => void
   onReview: (id: string) => void
   onEditStages: (id: string) => void
+  /** How a deck is answered now, for the chip on its card. */
+  answerModeOf: (deck: DatasetSummary) => AnswerMode
+  onDeckSettings: (id: string) => void
 }
 
 const countFormat = new Intl.NumberFormat('en')
@@ -218,12 +224,37 @@ function DeckDetails({ dataset, open, onClose, onReview, onEditStages }: DeckDet
   )
 }
 
-interface SrsDeckProps extends Pick<DashboardProps, 'onLesson' | 'onReview' | 'onEditStages'> {
+/** The chip that shows a deck is not answered the default way (typing). */
+function AnswerChip({ mode }: { mode: AnswerMode }) {
+  return mode === 'check' ? <Chip icon={<IconRecall />}>Check yourself</Chip> : null
+}
+
+function SettingsButton({ onClick }: { onClick: () => void }) {
+  return (
+    <IconButton label="Deck settings" onClick={onClick}>
+      <IconDeckSettings />
+    </IconButton>
+  )
+}
+
+interface SrsDeckProps extends Pick<
+  DashboardProps,
+  'onLesson' | 'onReview' | 'onEditStages' | 'onDeckSettings'
+> {
   dataset: DatasetSummary
+  mode: AnswerMode
   onOpenDetails: () => void
 }
 
-function SrsDeck({ dataset, onLesson, onReview, onEditStages, onOpenDetails }: SrsDeckProps) {
+function SrsDeck({
+  dataset,
+  mode,
+  onLesson,
+  onReview,
+  onEditStages,
+  onDeckSettings,
+  onOpenDetails,
+}: SrsDeckProps) {
   return (
     <Card as="article">
       <DeckHead
@@ -233,9 +264,12 @@ function SrsDeck({ dataset, onLesson, onReview, onEditStages, onOpenDetails }: S
         meta={
           <>
             <Chip tone="hot">Smart review</Chip>
+            <AnswerChip mode={mode} />
             {countFormat.format(dataset.total)} {itemNoun(dataset)}
           </>
         }
+        actions={<SettingsButton onClick={() => onDeckSettings(dataset.id)} />}
+        inlineActions
       />
       <DeckActions dataset={dataset} onLesson={onLesson} onReview={onReview} />
       <DeckProgress
@@ -259,12 +293,16 @@ function SrsDeck({ dataset, onLesson, onReview, onEditStages, onOpenDetails }: S
 
 function PracticeDeck({
   dataset,
+  mode,
   compact,
   onPractice,
+  onDeckSettings,
 }: {
   dataset: DatasetSummary
+  mode: AnswerMode
   compact: boolean
   onPractice: (id: string) => void
+  onDeckSettings: (id: string) => void
 }) {
   return (
     <Card as="article" compact={compact}>
@@ -276,13 +314,17 @@ function PracticeDeck({
         meta={
           <>
             <Chip>Practice</Chip>
+            <AnswerChip mode={mode} />
             {countFormat.format(dataset.total)} {itemNoun(dataset)}
           </>
         }
         actions={
-          <Button icon={<IconPractice size={18} />} onClick={() => onPractice(dataset.id)}>
-            Practice
-          </Button>
+          <>
+            <Button icon={<IconPractice size={18} />} onClick={() => onPractice(dataset.id)}>
+              Practice
+            </Button>
+            <SettingsButton onClick={() => onDeckSettings(dataset.id)} />
+          </>
         }
       />
     </Card>
@@ -300,6 +342,8 @@ export default function Dashboard({
   onLesson,
   onReview,
   onEditStages,
+  answerModeOf,
+  onDeckSettings,
 }: DashboardProps) {
   // The details modal keeps its deck while it plays its exit, so closing never flashes empty.
   const [detailsId, setDetailsId] = useState<string | null>(null)
@@ -376,17 +420,21 @@ export default function Dashboard({
           <PracticeDeck
             key={dataset.id}
             dataset={dataset}
+            mode={answerModeOf(dataset)}
             compact={beside}
             onPractice={onPractice}
+            onDeckSettings={onDeckSettings}
           />
         ))
         const srs = srsDecks.map(dataset => (
           <SrsDeck
             key={dataset.id}
             dataset={dataset}
+            mode={answerModeOf(dataset)}
             onLesson={onLesson}
             onReview={onReview}
             onEditStages={onEditStages}
+            onDeckSettings={onDeckSettings}
             onOpenDetails={() => openDetails(dataset.id)}
           />
         ))
