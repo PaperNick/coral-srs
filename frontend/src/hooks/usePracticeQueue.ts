@@ -36,6 +36,8 @@ export function usePracticeQueue(dataset: string, onStop: () => void): PracticeQ
   const requestIdRef = useRef(0)
   const sessionRef = useRef(0)
   const turnRef = useRef(0)
+  /** Bumped by Undo so an in-flight advance cannot overlay the restored card. */
+  const revisionRef = useRef(0)
   const [shown, setShown] = useState<{ card: Card; turn: number } | null>(null)
   const [startedAt, setStartedAt] = useState(0)
 
@@ -114,6 +116,7 @@ export function usePracticeQueue(dataset: string, onStop: () => void): PracticeQ
 
   const advance = useCallback(async (): Promise<boolean> => {
     const session = sessionRef.current
+    const revision = revisionRef.current
     let next = positionRef.current + 1
 
     while (next >= sequenceRef.current.length) {
@@ -121,12 +124,12 @@ export function usePracticeQueue(dataset: string, onStop: () => void): PracticeQ
       try {
         loaded = await loadMore(session)
       } catch {
-        if (sessionRef.current === session) {
+        if (sessionRef.current === session && revisionRef.current === revision) {
           onStop()
         }
         return false
       }
-      if (sessionRef.current !== session) {
+      if (sessionRef.current !== session || revisionRef.current !== revision) {
         return false
       }
       if (!loaded) {
@@ -160,6 +163,7 @@ export function usePracticeQueue(dataset: string, onStop: () => void): PracticeQ
   }, [])
 
   const returnTo = useCallback((card: Card, dropRequeued: boolean) => {
+    revisionRef.current += 1
     const sequence = sequenceRef.current
     if (dropRequeued) {
       // The same object was requeued, so identity finds the extra copy and not a later page's.

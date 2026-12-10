@@ -28,8 +28,10 @@ const Root = styled(Button)<{ $hidden: boolean }>`
   }
 `
 
+/**
+ * `last` is the grade to take back; null disables the button.
+ */
 interface UndoButtonProps {
-  /** What the last grade was ("Got it", "Not yet"); `null` when there is nothing to undo. */
   last: string | null
   onUndo: () => void
 }
@@ -46,7 +48,6 @@ export function UndoButton({ last, onUndo }: UndoButtonProps) {
       icon={<IconUndo />}
       $hidden={!available}
       disabled={!available}
-      tabIndex={-1}
       aria-label={available ? `Undo ${last}` : 'Undo'}
       title={available ? `Undo ${last}` : undefined}
       onClick={onUndo}

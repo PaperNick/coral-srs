@@ -22,10 +22,9 @@ import {
   WordPips,
 } from './study'
 import type { ResultTone } from './study'
-import { IconMeaning, IconReading, IconRight } from './ui'
+import { IconRight } from './ui'
+import { QUESTION_ICONS } from './questions'
 import type { Card } from '@shared/types'
-
-const QUESTION_ICON = { meaning: <IconMeaning />, reading: <IconReading /> }
 
 const toneOf = (outcome: Outcome): ResultTone => {
   if (outcome.kind === 'shown') {
@@ -41,21 +40,18 @@ const sayFor = (outcome: Outcome, shownSay: string): string => {
   return isCorrect(outcome) ? 'Another layer.' : 'Not yet. Let’s anchor it.'
 }
 
+/**
+ * `shownCaption` is the strip's caption after "Show me"; `pips` shows the two questions.
+ */
 export interface AnswerCardProps {
   item: Card
-  /** What is asked: meaning (paper) or reading (deep water). */
   variant: 'meaning' | 'reading'
   prompt: string
-  /** The strip's caption after "Show me". */
   shownSay: string
-  /** Language tag of the deck: picks the word's font and direction. */
   language: string
-  /** This word's two questions, when it is asked both ways. */
   pips?: { meaning: PipView; reading: PipView } | null
   answer: CardAnswer
-  /** Offer "I was right" on a typed miss. */
   markCorrect: boolean
-  /** Play the word's audio as soon as the card is answered. */
   autoplay: boolean
   continueLabel: string
   onContinue: () => void
@@ -80,6 +76,7 @@ export function AnswerCard({
 }: AnswerCardProps) {
   const { typed, setTyped, outcome, inputRef, submit, showMe, markAsRight } = answer
   const kind: AnswerKind = variant
+  const QuestionIcon = QUESTION_ICONS[kind]
   const answering = outcome === null
   const hasAudio = itemAudioSrc(item) !== null
   const playAudio = hasAudio ? () => playItemAudio(item) : undefined
@@ -126,7 +123,7 @@ export function AnswerCard({
               mono={kind === 'reading'}
               more={headline.more}
               onMore={() => setDetailsOpen(true)}
-              icon={outcome.kind === 'shown' ? QUESTION_ICON[kind] : undefined}
+              icon={outcome.kind === 'shown' ? <QuestionIcon /> : undefined}
               action={
                 markCorrect && outcome.kind === 'typed' && !outcome.correct ? (
                   <StripAction type="button" onClick={markAsRight}>

@@ -93,17 +93,16 @@ const Actions = styled.div<{ $inline: boolean }>`
   }
 `
 
+/**
+ * `inlineActions` keeps icon-only actions beside the title on narrow cards.
+ */
 export interface DeckHeadProps {
   glyph: string
   lang: string
   title: string
-  /** Chips and the item count under the title. */
   meta?: ReactNode
-  /** Buttons at the end: Practice, Deck settings. When the card is narrow they drop to a full-width row. */
   actions?: ReactNode
-  /** The tighter version used for practice decks stacked in a list. */
   compact?: boolean
-  /** Icon-only actions stay beside the title when narrow instead of dropping to their own row. */
   inlineActions?: boolean
 }
 

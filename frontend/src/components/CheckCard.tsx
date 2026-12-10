@@ -19,11 +19,9 @@ import {
   WordPips,
 } from './study'
 import type { StudyVariant } from './study'
-import { IconMeaning, IconReading } from './ui'
+import { QUESTION_ICONS } from './questions'
 import type { Card } from '@shared/types'
 import styled from 'styled-components'
-
-const QUESTION_ICON = { meaning: <IconMeaning />, reading: <IconReading /> }
 
 const THINK: Record<AnswerKind, string> = {
   meaning: 'Say it to yourself, then show the answer.',
@@ -34,20 +32,17 @@ const Grade = styled.div`
   margin-top: 12px;
 `
 
+/**
+ * `startRevealed` is used when Undo brings a graded card back; `onGrade` is the person's own grade.
+ */
 interface CheckCardProps {
   item: Card
-  /** What is asked: meaning (paper), reading (deep water), or recall (nothing to type). */
   variant: StudyVariant
   prompt: string
-  /** Language tag of the deck: picks the word's font and direction. */
   language: string
-  /** This word's two questions, when it is asked both ways. */
   pips?: { meaning: PipView; reading: PipView } | null
-  /** Play the word's audio as the answer is shown. */
   autoplay: boolean
-  /** Undo returns a card already turned to its answer. */
   startRevealed?: boolean
-  /** The person's own grade: true for "Got it". It counts at once; the next card follows. */
   onGrade: (recalled: boolean) => void
 }
 
@@ -68,9 +63,11 @@ export function CheckCard({
 }: CheckCardProps) {
   const [revealed, setRevealed] = useState(startRevealed)
   const [detailsOpen, setDetailsOpen] = useState(false)
+  const [chosen, setChosen] = useState<'missed' | 'got'>()
   const gradedRef = useRef(false)
   const recall = variant === 'recall'
   const kind: AnswerKind = variant === 'meaning' ? 'meaning' : 'reading'
+  const QuestionIcon = QUESTION_ICONS[kind]
   const hasAudio = itemAudioSrc(item) !== null
   const playAudio = hasAudio ? () => playItemAudio(item) : undefined
   const canGrade = recall || revealed
@@ -80,6 +77,7 @@ export function CheckCard({
       return
     }
     gradedRef.current = true
+    setChosen(recalled ? 'got' : 'missed')
     onGrade(recalled)
   }
   const reveal = () => setRevealed(true)
@@ -106,7 +104,12 @@ export function CheckCard({
       </CardFace>
       <CardBody variant={variant}>
         {recall ? (
-          <GradeButtons variant={variant} onMissed={() => grade(false)} onGot={() => grade(true)} />
+          <GradeButtons
+            variant={variant}
+            chosen={chosen}
+            onMissed={() => grade(false)}
+            onGot={() => grade(true)}
+          />
         ) : (
           <CardAction onClick={reveal}>Show answer</CardAction>
         )}
@@ -135,7 +138,7 @@ export function CheckCard({
           mono={kind === 'reading'}
           more={headline.more}
           onMore={() => setDetailsOpen(true)}
-          icon={QUESTION_ICON[kind]}
+          icon={<QuestionIcon />}
         />
         <CardDetails
           item={item}
@@ -144,7 +147,12 @@ export function CheckCard({
           onListen={playAudio}
         />
         <Grade>
-          <GradeButtons variant={variant} onMissed={() => grade(false)} onGot={() => grade(true)} />
+          <GradeButtons
+            variant={variant}
+            chosen={chosen}
+            onMissed={() => grade(false)}
+            onGot={() => grade(true)}
+          />
         </Grade>
       </CardBody>
     </StudyCard>

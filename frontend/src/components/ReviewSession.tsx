@@ -132,6 +132,7 @@ export default function ReviewSession({
 
   // Send the held grade: log it, then schedule. Runs before the next grade, at the end of the
   // session and when the person leaves, so a grade is only ever sent once it can no longer be undone.
+  // Leaving the page is best effort: a tab close can outrun the request.
   const sendHeld = useCallback(() => {
     const held = heldRef.current
     if (!held) {
@@ -294,7 +295,10 @@ export default function ReviewSession({
     }
     setUndoPoint(point)
     setReturned(false)
-    setIndex(index + 1)
+    // On the last card, stay on it instead of auto-finishing, so Undo can still take the grade back.
+    if (!recalled || index + 1 < queue.length) {
+      setIndex(index + 1)
+    }
   }
 
   const undoLast = () => {
@@ -310,7 +314,7 @@ export default function ReviewSession({
     setReturned(true)
     setReturns(count => count + 1)
   }
-  useShortcut(SHORTCUTS.undo, undoLast, undoPoint !== null)
+  useShortcut(SHORTCUTS.undo, undoLast, undoPoint !== null && !summary && !finishing)
 
   const finishReviewEarly = useCallback(() => {
     reviewCardRef.current?.commit()

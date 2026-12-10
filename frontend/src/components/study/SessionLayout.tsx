@@ -41,7 +41,7 @@ interface SessionFooterProps {
 
 /** Under the card: the way out, centered, and, in Check yourself, Undo at the left edge. */
 export function SessionFooter({ undo, children }: SessionFooterProps) {
-  const withUndo = undo !== undefined
+  const withUndo = Boolean(undo)
   return (
     <Footer $withUndo={withUndo}>
       {withUndo && undo}
