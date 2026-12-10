@@ -20,6 +20,7 @@ const Root = styled.span<{ $tone: 'default' | 'hot' | 'reef' }>`
   font: 800 ${text.overline} / 1 ${font.body};
   letter-spacing: 0.06em;
   text-transform: uppercase;
+  white-space: nowrap;
 
   svg {
     width: 12px;

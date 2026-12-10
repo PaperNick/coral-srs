@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import styled, { css } from 'styled-components'
 import { textDirection } from '../../lang'
-import { bp, color, font, text } from '../../styles/tokens'
+import { color, font, text } from '../../styles/tokens'
 
 const Glyph = styled.div<{ $size: number }>`
   display: grid;
@@ -31,6 +31,18 @@ export function DeckGlyph({
   )
 }
 
+/**
+ * The head is laid out by the width of its card, not of the screen: the same deck is wide on
+ * its own and narrow beside another. Below this width the buttons drop to their own row.
+ */
+const ROW_BREAK = '440px'
+/** Narrower still, even an icon-only button no longer fits beside the title and chips. */
+const TIGHT_BREAK = '280px'
+
+const Frame = styled.div`
+  container-type: inline-size;
+`
+
 const Head = styled.div<{ $compact: boolean; $inlineActions: boolean }>`
   display: grid;
   grid-template-columns: ${p => (p.$compact ? '48px' : '56px')} 1fr auto;
@@ -41,8 +53,11 @@ const Head = styled.div<{ $compact: boolean; $inlineActions: boolean }>`
     margin: 0 0 4px;
     font: 800 21px/1.1 ${font.display};
   }
-  @media ${bp.sm} {
+  @container (max-width: ${ROW_BREAK}) {
     grid-template-columns: ${p => (p.$inlineActions ? '48px 1fr auto' : '48px 1fr')};
+  }
+  @container (max-width: ${TIGHT_BREAK}) {
+    grid-template-columns: 48px 1fr;
   }
 `
 
@@ -60,7 +75,7 @@ const Actions = styled.div<{ $inline: boolean }>`
   align-items: center;
   gap: 8px;
 
-  @media ${bp.sm} {
+  @container (max-width: ${ROW_BREAK}) {
     ${p =>
       !p.$inline &&
       css`
@@ -72,6 +87,10 @@ const Actions = styled.div<{ $inline: boolean }>`
         }
       `}
   }
+  @container (max-width: ${TIGHT_BREAK}) {
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
 `
 
 export interface DeckHeadProps {
@@ -80,11 +99,11 @@ export interface DeckHeadProps {
   title: string
   /** Chips and the item count under the title. */
   meta?: ReactNode
-  /** Buttons at the end: Practice, Deck settings. On phones they drop to a full-width row. */
+  /** Buttons at the end: Practice, Deck settings. When the card is narrow they drop to a full-width row. */
   actions?: ReactNode
   /** The tighter version used for practice decks stacked in a list. */
   compact?: boolean
-  /** Icon-only actions stay beside the title on phones instead of dropping to their own row. */
+  /** Icon-only actions stay beside the title when narrow instead of dropping to their own row. */
   inlineActions?: boolean
 }
 
@@ -98,14 +117,16 @@ export function DeckHead({
   inlineActions = false,
 }: DeckHeadProps) {
   return (
-    <Head $compact={compact} $inlineActions={inlineActions}>
-      <DeckGlyph glyph={glyph} lang={lang} size={compact ? 48 : 56} />
-      <div>
-        <h3>{title}</h3>
-        <Sub data-testid="deck-meta">{meta}</Sub>
-      </div>
-      {actions && <Actions $inline={inlineActions}>{actions}</Actions>}
-    </Head>
+    <Frame>
+      <Head $compact={compact} $inlineActions={inlineActions}>
+        <DeckGlyph glyph={glyph} lang={lang} size={compact ? 48 : 56} />
+        <div>
+          <h3>{title}</h3>
+          <Sub data-testid="deck-meta">{meta}</Sub>
+        </div>
+        {actions && <Actions $inline={inlineActions}>{actions}</Actions>}
+      </Head>
+    </Frame>
   )
 }
 
