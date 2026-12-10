@@ -26,11 +26,11 @@ async function getJson<T>(page: Page, endpoint: string): Promise<T> {
   return (await response.json()) as T
 }
 
-/** Wait for a post-session summary and leave it via its dashboard action. */
+/** Wait for the summary, then leave it by its back button. */
 async function dismissSummary(page: Page): Promise<void> {
-  const summary = page.locator('.summary-overlay')
-  await expect(summary).toBeVisible()
-  await summary.getByRole('button', { name: 'Back to Dashboard' }).click()
+  const back = page.getByRole('button', { name: /Back to (Dashboard|the shore)/ })
+  await expect(back).toBeVisible()
+  await back.click()
 }
 
 interface DueWord {
@@ -738,7 +738,10 @@ test('word review: a miss shows the answer calmly, and "I was right" overrides i
   await expect(strip).toContainText('Another layer.')
   await expect(strip.getByRole('button', { name: 'I was right' })).toHaveCount(0)
 
+  // One question right is not a word moved up, so the summary has no buds to show.
   await page.getByRole('button', { name: 'Finish review' }).click()
+  await expect(page.getByRole('heading', { name: /Anchored/ })).toBeVisible()
+  await expect(page.getByRole('img', { name: /words? moved up a step/ })).toHaveCount(0)
   await dismissSummary(page)
 })
 
@@ -758,6 +761,7 @@ test('word review: "Show me" reveals the answer without typing', async ({ page }
   await expect(page.getByRole('button', { name: 'I was right' })).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Finish review' }).click()
+  await expect(page.getByRole('heading', { name: /Anchored/ })).toBeVisible()
   await dismissSummary(page)
 })
 
@@ -792,11 +796,11 @@ test('word review: an item with nothing to type is checked yourself, by key or c
   )
   await expect(page.getByRole('button', { name: /^Not yet/ })).toBeDisabled()
 
-  // Enter continues; the only card is done, so the overview opens.
+  // Enter continues; the only card is done, so the summary opens with its bud.
   await page.keyboard.press('Enter')
-  const summary = page.locator('.summary-overlay')
-  await expect(summary).toContainText('Review complete')
-  await summary.getByRole('button', { name: 'Back to Dashboard' }).click()
+  await expect(page.getByRole('heading', { name: /Your reef grew/ })).toBeVisible()
+  await expect(page.getByRole('img', { name: '1 of 1 word moved up a step' })).toBeVisible()
+  await dismissSummary(page)
 })
 
 test('word review: advances stage only when reading and meaning are both correct', async ({
@@ -846,12 +850,11 @@ test('word review: advances stage only when reading and meaning are both correct
   // The session finishes automatically; wait for the stage-1 count to bump.
   await expect.poll(() => stageCount(1), { timeout: 5_000 }).toBe(stage1Before + 1)
 
-  // Completion shows the review overview; its only action returns to the dashboard.
-  const summary = page.locator('.summary-overlay')
-  await expect(summary).toBeVisible()
-  await expect(summary).toContainText('Review complete')
-  await expect(summary).toContainText('Items reviewed')
-  await summary.getByRole('button', { name: 'Back to Dashboard' }).click()
+  // Both questions right: a bud grew, and the only action returns to the dashboard.
+  await expect(page.getByRole('heading', { name: /Your reef grew/ })).toBeVisible()
+  await expect(page.getByRole('img', { name: '1 of 1 word moved up a step' })).toBeVisible()
+  await expect(page.getByText('Words reviewed')).toBeVisible()
+  await dismissSummary(page)
   await expect(page.getByRole('button', { name: /go to the shore/i })).toBeVisible()
 })
 

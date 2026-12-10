@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { store } from '../store'
-import { formatAccuracy, formatDuration } from '../format'
+import { formatAccuracy, formatClock } from '../format'
 import {
   buildProgress,
   expandSteps,
@@ -14,11 +14,11 @@ import { shuffle } from '../shuffle'
 import LoadingView from './LoadingView'
 import ReviewCard from './ReviewCard'
 import type { ReviewCardHandle } from './ReviewCard'
-import SessionSummary from './SessionSummary'
-import type { SummaryStat } from './SessionSummary'
+import { ReviewSummary } from './ReviewSummary'
+import type { ReviewSummaryData } from './ReviewSummary'
 import { SessionBar, SessionColumn, SessionFooter } from './study'
 import { Button } from './ui'
-import type { Card, ReviewCard as ReviewCardType } from '@shared/types'
+import type { ReviewCard as ReviewCardType } from '@shared/types'
 
 interface ReviewSessionProps {
   dataset: string
@@ -33,8 +33,9 @@ interface SessionStats {
   answers: number
   correct: number
   wrong: number
-  items: Set<number>
-  burned: Set<number>
+  reviewed: Set<number>
+  movedUp: Set<number>
+  reefWords: Set<number>
 }
 
 function emptyStats(): SessionStats {
@@ -42,20 +43,22 @@ function emptyStats(): SessionStats {
     answers: 0,
     correct: 0,
     wrong: 0,
-    items: new Set(),
-    burned: new Set(),
+    reviewed: new Set(),
+    movedUp: new Set(),
+    reefWords: new Set(),
   }
 }
 
-function reviewSummary(stats: SessionStats, elapsed: string): SummaryStat[] {
-  return [
-    { label: 'Items reviewed', value: stats.items.size },
-    { label: 'Correct', value: stats.correct },
-    { label: 'Missed', value: stats.wrong },
-    { label: 'Accuracy', value: formatAccuracy(stats.correct, stats.answers) },
-    { label: 'Burned', value: stats.burned.size },
-    { label: 'Time', value: elapsed },
-  ]
+function reviewSummary(stats: SessionStats, elapsedMs: number): ReviewSummaryData {
+  return {
+    reviewed: stats.reviewed.size,
+    movedUp: stats.movedUp.size,
+    right: stats.correct,
+    notYet: stats.wrong,
+    accuracy: formatAccuracy(stats.correct, stats.answers),
+    reefWords: stats.reefWords.size,
+    time: formatClock(elapsedMs / 1000),
+  }
 }
 
 /** Review due items, re-queue misses, then show the review overview. */
@@ -70,7 +73,7 @@ export default function ReviewSession({
   const [index, setIndex] = useState(0)
   const [loading, setLoading] = useState(true)
   const [finishing, setFinishing] = useState(false)
-  const [summary, setSummary] = useState<SummaryStat[] | null>(null)
+  const [summary, setSummary] = useState<ReviewSummaryData | null>(null)
   const doneRef = useRef(false)
   const [progress, setProgress] = useState<Map<number, ItemProgress>>(new Map())
   const reviewCardRef = useRef<ReviewCardHandle>(null)
@@ -85,11 +88,10 @@ export default function ReviewSession({
     doneRef.current = true
     setFinishing(true)
 
-    // Wait for pending schedule calls so burned counts are accurate.
+    // Wait for pending schedule calls so reef word counts are accurate.
     await Promise.allSettled(pendingRef.current)
 
-    const elapsed = formatDuration(Date.now() - startedAtRef.current)
-    setSummary(reviewSummary(statsRef.current, elapsed))
+    setSummary(reviewSummary(statsRef.current, Date.now() - startedAtRef.current))
     setFinishing(false)
   }, [])
 
@@ -102,32 +104,29 @@ export default function ReviewSession({
       statsRef.current = emptyStats()
       pendingRef.current = []
 
-      let due: Card[] = []
       try {
-        due = (await store.startReview(dataset)).due
+        const { due } = await store.startReview(dataset)
+        if (cancelled) {
+          return
+        }
+        if (!due.length) {
+          onDone()
+          return
+        }
+        const steps = shuffle(expandSteps(due))
+        setProgress(buildProgress(steps))
+        startedAtRef.current = Date.now()
+        setQueue(steps)
+        setIndex(0)
       } catch {
         if (!cancelled) {
           onDone()
         }
-        return
       } finally {
         if (!cancelled) {
           setLoading(false)
         }
       }
-
-      if (cancelled) {
-        return
-      }
-      if (!due.length) {
-        onDone()
-        return
-      }
-      const steps = shuffle(expandSteps(due))
-      setProgress(buildProgress(steps))
-      startedAtRef.current = Date.now()
-      setQueue(steps)
-      setIndex(0)
     }
     load()
     return () => {
@@ -139,13 +138,13 @@ export default function ReviewSession({
 
   const next = useCallback(() => setIndex(current => current + 1), [])
 
-  // Apply the SRS schedule and record burned items.
+  // Apply the SRS schedule and record reef words.
   const schedule = useCallback((itemId: number, correct: boolean) => {
     const pending = (async () => {
       try {
         const response = await store.reviewSchedule(itemId, correct)
         if (response.item.burned) {
-          statsRef.current.burned.add(itemId)
+          statsRef.current.reefWords.add(itemId)
         }
       } catch {
         // Ignore scheduling errors; the session can still finish.
@@ -169,7 +168,7 @@ export default function ReviewSession({
       setProgress(previous => new Map(previous).set(current.id, updated))
 
       const stats = statsRef.current
-      stats.items.add(current.id)
+      stats.reviewed.add(current.id)
       stats.answers += 1
       if (!correct) {
         stats.wrong += 1
@@ -179,6 +178,7 @@ export default function ReviewSession({
       }
       stats.correct += 1
       if (isPassed(updated)) {
+        stats.movedUp.add(current.id)
         schedule(current.id, true)
       }
     },
@@ -202,7 +202,11 @@ export default function ReviewSession({
   }, [index, queue.length, loading, finish])
 
   if (summary) {
-    return <SessionSummary mode="review" stats={summary} onDashboard={onDone} />
+    return (
+      <SessionColumn>
+        <ReviewSummary summary={summary} onDone={onDone} />
+      </SessionColumn>
+    )
   }
 
   if (loading) {
