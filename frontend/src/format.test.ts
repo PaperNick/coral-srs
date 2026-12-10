@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatAccuracy, formatDuration } from './format'
+import { formatAccuracy, formatClock, formatDuration } from './format'
 
 describe('formatAccuracy', () => {
   it('rounds to the nearest whole percent', () => {
@@ -36,5 +36,21 @@ describe('formatDuration', () => {
   it('rounds sub-second values and clamps negatives', () => {
     expect(formatDuration(999)).toBe('1s')
     expect(formatDuration(-5_000)).toBe('0s')
+  })
+})
+
+describe('formatClock', () => {
+  it('shows minutes and padded seconds', () => {
+    expect(formatClock(0)).toBe('0:00')
+    expect(formatClock(161)).toBe('2:41')
+  })
+
+  it('adds hours past the hour', () => {
+    expect(formatClock(3930)).toBe('1:05:30')
+  })
+
+  it('rounds and never goes negative', () => {
+    expect(formatClock(59.6)).toBe('1:00')
+    expect(formatClock(-5)).toBe('0:00')
   })
 })

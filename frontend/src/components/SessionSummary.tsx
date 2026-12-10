@@ -6,20 +6,18 @@ import {
   Clock,
   Flame,
   GraduationCap,
-  Layers,
   ListChecks,
   ListOrdered,
   PenLine,
   Sparkles,
   Target,
-  Trophy,
   X,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
-export type SummaryMode = 'practice' | 'lesson' | 'review'
+export type SummaryMode = 'practice' | 'lesson'
 
-export type SummaryTone = 'ok' | 'no' | 'accent' | 'streak' | 'info' | 'burned'
+export type SummaryTone = 'ok' | 'no' | 'accent' | 'streak' | 'info'
 
 interface StatVisual {
   Icon: LucideIcon
@@ -36,8 +34,6 @@ const STAT_VISUALS = {
   Time: { Icon: Clock, tone: 'info' },
   'Words learned': { Icon: BookOpenCheck, tone: 'ok' },
   'Lesson steps': { Icon: ListOrdered },
-  'Items reviewed': { Icon: Layers },
-  Burned: { Icon: Sparkles, tone: 'burned' },
 } satisfies Record<string, StatVisual>
 
 export type SummaryLabel = keyof typeof STAT_VISUALS
@@ -67,12 +63,6 @@ const COPY: Record<SummaryMode, SummaryCopy> = {
     subtitle: "You learned some new words. Lock them in with a quick review while they're fresh.",
     Icon: GraduationCap,
   },
-  review: {
-    eyebrow: 'Review session',
-    title: 'Review complete!',
-    subtitle: 'Nice work. Every answer helps these words stick a little longer.',
-    Icon: Trophy,
-  },
 }
 
 interface SessionSummaryBaseProps {
@@ -84,17 +74,13 @@ interface PracticeSummaryProps extends SessionSummaryBaseProps {
   mode: 'practice'
 }
 
-interface ReviewSummaryProps extends SessionSummaryBaseProps {
-  mode: 'review'
-}
-
 interface LessonSummaryProps extends SessionSummaryBaseProps {
   mode: 'lesson'
   onReview: () => void
 }
 
-/** Lesson requires onReview; practice and review reject it. */
-export type SessionSummaryProps = PracticeSummaryProps | ReviewSummaryProps | LessonSummaryProps
+/** Lesson requires onReview; practice rejects it. */
+export type SessionSummaryProps = PracticeSummaryProps | LessonSummaryProps
 
 /** Full-screen end-of-session overview. */
 export default function SessionSummary(props: SessionSummaryProps) {

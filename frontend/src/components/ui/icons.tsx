@@ -4,6 +4,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Clock,
   CornerDownLeft,
   Eye,
   Pencil,
@@ -72,3 +73,4 @@ export const IconDelete = wrap(Trash2)
 export const IconUndo = wrap(Undo2)
 export const IconNext = wrap(ChevronRight)
 export const IconDown = wrap(ChevronDown)
+export const IconTime = wrap(Clock)

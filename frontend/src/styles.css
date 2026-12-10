@@ -605,7 +605,7 @@ body {
   background: rgba(138, 18, 196, 0.1);
 }
 
-/* Session summary (post-practice / lesson / review) */
+/* Session summary (post-practice / lesson) */
 .summary-overlay {
   --summary-accent: #2f9ad6;
   position: fixed;
@@ -626,10 +626,6 @@ body {
 .summary-overlay.lesson {
   --summary-accent: #7d1ca8;
   background: linear-gradient(135deg, #b06ae2 0%, #9440cc 55%, #7826a3 100%);
-}
-.summary-overlay.review {
-  --summary-accent: #2f8639;
-  background: linear-gradient(135deg, #3fa34d 0%, #2f8639 55%, #226a2b 100%);
 }
 .summary-glow {
   position: absolute;
@@ -747,9 +743,6 @@ body {
 }
 .summary-stat.info {
   --tone: #a5e3ff;
-}
-.summary-stat.burned {
-  --tone: #e3c2ff;
 }
 .summary-actions {
   display: flex;

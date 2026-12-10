@@ -4,12 +4,19 @@ export function formatAccuracy(correct: number, total: number): string {
   return `${accuracy}%`
 }
 
+/** Split seconds into clock parts, rounded and never negative. */
+function splitSeconds(totalSeconds: number) {
+  const total = Math.max(0, Math.round(totalSeconds))
+  return {
+    seconds: total % 60,
+    minutes: Math.floor(total / 60) % 60,
+    hours: Math.floor(total / 3600),
+  }
+}
+
 /** Compact duration, e.g. "45s", "2m 05s", or "1h 15m 30s". */
 export function formatDuration(milliseconds: number): string {
-  const totalSeconds = Math.max(0, Math.round(milliseconds / 1000))
-  const seconds = totalSeconds % 60
-  const minutes = Math.floor(totalSeconds / 60) % 60
-  const hours = Math.floor(totalSeconds / 3600)
+  const { seconds, minutes, hours } = splitSeconds(milliseconds / 1000)
 
   if (hours > 0) {
     return `${hours}h ${String(minutes).padStart(2, '0')}m ${String(seconds).padStart(2, '0')}s`
@@ -18,4 +25,14 @@ export function formatDuration(milliseconds: number): string {
     return `${minutes}m ${String(seconds).padStart(2, '0')}s`
   }
   return `${seconds}s`
+}
+
+/** A clock reading: "2:41", or "1:05:30" past an hour. */
+export function formatClock(totalSeconds: number): string {
+  const { seconds, minutes, hours } = splitSeconds(totalSeconds)
+  const clockSeconds = String(seconds).padStart(2, '0')
+  if (hours > 0) {
+    return `${hours}:${String(minutes).padStart(2, '0')}:${clockSeconds}`
+  }
+  return `${minutes}:${clockSeconds}`
 }
