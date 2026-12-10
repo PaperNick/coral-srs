@@ -5,9 +5,8 @@ import type {
   ResolvedSrsConfig,
   SrsSeedConfig,
   SrsStage,
+  SrsStageChanges,
   SrsStageImpact,
-  SrsStageInput,
-  SrsStagePatch,
   SrsStageRemoval,
   SrsState,
 } from '@shared/types'
@@ -363,42 +362,41 @@ export class SqliteStorage implements Storage {
     return run()
   }
 
-  async createSrsStage(dataset: string, input: SrsStageInput): Promise<ResolvedSrsConfig> {
+  async saveSrsStages(dataset: string, changes: SrsStageChanges): Promise<ResolvedSrsConfig> {
     const run = this.db.transaction(() => {
       const config = this.requireSrsConfigSync(dataset)
-      const position = config.stages.length
-      this.statement(
+      const insertStage = this.statement(
         'INSERT INTO srs_stages (dataset, position, name, interval, color) VALUES (?, ?, ?, ?, ?)'
-      ).run(dataset, position, input.name, input.interval, input.color ?? null)
-      this.bumpSrsVersion(dataset)
+      )
+      let position = config.stages.length
 
-      return this.requireSrsConfigSync(dataset)
-    })
-    return run()
-  }
-
-  async updateSrsStage(
-    dataset: string,
-    stageId: number,
-    patch: SrsStagePatch
-  ): Promise<ResolvedSrsConfig> {
-    const run = this.db.transaction(() => {
-      const stage = this.getSrsStageSync(dataset, stageId)
-      if (!stage) {
-        throw new NotFoundError(`SRS stage ${stageId} not found in dataset '${dataset}'`)
+      for (const stage of changes.add) {
+        insertStage.run(dataset, position++, stage.name, stage.interval, stage.color ?? null)
       }
 
-      this.statement(
-        'UPDATE srs_stages SET name = ?, interval = ?, color = ? WHERE id = ? AND dataset = ?'
-      ).run(
-        patch.name ?? stage.name,
-        patch.interval ?? stage.interval,
-        patch.color !== undefined ? (patch.color ?? null) : stage.color,
-        stageId,
-        dataset
-      )
-      this.bumpSrsVersion(dataset)
+      for (const { id, patch } of changes.update) {
+        const stage = this.getSrsStageSync(dataset, id)
+        if (!stage) {
+          throw new NotFoundError(`SRS stage ${id} not found in dataset '${dataset}'`)
+        }
+        this.statement(
+          'UPDATE srs_stages SET name = ?, interval = ?, color = ? WHERE id = ? AND dataset = ?'
+        ).run(
+          patch.name ?? stage.name,
+          patch.interval ?? stage.interval,
+          patch.color !== undefined ? (patch.color ?? null) : stage.color,
+          id,
+          dataset
+        )
+      }
 
+      for (const { id, removal } of changes.remove) {
+        this.deleteSrsStageSync(dataset, id, removal)
+      }
+
+      if (changes.add.length + changes.update.length + changes.remove.length > 0) {
+        this.bumpSrsVersion(dataset)
+      }
       return this.requireSrsConfigSync(dataset)
     })
     return run()
@@ -420,67 +418,6 @@ export class SqliteStorage implements Storage {
       learning: Number(row.learning),
       due: Number(row.due ?? 0),
     }
-  }
-
-  async deleteSrsStage(
-    dataset: string,
-    stageId: number,
-    removal: SrsStageRemoval
-  ): Promise<ResolvedSrsConfig> {
-    const run = this.db.transaction(() => {
-      const config = this.requireSrsConfigSync(dataset)
-      const stage = config.stages.find(candidate => candidate.id === stageId)
-      if (!stage) {
-        throw new NotFoundError(`SRS stage ${stageId} not found in dataset '${dataset}'`)
-      }
-      if (config.stages.length <= 1) {
-        throw new Error('Cannot delete the last SRS stage')
-      }
-      const resetWasDeleted = config.lapse.resetTo === stageId
-
-      if (removal.action === 'move') {
-        const target = config.stages.find(candidate => candidate.id === removal.targetStageId)
-        if (!target) {
-          throw new NotFoundError(`Target SRS stage ${removal.targetStageId} not found`)
-        }
-        if (target.id === stageId) {
-          throw new Error('Cannot move items to the stage being deleted')
-        }
-        this.statement(
-          `UPDATE items SET srs_stage_id = ?
-           WHERE dataset = ? AND srs_state = 'learning' AND srs_stage_id = ?`
-        ).run(target.id, dataset, stageId)
-      } else if (removal.action === 'burn') {
-        this.statement(
-          `UPDATE items
-           SET srs_state = 'burned', srs_stage_id = NULL, available_at = NULL
-           WHERE dataset = ? AND srs_state = 'learning' AND srs_stage_id = ?`
-        ).run(dataset, stageId)
-      } else {
-        this.statement(
-          `UPDATE items
-           SET srs_state = 'new', srs_stage_id = NULL, available_at = NULL
-           WHERE dataset = ? AND srs_state = 'learning' AND srs_stage_id = ?`
-        ).run(dataset, stageId)
-      }
-
-      this.statement('DELETE FROM srs_stages WHERE id = ? AND dataset = ?').run(stageId, dataset)
-      this.compactStagePositionsSync(dataset, stage.position)
-
-      if (resetWasDeleted) {
-        const reset = this.statement(
-          'SELECT id FROM srs_stages WHERE dataset = ? ORDER BY position ASC LIMIT 1'
-        ).get(dataset) as { id: number }
-        this.statement('UPDATE dataset_srs SET lapse_reset_stage_id = ? WHERE dataset = ?').run(
-          reset.id,
-          dataset
-        )
-      }
-      this.bumpSrsVersion(dataset)
-
-      return this.requireSrsConfigSync(dataset)
-    })
-    return run()
   }
 
   async insertReview(review: NewReview): Promise<void> {
@@ -662,6 +599,57 @@ export class SqliteStorage implements Storage {
 
   private bumpSrsVersion(dataset: string): void {
     this.statement('UPDATE dataset_srs SET version = version + 1 WHERE dataset = ?').run(dataset)
+  }
+
+  private deleteSrsStageSync(dataset: string, stageId: number, removal: SrsStageRemoval): void {
+    const config = this.requireSrsConfigSync(dataset)
+    const stage = config.stages.find(candidate => candidate.id === stageId)
+    if (!stage) {
+      throw new NotFoundError(`SRS stage ${stageId} not found in dataset '${dataset}'`)
+    }
+    if (config.stages.length <= 1) {
+      throw new Error('Cannot delete the last SRS stage')
+    }
+    const resetWasDeleted = config.lapse.resetTo === stageId
+
+    if (removal.action === 'move') {
+      const target = config.stages.find(candidate => candidate.id === removal.targetStageId)
+      if (!target) {
+        throw new NotFoundError(`Target SRS stage ${removal.targetStageId} not found`)
+      }
+      if (target.id === stageId) {
+        throw new Error('Cannot move items to the stage being deleted')
+      }
+      this.statement(
+        `UPDATE items SET srs_stage_id = ?
+         WHERE dataset = ? AND srs_state = 'learning' AND srs_stage_id = ?`
+      ).run(target.id, dataset, stageId)
+    } else if (removal.action === 'burn') {
+      this.statement(
+        `UPDATE items
+         SET srs_state = 'burned', srs_stage_id = NULL, available_at = NULL
+         WHERE dataset = ? AND srs_state = 'learning' AND srs_stage_id = ?`
+      ).run(dataset, stageId)
+    } else {
+      this.statement(
+        `UPDATE items
+         SET srs_state = 'new', srs_stage_id = NULL, available_at = NULL
+         WHERE dataset = ? AND srs_state = 'learning' AND srs_stage_id = ?`
+      ).run(dataset, stageId)
+    }
+
+    this.statement('DELETE FROM srs_stages WHERE id = ? AND dataset = ?').run(stageId, dataset)
+    this.compactStagePositionsSync(dataset, stage.position)
+
+    if (resetWasDeleted) {
+      const reset = this.statement(
+        'SELECT id FROM srs_stages WHERE dataset = ? ORDER BY position ASC LIMIT 1'
+      ).get(dataset) as { id: number }
+      this.statement('UPDATE dataset_srs SET lapse_reset_stage_id = ? WHERE dataset = ?').run(
+        reset.id,
+        dataset
+      )
+    }
   }
 
   private applyUpdate(id: number, patch: ItemPatch): void {

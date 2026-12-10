@@ -15,9 +15,7 @@ import type {
   ReviewAnswerResponse,
   ReviewScheduleResponse,
   ReviewStartResponse,
-  SrsStageCreateRequest,
-  SrsStageDeleteRequest,
-  SrsStageUpdateRequest,
+  SrsStepsSaveRequest,
   VocabAddResponse,
 } from '@shared/types'
 
@@ -218,7 +216,6 @@ app.post('/api/review/schedule', async (req, res) => {
   res.json(response)
 })
 
-/** Read the required dataset id from the URL path. */
 function datasetParam(req: Request): string {
   return String(req.params.dataset ?? '')
 }
@@ -259,28 +256,14 @@ app.get('/api/datasets/:dataset/srs', async (req, res) => {
   }
 })
 
-app.post('/api/datasets/:dataset/srs/stages', async (req, res) => {
+app.put('/api/datasets/:dataset/srs', async (req, res) => {
   const dataset = datasetParam(req)
   if (!dataset) {
     res.status(400).json({ error: 'dataset is required' })
     return
   }
-  const body = (req.body as SrsStageCreateRequest) || {}
   try {
-    res.status(201).json(await service.addSrsStage(dataset, body))
-  } catch (error) {
-    sendError(res, error)
-  }
-})
-
-app.patch('/api/datasets/:dataset/srs/stages/:stageId', async (req, res) => {
-  const params = stageParams(req, res)
-  if (!params) {
-    return
-  }
-  const body = (req.body as SrsStageUpdateRequest) || {}
-  try {
-    res.json(await service.updateSrsStage(params.dataset, params.stageId, body))
+    res.json(await service.saveSrsSteps(dataset, (req.body as SrsStepsSaveRequest) || {}))
   } catch (error) {
     sendError(res, error)
   }
@@ -293,23 +276,6 @@ app.get('/api/datasets/:dataset/srs/stages/:stageId/impact', async (req, res) =>
   }
   try {
     res.json(await service.srsStageImpact(params.dataset, params.stageId))
-  } catch (error) {
-    sendError(res, error)
-  }
-})
-
-app.delete('/api/datasets/:dataset/srs/stages/:stageId', async (req, res) => {
-  const params = stageParams(req, res)
-  if (!params) {
-    return
-  }
-  const body = (req.body as SrsStageDeleteRequest) || {}
-  if (!body.removal || typeof body.removal.action !== 'string') {
-    res.status(400).json({ error: 'removal is required' })
-    return
-  }
-  try {
-    res.json(await service.deleteSrsStage(params.dataset, params.stageId, body.removal))
   } catch (error) {
     sendError(res, error)
   }

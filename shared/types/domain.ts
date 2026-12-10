@@ -35,8 +35,7 @@ export type SessionMode = 'lesson' | 'review'
 export type Theme = 'dark' | 'light' | 'system'
 
 /** Predefined color for an SRS stage in the dashboard. */
-export type SrsStageColor =
-  'purple' | 'blue' | 'teal' | 'green' | 'gold' | 'orange' | 'red' | 'pink'
+export type SrsStageColor = 'purple' | 'blue' | 'teal' | 'gold' | 'orange' | 'red'
 
 /** Lifecycle state of an item in an SRS dataset. */
 export type SrsState = 'new' | 'learning' | 'burned'
@@ -139,6 +138,13 @@ export interface SrsStageInput {
   name: string
   interval: number
   color?: SrsStageColor
+}
+
+/** Validated stage changes applied as one storage transaction. */
+export interface SrsStageChanges {
+  add: SrsStageInput[]
+  update: Array<{ id: number; patch: SrsStagePatch }>
+  remove: Array<{ id: number; removal: SrsStageRemoval }>
 }
 
 /** A resolved dataset SRS configuration read from storage. */

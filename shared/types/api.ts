@@ -18,7 +18,6 @@ import type {
 /** A list of dataset summaries, returned by `/api/stats` and `/api/datasets`. */
 export interface DatasetsResponse {
   datasets: DatasetSummary[]
-  /** Registry entries that were skipped or adjusted, for the person adding decks. */
   warnings?: string[]
 }
 
@@ -51,25 +50,23 @@ export interface ReviewAnswerItem extends Card {
 
 export type SrsConfigResponse = ResolvedSrsConfig
 
-export interface SrsStageCreateRequest {
+/** One step as it should be after saving. A step with an `id` is a stored step; without one it is new. */
+export interface SrsStepInput {
+  id?: number
   name: string
   interval: string
-  color?: SrsStageColor
+  color?: SrsStageColor | null
 }
 
-export interface SrsStageUpdateRequest {
-  name?: string
-  interval?: string
-  color?: SrsStageColor | null
+/** Save a deck's review steps in one go: `steps` is the whole ladder, in order. */
+export interface SrsStepsSaveRequest {
+  steps: SrsStepInput[]
+  removals?: Record<number, SrsStageRemoval>
 }
 
 export interface SrsStageImpactResponse extends SrsStageImpact {
   stageId: number
   stageName: string
-}
-
-export interface SrsStageDeleteRequest {
-  removal: SrsStageRemoval
 }
 
 export interface ReviewAnswerResponse {

@@ -410,41 +410,72 @@ describe('API - two-part review staging', () => {
   })
 })
 
-describe('API - SRS stage CRUD', () => {
-  it('reads, adds, updates, and deletes a stage', async () => {
-    const before = await get(`/api/datasets/${srsDataset.id}/srs`)
+describe('API - saving review steps', () => {
+  const stepsUrl = () => `/api/datasets/${srsDataset.id}/srs`
+  const asInput = (stage: { id: number; name: string; interval: number }) => ({
+    id: stage.id,
+    name: stage.name,
+    interval: `${stage.interval / 60000}m`,
+  })
+
+  it('reads, then adds, edits and removes a step in saves of the whole ladder', async () => {
+    const before = await get(stepsUrl())
     assert.equal(before.status, 200)
-    const count = before.body.stages.length
+    const ladder = before.body.stages.map(asInput)
 
-    const created = await post(`/api/datasets/${srsDataset.id}/srs/stages`, {
-      name: 'Test Stage',
-      interval: '9h',
-      color: 'blue',
+    const added = await send('PUT', stepsUrl(), {
+      steps: [...ladder, { name: 'Test Stage', interval: '30d', color: 'blue' }],
     })
-    assert.equal(created.status, 201)
-    assert.equal(created.body.stages.length, count + 1)
-    const stage = created.body.stages[created.body.stages.length - 1]
+    assert.equal(added.status, 200)
+    assert.equal(added.body.stages.length, ladder.length + 1)
+    const stage = added.body.stages[added.body.stages.length - 1]
     assert.equal(stage.name, 'Test Stage')
-    assert.equal(stage.interval, 9 * 60 * 60 * 1000)
+    assert.equal(stage.interval, 30 * 24 * 60 * 60 * 1000)
 
-    const updated = await send('PATCH', `/api/datasets/${srsDataset.id}/srs/stages/${stage.id}`, {
-      name: 'Renamed Stage',
-      interval: '10h',
+    const edited = await send('PUT', stepsUrl(), {
+      steps: [...ladder, { id: stage.id, name: 'Renamed Stage', interval: '40d' }],
     })
-    assert.equal(updated.status, 200)
-    const renamed = updated.body.stages.find((entry: { id: number }) => entry.id === stage.id)
+    assert.equal(edited.status, 200)
+    const renamed = edited.body.stages.find((entry: { id: number }) => entry.id === stage.id)
     assert.equal(renamed.name, 'Renamed Stage')
-    assert.equal(renamed.interval, 10 * 60 * 60 * 1000)
+    assert.equal(renamed.interval, 40 * 24 * 60 * 60 * 1000)
 
-    const impact = await get(`/api/datasets/${srsDataset.id}/srs/stages/${stage.id}/impact`)
+    const impact = await get(`${stepsUrl()}/stages/${stage.id}/impact`)
     assert.equal(impact.status, 200)
     assert.equal(impact.body.learning, 0)
     assert.equal(impact.body.due, 0)
 
-    const deleted = await send('DELETE', `/api/datasets/${srsDataset.id}/srs/stages/${stage.id}`, {
-      removal: { action: 'reset-new' },
+    const removed = await send('PUT', stepsUrl(), {
+      steps: ladder,
+      removals: { [stage.id]: { action: 'reset-new' } },
     })
-    assert.equal(deleted.status, 200)
-    assert.equal(deleted.body.stages.length, count)
+    assert.equal(removed.status, 200)
+    assert.equal(removed.body.stages.length, ladder.length)
+  })
+
+  it('rejects a step that does not wait longer than the one before, and saves nothing', async () => {
+    const before = await get(stepsUrl())
+    const ladder = before.body.stages.map(asInput)
+
+    const equal = await send('PUT', stepsUrl(), {
+      steps: [...ladder, { name: 'Same', interval: ladder[ladder.length - 1].interval }],
+    })
+    assert.equal(equal.status, 400)
+    assert.match(equal.body.error, /Step \d+ "Same" must come back later than step \d+/)
+
+    const shorter = await send('PUT', stepsUrl(), {
+      steps: [{ ...ladder[0], interval: '1000d' }, ...ladder.slice(1)],
+    })
+    assert.equal(shorter.status, 400)
+
+    const after = await get(stepsUrl())
+    assert.deepEqual(after.body.stages, before.body.stages)
+  })
+
+  it('asks what happens to the words of a step that is left out', async () => {
+    const ladder = (await get(stepsUrl())).body.stages.map(asInput)
+    const response = await send('PUT', stepsUrl(), { steps: ladder.slice(1) })
+    assert.equal(response.status, 400)
+    assert.match(response.body.error, /Say what happens to the words/)
   })
 })

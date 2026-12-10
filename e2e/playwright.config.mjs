@@ -1,15 +1,19 @@
 import { defineConfig, devices } from '@playwright/test'
 import { fileURLToPath } from 'node:url'
+import os from 'node:os'
 import path from 'node:path'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..')
 
+// The temporary test database; the launcher and the tests both read its path from here.
+process.env.CORAL_E2E_DB ??= path.join(os.tmpdir(), 'coral-srs-e2e.sqlite')
+
 // Dedicated frontend port so the suite never clashes with a running dev server.
 const FRONTEND_PORT = process.env.FRONTEND_PORT || '5174'
 
 /**
- * E2E must never touch the real app DB, so it runs against a throwaway SQLite
+ * E2E must never touch the real app DB, so it runs against a temporary SQLite
  * file in the OS temp directory. The server is booted by a portable Node launcher
  * (launch-servers.mjs) that resets that DB with fs and spawns backend + frontend
  * on dedicated ports.

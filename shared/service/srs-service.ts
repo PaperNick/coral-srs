@@ -6,12 +6,8 @@ import type {
   QuestionType,
   ResolvedSrsConfig,
   ScheduleResult,
-  SrsStageCreateRequest,
   SrsStageImpactResponse,
-  SrsStageInput,
-  SrsStagePatch,
-  SrsStageRemoval,
-  SrsStageUpdateRequest,
+  SrsStepsSaveRequest,
   StageSummary,
 } from '../types'
 import type { DatasetSource } from '../datasets/types'
@@ -25,22 +21,11 @@ import type {
 } from '../storage/types'
 import { DEFAULT_LESSON_SIZE, normalizeRegistry } from '../domain/datasets'
 import { NotFoundError } from '../domain/errors'
-import {
-  defaultSrsConfig,
-  nextSchedule,
-  parseDuration,
-  parseSrsColor,
-  resolveSeedConfig,
-  stageName,
-} from '../domain/srs'
+import { defaultSrsConfig, nextSchedule, resolveSeedConfig, stageName } from '../domain/srs'
+import { planStepsSave } from '../domain/steps'
 
 /** Reserved dataset id used when an item has no dataset. */
 const DEFAULT_CONFIG_DATASET = '__default__'
-
-/** Narrow an untrusted removal action before handing it to storage. */
-function isRemovalAction(action: unknown): action is SrsStageRemoval['action'] {
-  return action === 'move' || action === 'burn' || action === 'reset-new'
-}
 
 export interface AddVocabOptions {
   characters: string
@@ -137,25 +122,17 @@ export class SrsService {
     return this.ensureSrsConfig(datasetId ?? DEFAULT_CONFIG_DATASET)
   }
 
-  /** Append a new stage to a dataset's ladder. */
-  async addSrsStage(datasetId: string, input: SrsStageCreateRequest): Promise<ResolvedSrsConfig> {
-    const stage = this.normalizeStageInput(input)
-    await this.ensureSrsConfig(datasetId)
-    return this.storage.createSrsStage(datasetId, stage)
-  }
-
-  /** Rename a stage or change its interval/color. */
-  async updateSrsStage(
-    datasetId: string,
-    stageId: number,
-    input: SrsStageUpdateRequest
-  ): Promise<ResolvedSrsConfig> {
-    const patch = this.normalizeStagePatch(input)
-    if (Object.keys(patch).length === 0) {
-      throw new Error('No stage fields provided')
+  /**
+   * Save a deck's review steps as one storage transaction. The whole ladder is checked first
+   * (names, order, where removed steps' words go), so a bad request writes nothing.
+   */
+  async saveSrsSteps(datasetId: string, request: SrsStepsSaveRequest): Promise<ResolvedSrsConfig> {
+    const config = await this.ensureSrsConfig(datasetId)
+    const plan = planStepsSave(config, request)
+    if (plan.add.length + plan.update.length + plan.remove.length === 0) {
+      return config
     }
-    await this.ensureSrsConfig(datasetId)
-    return this.storage.updateSrsStage(datasetId, stageId, patch)
+    return this.storage.saveSrsStages(datasetId, plan)
   }
 
   /** Count the items that a stage deletion would affect. */
@@ -167,19 +144,6 @@ export class SrsService {
     }
     const impact = await this.storage.srsStageImpact(datasetId, stageId, this.now())
     return { stageId, stageName: stage.name, ...impact }
-  }
-
-  /** Delete a stage and move, burn, or reset the items that were in it. */
-  async deleteSrsStage(
-    datasetId: string,
-    stageId: number,
-    removal: SrsStageRemoval
-  ): Promise<ResolvedSrsConfig> {
-    if (!removal || !isRemovalAction(removal.action)) {
-      throw new Error('Invalid stage removal action')
-    }
-    await this.ensureSrsConfig(datasetId)
-    return this.storage.deleteSrsStage(datasetId, stageId, removal)
   }
 
   /** Items currently due for review, oldest due first. */
@@ -381,36 +345,6 @@ export class SrsService {
     }
     const dataset = (await this.registry()).byId.get(datasetId)
     return this.storage.seedSrsConfig(datasetId, resolveSeedConfig(dataset?.srs))
-  }
-
-  private normalizeStageName(value: unknown): string {
-    const name = typeof value === 'string' ? value.trim() : ''
-    if (!name) {
-      throw new Error('Stage name is required')
-    }
-    return name
-  }
-
-  private normalizeStageInput(input: SrsStageCreateRequest): SrsStageInput {
-    return {
-      name: this.normalizeStageName(input.name),
-      interval: parseDuration(input.interval),
-      color: parseSrsColor(input.color),
-    }
-  }
-
-  private normalizeStagePatch(input: SrsStageUpdateRequest): SrsStagePatch {
-    const patch: SrsStagePatch = {}
-    if (input.name !== undefined) {
-      patch.name = this.normalizeStageName(input.name)
-    }
-    if (input.interval !== undefined) {
-      patch.interval = parseDuration(input.interval)
-    }
-    if (input.color !== undefined) {
-      patch.color = input.color === null ? null : (parseSrsColor(input.color) ?? null)
-    }
-    return patch
   }
 
   /** The validated registry, cached so per-answer lookups stay cheap; retried on failure. */

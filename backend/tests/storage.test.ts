@@ -2,7 +2,7 @@ import { describe, it, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { SqliteStorage } from '../src/storage/sqlite'
 import type { NewItem } from '../../shared/storage/types'
-import type { SrsSeedConfig, SrsStage } from '../../shared/types'
+import type { SrsSeedConfig, SrsStage, SrsStageChanges } from '../../shared/types'
 
 const HOUR = 60 * 60 * 1000
 
@@ -40,6 +40,10 @@ describe('SqliteStorage', () => {
     const stage = stages[dataset][position]
     assert.ok(stage, `missing ${dataset} stage ${position}`)
     return stage.id
+  }
+
+  function saveStages(dataset: string, changes: Partial<SrsStageChanges>) {
+    return storage.saveSrsStages(dataset, { add: [], update: [], remove: [], ...changes })
   }
 
   function item(dataset: string, characters: string, overrides: Partial<NewItem> = {}): NewItem {
@@ -213,10 +217,8 @@ describe('SqliteStorage', () => {
     const before = await storage.getSrsConfig('korean')
     assert.ok(before)
 
-    const added = await storage.createSrsStage('korean', {
-      name: 'Four',
-      interval: 4 * HOUR,
-      color: 'blue',
+    const added = await saveStages('korean', {
+      add: [{ name: 'Four', interval: 4 * HOUR, color: 'blue' }],
     })
     assert.equal(added.stages.length, 4)
     assert.ok(added.version > before.version)
@@ -224,14 +226,28 @@ describe('SqliteStorage', () => {
     assert.equal(last.position, 3)
     assert.equal(last.name, 'Four')
 
-    const updated = await storage.updateSrsStage('korean', last.id, {
-      name: 'Four (slow)',
-      interval: 8 * HOUR,
+    const updated = await saveStages('korean', {
+      update: [{ id: last.id, patch: { name: 'Four (slow)', interval: 8 * HOUR } }],
     })
     const changed = updated.stages.find(stage => stage.id === last.id)
     assert.equal(changed?.name, 'Four (slow)')
     assert.equal(changed?.interval, 8 * HOUR)
     assert.equal(changed?.color, 'blue')
+  })
+
+  it('applies a mixed set of changes in one version bump', async () => {
+    const before = await storage.getSrsConfig('korean')
+    assert.ok(before)
+    const after = await saveStages('korean', {
+      add: [{ name: 'Four', interval: 4 * HOUR }],
+      update: [{ id: stageId('korean', 0), patch: { name: 'One (slow)' } }],
+      remove: [{ id: stageId('korean', 2), removal: { action: 'burn' } }],
+    })
+    assert.equal(after.version, before.version + 1)
+    assert.deepEqual(
+      after.stages.map(stage => stage.name),
+      ['One (slow)', 'Two', 'Four']
+    )
   })
 
   it('reports stage impact and moves items when a stage is deleted', async () => {
@@ -243,9 +259,13 @@ describe('SqliteStorage', () => {
     const impact = await storage.srsStageImpact('korean', stageId('korean', 1), 100)
     assert.deepEqual(impact, { learning: 1, due: 1 })
 
-    const config = await storage.deleteSrsStage('korean', stageId('korean', 1), {
-      action: 'move',
-      targetStageId: stageId('korean', 2),
+    const config = await saveStages('korean', {
+      remove: [
+        {
+          id: stageId('korean', 1),
+          removal: { action: 'move', targetStageId: stageId('korean', 2) },
+        },
+      ],
     })
     assert.equal(config.stages.length, 2)
     assert.deepEqual(
@@ -264,8 +284,12 @@ describe('SqliteStorage', () => {
       item('japanese', 'reset', { ...learning('japanese', 1), available_at: 5 })
     )
 
-    await storage.deleteSrsStage('korean', stageId('korean', 1), { action: 'burn' })
-    await storage.deleteSrsStage('japanese', stageId('japanese', 1), { action: 'reset-new' })
+    await saveStages('korean', {
+      remove: [{ id: stageId('korean', 1), removal: { action: 'burn' } }],
+    })
+    await saveStages('japanese', {
+      remove: [{ id: stageId('japanese', 1), removal: { action: 'reset-new' } }],
+    })
 
     const burnedRow = await storage.getItem(burned)
     assert.equal(burnedRow?.srs_state, 'burned')
@@ -283,19 +307,37 @@ describe('SqliteStorage', () => {
     assert.ok(before)
     assert.equal(before.lapse.resetTo, before.stages[0].id)
 
-    const after = await storage.deleteSrsStage('korean', before.stages[0].id, {
-      action: 'burn',
+    const after = await saveStages('korean', {
+      remove: [{ id: before.stages[0].id, removal: { action: 'burn' } }],
     })
     assert.equal(after.lapse.resetTo, before.stages[1].id)
   })
 
   it('rejects deleting the last stage', async () => {
-    await storage.deleteSrsStage('korean', stageId('korean', 1), { action: 'burn' })
-    await storage.deleteSrsStage('korean', stageId('korean', 2), { action: 'burn' })
+    await saveStages('korean', {
+      remove: [{ id: stageId('korean', 1), removal: { action: 'burn' } }],
+    })
+    await saveStages('korean', {
+      remove: [{ id: stageId('korean', 2), removal: { action: 'burn' } }],
+    })
     await assert.rejects(
-      () => storage.deleteSrsStage('korean', stageId('korean', 0), { action: 'burn' }),
+      () =>
+        saveStages('korean', {
+          remove: [{ id: stageId('korean', 0), removal: { action: 'burn' } }],
+        }),
       /last SRS stage/
     )
+  })
+
+  it('rolls back the whole save when one change fails', async () => {
+    const before = await storage.getSrsConfig('korean')
+    await assert.rejects(() =>
+      saveStages('korean', {
+        add: [{ name: 'Four', interval: 4 * HOUR }],
+        update: [{ id: 999999, patch: { name: 'Ghost' } }],
+      })
+    )
+    assert.deepEqual(await storage.getSrsConfig('korean'), before)
   })
 
   it('replaces a dataset atomically and keeps its SRS config', async () => {

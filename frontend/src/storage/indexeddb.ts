@@ -16,9 +16,8 @@ import type {
   ResolvedSrsConfig,
   SrsSeedConfig,
   SrsStage,
+  SrsStageChanges,
   SrsStageImpact,
-  SrsStageInput,
-  SrsStagePatch,
   SrsStageRemoval,
 } from '@shared/types'
 
@@ -596,48 +595,73 @@ export class IndexedDbStorage implements Storage {
     })
   }
 
-  async createSrsStage(dataset: string, input: SrsStageInput): Promise<ResolvedSrsConfig> {
-    return this.withTransaction('readwrite', [SRS_STAGES, DATASET_SRS], async transaction => {
+  async saveSrsStages(dataset: string, changes: SrsStageChanges): Promise<ResolvedSrsConfig> {
+    const stores =
+      changes.remove.length > 0
+        ? [ITEMS, REVIEWS, SRS_STAGES, DATASET_SRS]
+        : [SRS_STAGES, DATASET_SRS]
+
+    return this.withTransaction('readwrite', stores, async transaction => {
       const settings = await this.requireSettings(transaction, dataset)
       const stages = await this.getStageRows(transaction, dataset)
-      const position = stages.length
-      await requestDone(
-        transaction.objectStore(SRS_STAGES).add({
-          dataset,
-          position,
-          name: input.name,
-          interval: input.interval,
-          color: input.color ?? null,
-        })
-      )
-      settings.version += 1
-      transaction.objectStore(DATASET_SRS).put(settings)
-      return buildSrsConfig(settings, await this.getStageRows(transaction, dataset))
-    })
-  }
+      const stageStore = transaction.objectStore(SRS_STAGES)
 
-  async updateSrsStage(
-    dataset: string,
-    stageId: number,
-    patch: SrsStagePatch
-  ): Promise<ResolvedSrsConfig> {
-    return this.withTransaction('readwrite', [SRS_STAGES, DATASET_SRS], async transaction => {
-      const settings = await this.requireSettings(transaction, dataset)
-      const stages = transaction.objectStore(SRS_STAGES)
-      const row = (await requestDone(stages.get(stageId))) as SrsStageRow | undefined
-      if (!row || row.dataset !== dataset) {
-        throw new NotFoundError(`SRS stage ${stageId} not found in dataset '${dataset}'`)
+      const base = stages.length
+      const ids = await Promise.all(
+        changes.add.map((stage, offset) =>
+          requestDone(
+            stageStore.add({
+              dataset,
+              position: base + offset,
+              name: stage.name,
+              interval: stage.interval,
+              color: stage.color ?? null,
+            })
+          )
+        )
+      )
+      for (const [offset, stage] of changes.add.entries()) {
+        stages.push({
+          id: Number(ids[offset]),
+          dataset,
+          position: base + offset,
+          name: stage.name,
+          interval: stage.interval,
+          color: stage.color ?? null,
+        })
       }
 
-      stages.put({
-        ...row,
-        name: patch.name ?? row.name,
-        interval: patch.interval ?? row.interval,
-        color: patch.color !== undefined ? (patch.color ?? null) : row.color,
+      const updates = changes.update.map(({ id, patch }) => {
+        const index = stages.findIndex(stage => stage.id === id)
+        if (index < 0) {
+          throw new NotFoundError(`SRS stage ${id} not found in dataset '${dataset}'`)
+        }
+        const row = stages[index]
+        return {
+          index,
+          next: {
+            ...row,
+            name: patch.name ?? row.name,
+            interval: patch.interval ?? row.interval,
+            color: patch.color !== undefined ? (patch.color ?? null) : row.color,
+          },
+        }
       })
-      settings.version += 1
-      transaction.objectStore(DATASET_SRS).put(settings)
-      return buildSrsConfig(settings, await this.getStageRows(transaction, dataset))
+      await Promise.all(updates.map(({ next }) => requestDone(stageStore.put(next))))
+      for (const { index, next } of updates) {
+        stages[index] = next
+      }
+
+      for (const { id, removal } of changes.remove) {
+        await this.deleteSrsStageInTransaction(transaction, dataset, settings, stages, id, removal)
+      }
+
+      if (changes.add.length + changes.update.length + changes.remove.length > 0) {
+        settings.version += 1
+        await requestDone(transaction.objectStore(DATASET_SRS).put(settings))
+      }
+
+      return buildSrsConfig(settings, stages)
     })
   }
 
@@ -661,68 +685,60 @@ export class IndexedDbStorage implements Storage {
     })
   }
 
-  async deleteSrsStage(
+  private async deleteSrsStageInTransaction(
+    transaction: IDBTransaction,
     dataset: string,
+    settings: SrsSettingsRow,
+    stages: SrsStageRow[],
     stageId: number,
     removal: SrsStageRemoval
-  ): Promise<ResolvedSrsConfig> {
-    return this.withTransaction(
-      'readwrite',
-      [ITEMS, REVIEWS, SRS_STAGES, DATASET_SRS],
-      async transaction => {
-        const settings = await this.requireSettings(transaction, dataset)
-        const stages = await this.getStageRows(transaction, dataset)
-        const stage = stages.find(candidate => candidate.id === stageId)
-        if (!stage) {
-          throw new NotFoundError(`SRS stage ${stageId} not found in dataset '${dataset}'`)
-        }
-        if (stages.length <= 1) {
-          throw new Error('Cannot delete the last SRS stage')
-        }
+  ): Promise<void> {
+    const index = stages.findIndex(candidate => candidate.id === stageId)
+    if (index < 0) {
+      throw new NotFoundError(`SRS stage ${stageId} not found in dataset '${dataset}'`)
+    }
+    if (stages.length <= 1) {
+      throw new Error('Cannot delete the last SRS stage')
+    }
+    const stage = stages[index]
 
-        if (removal.action === 'move') {
-          const target = stages.find(candidate => candidate.id === removal.targetStageId)
-          if (!target) {
-            throw new NotFoundError(`Target SRS stage ${removal.targetStageId} not found`)
-          }
-          if (target.id === stageId) {
-            throw new Error('Cannot move items to the stage being deleted')
-          }
-        }
-
-        await this.applyStageRemoval(transaction, dataset, stageId, removal)
-
-        // Keep review history, but detach rows that pointed at the deleted stage.
-        const reviews = transaction.objectStore(REVIEWS)
-        const reviewIndex = reviews.index(REVIEW_STAGE_INDEX)
-        const reviewCursor = reviewIndex.openCursor(stageId)
-        await mutateCursor<ReviewRecord>(reviewCursor, review => ({
-          ...review,
-          srs_stage_id: null,
-        }))
-
-        const stageStore = transaction.objectStore(SRS_STAGES)
-        stageStore.delete(stageId)
-
-        // Deleted position is now free, so shift later stages up in ascending order.
-        const remaining = stages
-          .filter(candidate => candidate.id !== stageId)
-          .sort((a, b) => a.position - b.position)
-        for (const row of remaining) {
-          if (row.position > stage.position) {
-            stageStore.put({ ...row, position: row.position - 1 })
-          }
-        }
-
-        if (settings.lapse_reset_stage_id === stageId) {
-          settings.lapse_reset_stage_id = remaining[0]?.id ?? null
-        }
-        settings.version += 1
-        transaction.objectStore(DATASET_SRS).put(settings)
-
-        return buildSrsConfig(settings, await this.getStageRows(transaction, dataset))
+    if (removal.action === 'move') {
+      const target = stages.find(candidate => candidate.id === removal.targetStageId)
+      if (!target) {
+        throw new NotFoundError(`Target SRS stage ${removal.targetStageId} not found`)
       }
-    )
+      if (target.id === stageId) {
+        throw new Error('Cannot move items to the stage being deleted')
+      }
+    }
+
+    await this.applyStageRemoval(transaction, dataset, stageId, removal)
+
+    // Keep review history, but detach rows that pointed at the deleted stage.
+    const reviews = transaction.objectStore(REVIEWS)
+    const reviewIndex = reviews.index(REVIEW_STAGE_INDEX)
+    const reviewCursor = reviewIndex.openCursor(stageId)
+    await mutateCursor<ReviewRecord>(reviewCursor, review => ({
+      ...review,
+      srs_stage_id: null,
+    }))
+
+    const stageStore = transaction.objectStore(SRS_STAGES)
+    await requestDone(stageStore.delete(stageId))
+    stages.splice(index, 1)
+
+    // Deleted position is now free, so shift later stages up in ascending order.
+    for (const [rowIndex, row] of stages.entries()) {
+      if (row.position > stage.position) {
+        const next = { ...row, position: row.position - 1 }
+        await requestDone(stageStore.put(next))
+        stages[rowIndex] = next
+      }
+    }
+
+    if (settings.lapse_reset_stage_id === stageId) {
+      settings.lapse_reset_stage_id = stages[0]?.id ?? null
+    }
   }
 
   async insertReview(review: NewReview): Promise<void> {

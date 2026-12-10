@@ -6,6 +6,7 @@ import type {
   DatasetSrsConfig,
   ItemType,
 } from '../types'
+import { parseDuration, stepOrderProblem } from './srs'
 
 /** New words per lesson when a deck does not say. */
 export const DEFAULT_LESSON_SIZE = 5
@@ -159,7 +160,30 @@ function normalizeLessonSize(value: unknown, warn: Warn): number {
   return size
 }
 
-/** Stages, lapse and labels are validated when the SRS config is seeded. */
+/** Why a deck's declared steps cannot be used: an unreadable interval, or steps that do not get longer. */
+function stepsProblem(value: unknown): string | null {
+  const stages = isRaw(value) ? value.stages : undefined
+  if (stages === undefined) {
+    return null
+  }
+  if (!Array.isArray(stages)) {
+    return 'srs.stages must be a list of steps.'
+  }
+  const steps: Array<{ name: string; interval: number }> = []
+  for (const [index, stage] of stages.entries()) {
+    try {
+      steps.push({
+        name: text(stage?.name) || `Step ${index + 1}`,
+        interval: parseDuration(stage?.interval),
+      })
+    } catch (error) {
+      return `Step ${index + 1}: ${error instanceof Error ? error.message : String(error)}`
+    }
+  }
+  return stepOrderProblem(steps)
+}
+
+/** Lapse and labels are validated when the SRS config is seeded. */
 function normalizeSrs(value: unknown, warn: Warn): DatasetSrsConfig {
   const source = isRaw(value) ? value : {}
   return { ...source, lessonSize: normalizeLessonSize(source.lessonSize, warn) }
@@ -193,6 +217,10 @@ export function normalizeDataset(raw: unknown, fallbackLabel = 'deck'): Normaliz
   const type = raw.type
   if (!oneOf(mode, MODES) || !oneOf(type, TYPES)) {
     return skip(`'${id}' needs a mode (practice or srs) and a type (character or vocabulary).`)
+  }
+  const problem = mode === 'srs' ? stepsProblem(raw.srs) : null
+  if (problem) {
+    return skip(`'${id}' has review steps that cannot be used. ${problem}`)
   }
   const warn: Warn = message => warnings.push(`${label}: ${message}`)
 

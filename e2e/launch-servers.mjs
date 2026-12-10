@@ -1,6 +1,6 @@
 /**
  ** Starts the backend + frontend dev servers for the Playwright suite, pointing
- ** the backend at a throwaway test DB and a self-contained data fixture. Written
+ ** the backend at a temporary test DB and a self-contained data fixture. Written
  ** in plain Node (no shell scripts / bash) so the e2e harness is portable.
  **
  ** Run by playwright.config.mjs (webServer.command). Playwright sends SIGTERM on
@@ -19,11 +19,11 @@ const ROOT = path.resolve(currentDir, '..')
 /**
  ** E2E is fully self-contained: the backend reads its dataset registry, dataset
  ** files and audio from a small fixture under e2e/data (not the repo data/), and
- ** writes to a throwaway DB in the OS temp dir. This keeps the suite independent
+ ** writes to a temporary DB in the OS temp dir. This keeps the suite independent
  ** of the real app data.
  */
 const DATA_DIR = path.join(ROOT, 'e2e', 'data')
-const TEST_DB = path.join(os.tmpdir(), 'coral-srs-e2e.sqlite')
+const TEST_DB = process.env.CORAL_E2E_DB || path.join(os.tmpdir(), 'coral-srs-e2e.sqlite')
 
 // Run on dedicated ports so the suite never clashes with a running dev server.
 const BACKEND_PORT = process.env.BACKEND_PORT || '3100'

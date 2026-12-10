@@ -9,10 +9,8 @@ import type {
   ReviewScheduleResponse,
   ReviewStartResponse,
   SrsConfigResponse,
-  SrsStageCreateRequest,
-  SrsStageDeleteRequest,
   SrsStageImpactResponse,
-  SrsStageUpdateRequest,
+  SrsStepsSaveRequest,
 } from '../types'
 
 /**
@@ -41,16 +39,6 @@ export interface Store {
   practiceAnswer(itemId: number, input: string): Promise<PracticeAnswerResponse>
 
   getSrsConfig(dataset: string): Promise<SrsConfigResponse>
-  addSrsStage(dataset: string, input: SrsStageCreateRequest): Promise<SrsConfigResponse>
-  updateSrsStage(
-    dataset: string,
-    stageId: number,
-    input: SrsStageUpdateRequest
-  ): Promise<SrsConfigResponse>
+  saveSrsSteps(dataset: string, request: SrsStepsSaveRequest): Promise<SrsConfigResponse>
   getSrsStageImpact(dataset: string, stageId: number): Promise<SrsStageImpactResponse>
-  deleteSrsStage(
-    dataset: string,
-    stageId: number,
-    input: SrsStageDeleteRequest
-  ): Promise<SrsConfigResponse>
 }

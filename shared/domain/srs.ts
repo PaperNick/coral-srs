@@ -62,11 +62,9 @@ export const SRS_STAGE_COLORS: readonly SrsStageColor[] = [
   'purple',
   'blue',
   'teal',
-  'green',
   'gold',
   'orange',
   'red',
-  'pink',
 ]
 
 const STAGE_COLORS: ReadonlySet<string> = new Set(SRS_STAGE_COLORS)
@@ -243,4 +241,16 @@ export function nextSchedule(
   const currentIndex = config.stages.findIndex(stage => stage.id === item.srs_stage_id)
   const next = currentIndex >= 0 ? config.stages[currentIndex + 1] : config.stages[0]
   return next ? learningSchedule(next, now + next.interval) : burnedSchedule(config)
+}
+
+/** Review steps must each wait longer than the one before. Names the first step that breaks this. */
+export function stepOrderProblem(
+  steps: ReadonlyArray<{ name: string; interval: number }>
+): string | null {
+  for (let index = 1; index < steps.length; index++) {
+    if (steps[index].interval <= steps[index - 1].interval) {
+      return `Step ${index + 1} "${steps[index].name}" must come back later than step ${index} "${steps[index - 1].name}".`
+    }
+  }
+  return null
 }

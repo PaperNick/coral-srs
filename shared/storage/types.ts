@@ -3,10 +3,8 @@ import type {
   QuestionType,
   ResolvedSrsConfig,
   SrsSeedConfig,
+  SrsStageChanges,
   SrsStageImpact,
-  SrsStageInput,
-  SrsStagePatch,
-  SrsStageRemoval,
   SrsState,
 } from '../types'
 
@@ -101,14 +99,8 @@ export interface Storage {
 
   getSrsConfig(dataset: string): Promise<ResolvedSrsConfig | null>
   seedSrsConfig(dataset: string, seed: SrsSeedConfig): Promise<ResolvedSrsConfig>
-  createSrsStage(dataset: string, input: SrsStageInput): Promise<ResolvedSrsConfig>
-  updateSrsStage(dataset: string, stageId: number, patch: SrsStagePatch): Promise<ResolvedSrsConfig>
+  saveSrsStages(dataset: string, changes: SrsStageChanges): Promise<ResolvedSrsConfig>
   srsStageImpact(dataset: string, stageId: number, now: number): Promise<SrsStageImpact>
-  deleteSrsStage(
-    dataset: string,
-    stageId: number,
-    removal: SrsStageRemoval
-  ): Promise<ResolvedSrsConfig>
 
   insertReview(review: NewReview): Promise<void>
   listReviews(itemId?: number): Promise<ReviewRecord[]>
