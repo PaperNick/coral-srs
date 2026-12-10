@@ -7,6 +7,6 @@ import type { DatasetConfig, DatasetItem } from '../types'
  * the registry and deck files are read from.
  */
 export interface DatasetSource {
-  list(): Promise<DatasetConfig[]>
+  list(): Promise<unknown[]>
   items(dataset: DatasetConfig): Promise<DatasetItem[]>
 }

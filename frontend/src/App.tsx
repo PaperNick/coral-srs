@@ -68,7 +68,7 @@ export default function App() {
   const [markCorrect, setMarkCorrect] = useStoredFlag(MARK_CORRECT_KEY, true)
   const { reduced: reduceMotion, setReduced: setReduceMotion } = useMotionPreference()
 
-  // Follow the OS colour-scheme so the 'system' theme tracks changes.
+  // Follow the OS color-scheme so the 'system' theme tracks changes.
   useEffect(() => {
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
     const onChange = (event: MediaQueryListEvent) => setSystemDark(event.matches)
@@ -96,10 +96,15 @@ export default function App() {
     setTheme(next)
   }
 
+  const warnedAboutDecks = useRef(false)
   const refresh = useCallback(async () => {
     try {
-      const { datasets } = await store.getDatasets()
+      const { datasets, warnings } = await store.getDatasets()
       setDatasets(datasets)
+      if (warnings?.length && !warnedAboutDecks.current) {
+        warnedAboutDecks.current = true
+        setError(warnings.join(' '))
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
     }

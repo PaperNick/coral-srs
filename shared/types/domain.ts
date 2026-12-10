@@ -16,16 +16,25 @@ export type ItemType = 'character' | 'vocabulary'
 /** How a deck behaves: endless practice, or stage-based spaced repetition. */
 export type DatasetMode = 'practice' | 'srs'
 
+/** How an answer is given: typed in, or checked by the person themselves. */
+export type AnswerMode = 'type' | 'check'
+
+/** What a deck asks about an item. */
+export type AskKind = 'meaning' | 'reading'
+
+/** Cards in a practice round: no end, every card in the deck, or a fixed count. */
+export type PracticeLength = 'endless' | 'all' | number
+
 /** The question forms a review can ask. 'self-grade' cards are graded by the user (accept/reject). */
 export type QuestionType = 'reading' | 'meaning' | 'self-grade'
 
 /** A session mode selected from the dashboard. */
 export type SessionMode = 'lesson' | 'review'
 
-/** The UI colour theme. */
+/** The UI color theme. */
 export type Theme = 'dark' | 'light' | 'system'
 
-/** Predefined colour for an SRS stage in the dashboard. */
+/** Predefined color for an SRS stage in the dashboard. */
 export type SrsStageColor =
   'purple' | 'blue' | 'teal' | 'green' | 'gold' | 'orange' | 'red' | 'pink'
 
@@ -41,7 +50,9 @@ export interface SrsStageConfig {
 
 /** Optional per-dataset SRS configuration used to seed the database. */
 export interface DatasetSrsConfig {
-  stages: SrsStageConfig[]
+  /** New words per lesson. */
+  lessonSize?: number
+  stages?: SrsStageConfig[]
   lapse?: {
     resetTo?: number
     delay?: string
@@ -56,15 +67,28 @@ export interface DatasetSrsConfig {
 export interface DatasetConfig {
   id: string
   name: string
+  /** BCP-47 tag: `ko`, `ja`, `zh-Hans`. */
   language: string
   file: string
   mode: DatasetMode
   type: ItemType
-  badge?: string
+  /** Bumped whenever the deck's items change. */
+  version?: number
   description?: string
   display?: {
     glyph?: string
   }
+  answer?: {
+    default?: AnswerMode
+    allowed?: AnswerMode[]
+  }
+  ask?: AskKind[]
+  /** Practice decks only. */
+  practice?: {
+    length?: PracticeLength
+    lengths?: Array<'all' | number>
+  }
+  /** Smart-review decks only. */
   srs?: DatasetSrsConfig
 }
 

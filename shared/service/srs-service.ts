@@ -23,6 +23,7 @@ import type {
   StoredItem,
   Storage,
 } from '../storage/types'
+import { DEFAULT_LESSON_SIZE, normalizeRegistry } from '../domain/datasets'
 import { NotFoundError } from '../domain/errors'
 import {
   defaultSrsConfig,
@@ -50,6 +51,12 @@ export interface AddVocabOptions {
   dataset?: string | null
 }
 
+interface Registry {
+  datasets: DatasetConfig[]
+  byId: Map<string, DatasetConfig>
+  warnings: string[]
+}
+
 /**
  * Application service for lessons, reviews, practice, and dashboard stats.
  *
@@ -63,7 +70,7 @@ export class SrsService {
     private readonly now: () => number = Date.now
   ) {}
 
-  private datasetMapCache: Promise<Map<string, DatasetConfig>> | null = null
+  private registryCache: Promise<Registry> | null = null
 
   /** Open the storage and seed any registered dataset that has no items yet. */
   async init(seedDatasets = true): Promise<void> {
@@ -83,7 +90,7 @@ export class SrsService {
     const now = this.now()
     let inserted = 0
 
-    for (const dataset of await this.source.list()) {
+    for (const dataset of (await this.registry()).datasets) {
       // Check for any existing item without scanning the whole dataset.
       const existing = await this.storage.listItems(dataset.id, { limit: 1 })
       if (existing.length > 0) {
@@ -101,7 +108,7 @@ export class SrsService {
 
   /** Per-dataset summaries for the dashboard. */
   async datasets(): Promise<DatasetSummary[]> {
-    const registered = [...(await this.datasetMap()).values()]
+    const registered = (await this.registry()).datasets
     if (registered.length === 0) {
       return []
     }
@@ -120,7 +127,9 @@ export class SrsService {
   }
 
   async stats(): Promise<DatasetsResponse> {
-    return { datasets: await this.datasets() }
+    const { warnings } = await this.registry()
+    const datasets = await this.datasets()
+    return warnings.length > 0 ? { datasets, warnings } : { datasets }
   }
 
   /** Resolve a dataset's persisted SRS config, seeding it on first use. */
@@ -178,9 +187,10 @@ export class SrsService {
     return this.storage.dueItems(dataset, this.now(), limit)
   }
 
-  /** Next not-yet-learned items for a lesson. */
-  async newItems(limit: number, dataset: string): Promise<StoredItem[]> {
-    return this.storage.newItems(dataset, limit)
+  /** The next not-yet-learned items for a lesson, as many as the deck's lesson size. */
+  async lessonItems(dataset: string): Promise<StoredItem[]> {
+    const config = (await this.registry()).byId.get(dataset)
+    return this.storage.newItems(dataset, config?.srs?.lessonSize ?? DEFAULT_LESSON_SIZE)
   }
 
   /** Every item in a dataset, in insertion order, optionally paged. */
@@ -357,7 +367,7 @@ export class SrsService {
   }
 
   private async seedSrsConfigs(): Promise<void> {
-    for (const dataset of await this.source.list()) {
+    for (const dataset of (await this.registry()).datasets) {
       if (dataset.mode === 'srs') {
         await this.ensureSrsConfig(dataset.id)
       }
@@ -369,7 +379,7 @@ export class SrsService {
     if (existing) {
       return existing
     }
-    const dataset = (await this.datasetMap()).get(datasetId)
+    const dataset = (await this.registry()).byId.get(datasetId)
     return this.storage.seedSrsConfig(datasetId, resolveSeedConfig(dataset?.srs))
   }
 
@@ -403,15 +413,18 @@ export class SrsService {
     return patch
   }
 
-  /** Cache the registry so per-answer config lookups stay cheap; retry on failure. */
-  private datasetMap(): Promise<Map<string, DatasetConfig>> {
-    this.datasetMapCache ??= this.source
+  /** The validated registry, cached so per-answer lookups stay cheap; retried on failure. */
+  private registry(): Promise<Registry> {
+    this.registryCache ??= this.source
       .list()
-      .then(datasets => new Map(datasets.map(dataset => [dataset.id, dataset])))
+      .then(entries => {
+        const { datasets, warnings } = normalizeRegistry(entries)
+        return { datasets, warnings, byId: new Map(datasets.map(dataset => [dataset.id, dataset])) }
+      })
       .catch(error => {
-        this.datasetMapCache = null
+        this.registryCache = null
         throw error
       })
-    return this.datasetMapCache
+    return this.registryCache
   }
 }

@@ -10,8 +10,6 @@ import type {
   SrsState,
 } from '../types'
 
-export const LESSON_SIZE = 5
-
 const MINUTE = 60 * 1000
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
@@ -59,7 +57,7 @@ const FORMAT_UNITS: ReadonlyArray<readonly [DurationUnit, number]> = [
   ['ms', 1],
 ]
 
-/** Colours a stage may use; also the order shown in the stage editor. */
+/** Colors a stage may use; also the order shown in the stage editor. */
 export const SRS_STAGE_COLORS: readonly SrsStageColor[] = [
   'purple',
   'blue',
@@ -98,7 +96,7 @@ export function formatDuration(value: number): string {
   return `${value}ms`
 }
 
-/** Keep only predefined dashboard colours; ignore unknown values from JSON. */
+/** Keep only predefined dashboard colors; ignore unknown values from JSON. */
 export function parseSrsColor(value: unknown): SrsStageColor | undefined {
   return typeof value === 'string' && STAGE_COLORS.has(value) ? (value as SrsStageColor) : undefined
 }

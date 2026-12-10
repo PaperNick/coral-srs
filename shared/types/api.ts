@@ -18,6 +18,8 @@ import type {
 /** A list of dataset summaries, returned by `/api/stats` and `/api/datasets`. */
 export interface DatasetsResponse {
   datasets: DatasetSummary[]
+  /** Registry entries that were skipped or adjusted, for the person adding decks. */
+  warnings?: string[]
 }
 
 /** A list of cards, returned by `/api/practice/items` and `/api/lesson/start`. */
