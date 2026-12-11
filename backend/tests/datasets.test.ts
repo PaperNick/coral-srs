@@ -28,7 +28,6 @@ describe('normalizeDataset defaults', () => {
     assert.deepEqual(warnings, [])
     assert.equal(dataset?.version, 1)
     assert.deepEqual(dataset?.answer, { default: 'type', allowed: ['type', 'check'] })
-    assert.deepEqual(dataset?.practice, { length: 'endless', lengths: [10, 20, 50, 'all'] })
     assert.equal(dataset?.srs, undefined)
     assert.equal(dataset?.ask, undefined)
   })
@@ -37,12 +36,12 @@ describe('normalizeDataset defaults', () => {
     const { dataset, warnings } = normalize(SRS)
     assert.deepEqual(warnings, [])
     assert.equal(dataset?.srs?.lessonSize, DEFAULT_LESSON_SIZE)
-    assert.equal(dataset?.practice, undefined)
   })
 
-  it('drops practice settings on a smart-review deck and srs on a practice deck', () => {
-    assert.equal(normalize({ ...SRS, practice: { length: 10 } }).dataset?.practice, undefined)
+  it('drops srs settings on a practice deck, and a leftover practice key on any deck', () => {
     assert.equal(normalize({ ...PRACTICE, srs: { lessonSize: 3 } }).dataset?.srs, undefined)
+    const old = normalize({ ...PRACTICE, practice: { length: 10 } }).dataset
+    assert.equal((old as unknown as Record<string, unknown>)?.practice, undefined)
   })
 
   it('keeps unknown keys so newer decks load', () => {
@@ -157,55 +156,6 @@ describe('normalizeDataset optional fields', () => {
     const bad = normalize({ ...PRACTICE, ask: ['spelling'] })
     assert.equal(bad.dataset?.ask, undefined)
     assert.equal(bad.warnings.length, 1)
-  })
-})
-
-describe('normalizeDataset practice', () => {
-  it('sorts offered lengths, puts "all" last and removes repeats', () => {
-    const { dataset, warnings } = normalize({
-      ...PRACTICE,
-      practice: { lengths: ['all', 50, 10, 10, 20] },
-    })
-    assert.deepEqual(dataset?.practice?.lengths, [10, 20, 50, 'all'])
-    assert.equal(warnings.length, 1)
-  })
-
-  it('removes lengths that are not counts', () => {
-    const { dataset, warnings } = normalize({
-      ...PRACTICE,
-      practice: { lengths: [0, -5, 2.5, 'x', 20] },
-    })
-    assert.deepEqual(dataset?.practice?.lengths, [20])
-    assert.equal(warnings.length, 1)
-  })
-
-  it('uses the default lengths when none are valid', () => {
-    const { dataset } = normalize({ ...PRACTICE, practice: { lengths: [] } })
-    assert.deepEqual(dataset?.practice?.lengths, [10, 20, 50, 'all'])
-  })
-
-  it('warns when lengths is not a list', () => {
-    const { dataset, warnings } = normalize({ ...PRACTICE, practice: { lengths: 'all' } })
-    assert.deepEqual(dataset?.practice?.lengths, [10, 20, 50, 'all'])
-    assert.match(warnings[0], /practice.lengths/)
-  })
-
-  it('accepts endless, "all" or an offered count as the length', () => {
-    const lengths = [10, 'all']
-    for (const length of ['endless', 'all', 10]) {
-      const { dataset, warnings } = normalize({ ...PRACTICE, practice: { length, lengths } })
-      assert.equal(dataset?.practice?.length, length)
-      assert.deepEqual(warnings, [])
-    }
-  })
-
-  it('falls back to endless when the length is not offered', () => {
-    const { dataset, warnings } = normalize({
-      ...PRACTICE,
-      practice: { length: 30, lengths: [10] },
-    })
-    assert.equal(dataset?.practice?.length, 'endless')
-    assert.match(warnings[0], /practice.length/)
   })
 })
 
