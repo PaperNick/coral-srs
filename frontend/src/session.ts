@@ -87,9 +87,11 @@ export function wordState(progress: ItemProgress): WordState {
 
 const SEGMENT_ORDER: WordState[] = ['up', 'miss', 'half', 'todo']
 
+/**
+ * The word on screen is marked `now`; the other segments are sorted by state.
+ */
 export interface WordSegment {
   state: WordState
-  /** The word on screen: the first segment in its state. */
   now: boolean
 }
 
@@ -144,6 +146,30 @@ export function lessonSegments(
     state: seen === 0 ? 'todo' : seen < total ? 'half' : 'up',
     now: id === currentId,
   }))
+}
+
+/** The most buds the summary draws; a bigger review shows its share of them. */
+export const MAX_BUDS = 8
+
+/**
+ * The bud row for a review: one bud per word up to `MAX_BUDS`, then the same share of them.
+ * It never shows every bud grown unless every word moved up, nor none grown when some did.
+ */
+export function budRow(grown: number, total: number): { grown: number; total: number } {
+  if (total <= 0) {
+    return { grown: 0, total: 0 }
+  }
+  if (total <= MAX_BUDS) {
+    return { grown, total }
+  }
+  if (grown >= total) {
+    return { grown: MAX_BUDS, total: MAX_BUDS }
+  }
+  if (grown <= 0) {
+    return { grown: 0, total: MAX_BUDS }
+  }
+  const share = Math.round((grown / total) * MAX_BUDS)
+  return { grown: Math.min(MAX_BUDS - 1, Math.max(1, share)), total: MAX_BUDS }
 }
 
 export type ReviewEnding = 'perfect' | 'some' | 'none'

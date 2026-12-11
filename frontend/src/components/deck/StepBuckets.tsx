@@ -6,8 +6,7 @@ import { IconButton } from '../ui/IconButton'
 import { IconEdit } from '../ui/icons'
 import { Overline } from '../ui/Overline'
 import { stageDot } from './stageColors'
-
-const nf = new Intl.NumberFormat('en')
+import { formatCount } from '../../format'
 
 const Head = styled.div`
   display: flex;
@@ -109,17 +108,21 @@ const Reef = styled.div`
   }
 `
 
+/**
+ * `interval` is the compact label ("1h", "20d").
+ */
 export interface BucketSpec {
   id: number | string
   count: number
-  /** Interval label: "1h", "20d". */
   label: string
   color?: SrsStageColor
 }
 
+/**
+ * `reef` is the final Sun bucket with a coral bud.
+ */
 export interface StepBucketsProps {
   buckets: BucketSpec[]
-  /** Reef words: the last bucket, always Sun with a coral bud. */
   reef: number
   deckName: string
   onEdit: () => void
@@ -140,13 +143,13 @@ export function StepBuckets({ buckets, reef, deckName, onEdit }: StepBucketsProp
           const dot = stageDot(bucket.color)
           return (
             <Bucket key={bucket.id} $zero={bucket.count === 0} $light={dot.light} $dark={dot.dark}>
-              <b>{nf.format(bucket.count)}</b>
+              <b>{formatCount(bucket.count, true)}</b>
               <span>{bucket.label}</span>
             </Bucket>
           )
         })}
         <Reef>
-          <b>{nf.format(reef)}</b>
+          <b>{formatCount(reef)}</b>
           <span>
             <CoralBud size={13} />
             reef

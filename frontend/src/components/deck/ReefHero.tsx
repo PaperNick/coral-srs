@@ -1,6 +1,7 @@
 import styled from 'styled-components'
 import { font, paint } from '../../styles/tokens'
 import { CoralBud } from '../ui/CoralBud'
+import { formatCount } from '../../format'
 
 const Root = styled.div`
   display: grid;
@@ -21,15 +22,13 @@ const Root = styled.div`
   }
 `
 
-const nf = new Intl.NumberFormat('en')
-
 /** The deck's reef words, big, in Sun: the brightest thing in the progress details. */
 export function ReefHero({ reef, percent }: { reef: number; percent: number }) {
   return (
     <Root>
       <CoralBud grow size={54} />
       <div>
-        <b>{nf.format(reef)}</b>
+        <b>{formatCount(reef)}</b>
         <span>reef words · {percent}% of the deck, learned for good</span>
       </div>
     </Root>

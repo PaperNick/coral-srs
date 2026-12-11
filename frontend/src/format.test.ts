@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatAccuracy, formatClock, spelledCount } from './format'
+import { formatAccuracy, formatClock, formatCount, spelledCount } from './format'
 
 describe('formatAccuracy', () => {
   it('rounds to the nearest whole percent', () => {
@@ -17,14 +17,50 @@ describe('formatAccuracy', () => {
   })
 })
 
+describe('formatCount', () => {
+  it('shows a count in full up to 9,999', () => {
+    expect(formatCount(0)).toBe('0')
+    expect(formatCount(999)).toBe('999')
+    expect(formatCount(1000)).toBe('1,000')
+    expect(formatCount(9234)).toBe('9,234')
+    expect(formatCount(9999)).toBe('9,999')
+  })
+
+  it('shortens from 10,000, rounding down', () => {
+    expect(formatCount(10_000)).toBe('10k')
+    expect(formatCount(12_345)).toBe('12k')
+    expect(formatCount(999_999)).toBe('999k')
+    expect(formatCount(1_000_000)).toBe('1M')
+    expect(formatCount(1_250_000)).toBe('1.2M')
+    expect(formatCount(12_300_000)).toBe('12M')
+  })
+
+  it('shortens from 1,000 when tight', () => {
+    expect(formatCount(999, true)).toBe('999')
+    expect(formatCount(1000, true)).toBe('1k')
+    expect(formatCount(2350, true)).toBe('2.3k')
+    expect(formatCount(9999, true)).toBe('9.9k')
+    expect(formatCount(12_345, true)).toBe('12k')
+  })
+
+  it('never goes negative or fractional', () => {
+    expect(formatCount(-3)).toBe('0')
+    expect(formatCount(7.9)).toBe('7')
+  })
+})
+
 describe('formatClock', () => {
   it('shows minutes and padded seconds', () => {
     expect(formatClock(0)).toBe('0:00')
     expect(formatClock(161)).toBe('2:41')
   })
 
-  it('adds hours past the hour', () => {
-    expect(formatClock(3930)).toBe('1:05:30')
+  it('switches to hours and minutes from an hour on', () => {
+    expect(formatClock(3599)).toBe('59:59')
+    expect(formatClock(3600)).toBe('1h')
+    expect(formatClock(4800)).toBe('1h 20m')
+    expect(formatClock(3930)).toBe('1h 5m')
+    expect(formatClock(999 * 3600)).toBe('999h')
   })
 
   it('rounds and never goes negative', () => {
@@ -37,6 +73,8 @@ describe('spelledCount', () => {
   it('spells small counts', () => {
     expect(spelledCount(1)).toBe('One')
     expect(spelledCount(5)).toBe('Five')
+    expect(spelledCount(25)).toBe('25')
+    expect(spelledCount(1500)).toBe('1,500')
     expect(spelledCount(20)).toBe('Twenty')
   })
 

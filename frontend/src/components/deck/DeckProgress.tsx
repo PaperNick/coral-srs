@@ -5,6 +5,7 @@ import { IconNext } from '../ui/icons'
 import { Overline } from '../ui/Overline'
 import { ProgressBar } from '../ui/ProgressBar'
 import { ReefChip } from '../ui/ReefChip'
+import { formatCount } from '../../format'
 
 const Root = styled.button`
   display: block;
@@ -66,14 +67,14 @@ const Foot = styled.span`
   font: 600 ${text.overline} / 1.2 ${font.body};
 `
 
-const nf = new Intl.NumberFormat('en')
-
+/**
+ * `remember` remembers the last value per deck so the bar grows from there after a session.
+ */
 export interface DeckProgressProps {
   deckName: string
   total: number
   reef: number
   learning: number
-  /** Remembers the last value per deck so the bar grows from where it was after a session. */
   growKey: string
   onOpen: () => void
 }
@@ -112,10 +113,10 @@ export function DeckProgress({
         />
       </Bar>
       <Foot>
-        <ReefChip>{nf.format(reef)} reef words</ReefChip>
+        <ReefChip>{formatCount(reef)} reef words</ReefChip>
         {learning > 0 && (
           <span>
-            <Dot $color="var(--paint-coral)" /> {nf.format(learning)} learning
+            <Dot $color="var(--paint-coral)" /> {formatCount(learning)} learning
           </span>
         )}
       </Foot>
