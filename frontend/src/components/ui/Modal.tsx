@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { X } from 'lucide-react'
+import { ChevronLeft, X } from 'lucide-react'
 import styled from 'styled-components'
 import { dropKf, fadeIn, fadeOut, riseIn } from '../../styles/motion'
 import { border, bp, color, dur, ease, font, scrim } from '../../styles/tokens'
 import { IconButton } from './IconButton'
 
+/**
+ * `onClose` handles Escape, the close button and a click outside; `onBack` adds a back
+ * button; `size` is sm 500, md 640, lg 840.
+ */
 export interface ModalProps {
   open: boolean
-  /** Called for Escape, the close button and a click outside. The parent owns `open`. */
   onClose: () => void
   title: string
-  /** Panel width: sm 500px (default), md 640px, lg 840px. */
+  onBack?: () => void
+  backLabel?: string
   size?: 'sm' | 'md' | 'lg'
   children: ReactNode
 }
@@ -77,6 +81,13 @@ const Head = styled.div`
   gap: 12px;
   margin-bottom: 16px;
 
+  > div {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
   h2 {
     margin: 0;
     font: 800 26px/1.05 ${font.display};
@@ -118,10 +129,20 @@ function lockScroll(): () => void {
  * entrance and a quieter exit. Content keeps rendering while it leaves, so a
  * closing modal never flashes empty.
  */
-export function Modal({ open, onClose, title, size = 'sm', children }: ModalProps) {
+export function Modal({
+  open,
+  onClose,
+  title,
+  onBack,
+  backLabel = 'Back',
+  size = 'sm',
+  children,
+}: ModalProps) {
   const titleId = useId()
   const dialogRef = useRef<HTMLDialogElement>(null)
   const frozen = useRef(children)
+  const frozenHead = useRef({ title, hasBack: onBack !== undefined })
+  const backRef = useRef<HTMLButtonElement>(null)
   const [mounted, setMounted] = useState(open)
   const [closing, setClosing] = useState(false)
 
@@ -129,8 +150,17 @@ export function Modal({ open, onClose, title, size = 'sm', children }: ModalProp
   useEffect(() => {
     if (open) {
       frozen.current = children
+      frozenHead.current = { title, hasBack: onBack !== undefined }
     }
-  }, [open, children])
+  }, [open, children, title, onBack])
+
+  // A subview opened: focus its back button, since what you tapped is gone.
+  const hasBack = onBack !== undefined
+  useEffect(() => {
+    if (open && hasBack) {
+      backRef.current?.focus()
+    }
+  }, [open, hasBack])
 
   // Open: mount, then show as a modal. Close: play the exit, then unmount.
   useEffect(() => {
@@ -192,7 +222,14 @@ export function Modal({ open, onClose, title, size = 'sm', children }: ModalProp
     >
       <Panel $size={size}>
         <Head>
-          <h2 id={titleId}>{title}</h2>
+          <div>
+            {(open ? hasBack : frozenHead.current.hasBack) && (
+              <IconButton ref={backRef} label={backLabel} onClick={onBack}>
+                <ChevronLeft size={20} aria-hidden="true" />
+              </IconButton>
+            )}
+            <h2 id={titleId}>{open ? title : frozenHead.current.title}</h2>
+          </div>
           <IconButton label="Close" onClick={onClose}>
             <X size={20} aria-hidden="true" />
           </IconButton>

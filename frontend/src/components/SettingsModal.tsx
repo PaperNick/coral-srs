@@ -1,10 +1,19 @@
-import type { CSSProperties } from 'react'
-import styled from 'styled-components'
+import type { ReactNode } from 'react'
+import { Moon } from 'lucide-react'
 import type { Theme } from '@shared/types'
+import { useCategoryModal } from '../hooks/useCategoryModal'
+import type { SessionLength } from '../sessionLength'
+import { SETTINGS_CATEGORIES, SETTINGS_TITLES, settingsSummaries } from '../settingsViews'
+import type { SettingsCategory, SettingsView } from '../settingsViews'
 import type { SessionSetting } from '../timer'
-import { font, paint, radius, text } from '../styles/tokens'
-import { ChoiceCard, ChoiceList, Modal, ModalSection, SwitchRow } from './ui'
-import { SessionTimerSetting } from './settings/SessionTimerSetting'
+import {
+  AppearanceView,
+  GradingView,
+  SessionLengthSetting,
+  SessionTimerSetting,
+  SoundView,
+} from './settings'
+import { CategoryCard, IconListen, IconReview, IconRight, IconTime, Modal } from './ui'
 
 interface SettingsModalProps {
   open: boolean
@@ -13,151 +22,109 @@ interface SettingsModalProps {
   autoplayReview: boolean
   markCorrect: boolean
   reduceMotion: boolean
+  sessionLength: SessionLength
   sessionTimer: SessionSetting
   onSelectTheme: (theme: Theme) => void
   onSetAutoplayLesson: (autoplay: boolean) => void
   onSetAutoplayReview: (autoplay: boolean) => void
   onSetMarkCorrect: (markCorrect: boolean) => void
   onSetReduceMotion: (reduced: boolean) => void
+  onChangeSessionLength: (length: SessionLength) => void
   onChangeSessionTimer: (setting: SessionSetting) => void
   onClose: () => void
 }
 
-const THEME_OPTIONS: { value: Theme; label: string }[] = [
-  { value: 'system', label: 'System' },
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
-]
-
-/** Flat swatch pairs [left, right]: Paper and Abyss, split with a hard edge, never a gradient. */
-const SWATCHES: Record<Theme, [string, string]> = {
-  light: ['var(--neutral-paper)', 'var(--neutral-paper)'],
-  dark: ['var(--neutral-abyss)', 'var(--neutral-abyss)'],
-  system: ['var(--neutral-paper)', 'var(--neutral-abyss)'],
-}
-
-const Swatch = styled.span`
-  position: relative;
-  flex: none;
-  width: 72px;
-  height: 40px;
-  border-radius: ${radius.sm};
-  overflow: hidden;
-
-  i {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-  }
-  i:first-child {
-    left: 0;
-    right: 50%;
-    background: var(--left);
-  }
-  i:last-child {
-    left: 50%;
-    right: 0;
-    background: var(--right);
-  }
-  &::after {
-    content: '';
-    position: absolute;
-    left: 50%;
-    bottom: 8px;
-    width: 22px;
-    height: 8px;
-    margin-left: -11px;
-    border-radius: 4px;
-    background: ${paint.coral};
-  }
-`
-
-const Intro = styled.p`
-  margin: 0 0 12px;
-  font: 800 ${text.small} / 1.2 ${font.body};
-`
-
-function ThemeSwatch({ theme }: { theme: Theme }) {
-  const [left, right] = SWATCHES[theme]
-  return (
-    <Swatch style={{ '--left': left, '--right': right } as CSSProperties} aria-hidden="true">
-      <i />
-      <i />
-    </Swatch>
-  )
+const CATEGORY_ICONS: Record<SettingsCategory, ReactNode> = {
+  appearance: <Moon aria-hidden="true" />,
+  sound: <IconListen />,
+  grading: <IconRight />,
+  length: <IconReview />,
+  timer: <IconTime />,
 }
 
 /**
- * Global app settings in the kit's modal. Themes are pick-one cards; audio and
- * motion are switches.
+ * Global app settings in the kit's modal: a list of category cards, each opening its own view
+ * inside the same modal. Every change applies at once, so there is nothing to save.
  */
-export default function SettingsModal({
-  open,
-  theme,
-  autoplayLesson,
-  autoplayReview,
-  markCorrect,
-  reduceMotion,
-  sessionTimer,
-  onSelectTheme,
-  onSetAutoplayLesson,
-  onSetAutoplayReview,
-  onSetMarkCorrect,
-  onSetReduceMotion,
-  onChangeSessionTimer,
-  onClose,
-}: SettingsModalProps) {
+export default function SettingsModal(props: SettingsModalProps) {
+  const { open, onClose } = props
+  const {
+    view,
+    wrapRef,
+    homeHeight,
+    open: openView,
+    goHome,
+    close,
+    registerCard,
+  } = useCategoryModal<SettingsView>('home')
+
+  const summaries = settingsSummaries(props)
+
+  const renderView = (current: SettingsCategory): ReactNode => {
+    switch (current) {
+      case 'appearance':
+        return (
+          <AppearanceView
+            theme={props.theme}
+            reduceMotion={props.reduceMotion}
+            onSelectTheme={props.onSelectTheme}
+            onSetReduceMotion={props.onSetReduceMotion}
+          />
+        )
+      case 'sound':
+        return (
+          <SoundView
+            autoplayLesson={props.autoplayLesson}
+            autoplayReview={props.autoplayReview}
+            onSetAutoplayLesson={props.onSetAutoplayLesson}
+            onSetAutoplayReview={props.onSetAutoplayReview}
+          />
+        )
+      case 'grading':
+        return (
+          <GradingView markCorrect={props.markCorrect} onSetMarkCorrect={props.onSetMarkCorrect} />
+        )
+      case 'length':
+        return (
+          <SessionLengthSetting
+            length={props.sessionLength}
+            onChange={props.onChangeSessionLength}
+          />
+        )
+      case 'timer':
+        return (
+          <SessionTimerSetting setting={props.sessionTimer} onChange={props.onChangeSessionTimer} />
+        )
+    }
+  }
+
+  const handleClose = () => {
+    close()
+    onClose()
+  }
+
   return (
-    <Modal open={open} onClose={onClose} title="Settings">
-      <ModalSection>
-        <Intro>Theme</Intro>
-        <ChoiceList>
-          {THEME_OPTIONS.map(option => (
-            <ChoiceCard
-              key={option.value}
-              selected={theme === option.value}
-              label={option.label}
-              preview={<ThemeSwatch theme={option.value} />}
-              onClick={() => onSelectTheme(option.value)}
-            />
-          ))}
-        </ChoiceList>
-      </ModalSection>
-
-      <ModalSection>
-        <SwitchRow
-          label="Auto-play audio · Lesson"
-          description="Play each card’s audio as soon as you reveal it."
-          checked={autoplayLesson}
-          onChange={onSetAutoplayLesson}
-        />
-        <SwitchRow
-          label="Auto-play audio · Review"
-          description="Play a Review card’s audio after you answer it. Only on Reading cards that have audio."
-          checked={autoplayReview}
-          onChange={onSetAutoplayReview}
-        />
-        <SwitchRow
-          label="Mark Correct"
-          description="Show a button to mark a mistyped answer correct after grading."
-          checked={markCorrect}
-          onChange={onSetMarkCorrect}
-        />
-      </ModalSection>
-
-      <ModalSection>
-        <Intro>Session timer</Intro>
-        <SessionTimerSetting setting={sessionTimer} onChange={onChangeSessionTimer} />
-      </ModalSection>
-
-      <ModalSection>
-        <SwitchRow
-          label="Calm motion"
-          description="Fewer animations: things appear without moving. Follows your device’s setting until you choose."
-          checked={reduceMotion}
-          onChange={onSetReduceMotion}
-        />
-      </ModalSection>
+    <Modal
+      open={open}
+      onClose={handleClose}
+      title={SETTINGS_TITLES[view]}
+      onBack={view === 'home' ? undefined : goHome}
+      backLabel="Back to Settings"
+    >
+      <div ref={wrapRef} style={{ minHeight: view === 'home' ? undefined : homeHeight }}>
+        {view === 'home'
+          ? SETTINGS_CATEGORIES.map(category => (
+              <CategoryCard
+                key={category}
+                ref={registerCard(category)}
+                icon={CATEGORY_ICONS[category]}
+                title={SETTINGS_TITLES[category]}
+                summary={summaries[category]}
+                onClick={() => openView(category)}
+              />
+            ))
+          : renderView(view)}
+      </div>
     </Modal>
   )
 }
