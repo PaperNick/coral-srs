@@ -8,7 +8,15 @@ import { ReviewStepsDialog } from './components/steps/ReviewStepsDialog'
 import { AppBar, Main, Shell, ViewFade } from './components/layout'
 import { Button, EmptyState, Loading, Toast } from './components/ui'
 import { useMotionPreference } from './hooks/useMotionPreference'
-import { chosenAnswerMode, readPrefs, withAnswerMode, withSessionTimer, writePrefs } from './prefs'
+import {
+  chosenAnswerMode,
+  readPrefs,
+  withAnswerMode,
+  withSessionLength,
+  withSessionTimer,
+  writePrefs,
+} from './prefs'
+import type { SessionLength } from './sessionLength'
 import { sessionMinutesOf } from './timer'
 import type { SessionSetting } from './timer'
 import { leave, navigate, replaceRoute, routeTitle, routeToHash, useRoute } from './route'
@@ -115,6 +123,13 @@ export default function App() {
   const chooseSessionTimer = useCallback((setting: SessionSetting) => {
     setPrefs(previous => {
       const next = withSessionTimer(previous, setting)
+      writePrefs(next)
+      return next
+    })
+  }, [])
+  const chooseSessionLength = useCallback((length: SessionLength) => {
+    setPrefs(previous => {
+      const next = withSessionLength(previous, length)
       writePrefs(next)
       return next
     })
@@ -253,12 +268,14 @@ export default function App() {
         autoplayReview={autoplayReview}
         markCorrect={markCorrect}
         reduceMotion={reduceMotion}
+        sessionLength={prefs.global.sessionLength}
         sessionTimer={prefs.global.sessionTimer}
         onSelectTheme={selectTheme}
         onSetAutoplayLesson={setAutoplayLesson}
         onSetAutoplayReview={setAutoplayReview}
         onSetMarkCorrect={setMarkCorrect}
         onSetReduceMotion={setReduceMotion}
+        onChangeSessionLength={chooseSessionLength}
         onChangeSessionTimer={chooseSessionTimer}
         onClose={() => setSettingsOpen(false)}
       />

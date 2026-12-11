@@ -20,6 +20,24 @@ test.beforeEach(async ({ page }) => {
 /** The Korean Words card; the dashboard also lists other smart-review decks. */
 const wordsCard = (page: Page) => page.getByRole('article').filter({ hasText: 'Korean Words' })
 
+/** Start with the app's own defaults and keep what the test chooses across reloads. */
+async function startFromDefaults(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('defaults')) {
+      sessionStorage.setItem('defaults', 'yes')
+      localStorage.setItem('coralsrs-prefs', '{}')
+    }
+  })
+}
+
+/** Open Settings, and a category card in it when one is named. It always opens on the list. */
+async function openSettings(page: Page, category?: RegExp): Promise<void> {
+  await page.getByRole('button', { name: 'Open settings' }).click()
+  if (category) {
+    await page.getByRole('button', { name: category }).click()
+  }
+}
+
 /** Fetch a JSON endpoint and assert the request succeeded. */
 async function getJson<T>(page: Page, endpoint: string): Promise<T> {
   const response = await page.request.get(endpoint)
@@ -272,7 +290,7 @@ test('theme toggle does not reset the current practice item', async ({ page }) =
     .click()
   const charBefore = await shownWord(page)
 
-  await page.getByRole('button', { name: 'Open settings' }).click()
+  await openSettings(page, /^Appearance/)
   await page.getByRole('button', { name: 'Light' }).click()
 
   const charAfter = await shownWord(page)
@@ -286,7 +304,7 @@ test('theme: auto-detects OS preference and toggles', async ({ page }) => {
   await expect(page.locator('html')).toHaveClass(/dark/)
 
   // Toggle to light -> persisted, so it survives a reload even though the OS is dark
-  await page.getByRole('button', { name: 'Open settings' }).click()
+  await openSettings(page, /^Appearance/)
   await page.getByRole('button', { name: 'Light' }).click()
   await expect(page.locator('html')).not.toHaveClass(/dark/)
   await page.reload()
@@ -938,7 +956,7 @@ test('a link to a deck that does not exist says so and offers a way back', async
 
 test('settings: Calm motion is saved and applied to the page', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: 'Open settings' }).click()
+  await openSettings(page, /^Appearance/)
   const calm = page.getByRole('switch', { name: 'Calm motion' })
   await expect(calm).toHaveAttribute('aria-checked', 'false')
   await calm.click()
@@ -947,6 +965,36 @@ test('settings: Calm motion is saved and applied to the page', async ({ page }) 
 
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduced')
+})
+
+test('settings: a list of category cards with the current choice, and back returns to it', async ({
+  page,
+}) => {
+  await startFromDefaults(page)
+  await page.goto('/')
+  await openSettings(page)
+  const card = (name: RegExp) => page.getByRole('button', { name })
+  await expect(card(/^Appearance/)).toContainText('System theme · Calm motion off')
+  await expect(card(/^Sound/)).toContainText('Auto-play')
+  await expect(card(/^Grading/)).toContainText('Mark Correct on')
+  await expect(card(/^Session length/)).toContainText('50 cards per session')
+  await expect(card(/^Session timer/)).toContainText('Off')
+
+  // A card opens its category in the same modal; back lands on the card you came from.
+  await card(/^Grading/).click()
+  await expect(page.getByRole('heading', { name: 'Grading' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Back to Settings' })).toBeFocused()
+  await page.getByRole('switch', { name: 'Mark Correct' }).click()
+  await page.getByRole('button', { name: 'Back to Settings' }).click()
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
+  await expect(card(/^Grading/)).toBeFocused()
+  await expect(card(/^Grading/)).toContainText('Mark Correct off')
+
+  // Closing and opening again starts on the list.
+  await card(/^Sound/).click()
+  await page.keyboard.press('Escape')
+  await openSettings(page)
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
 })
 
 /** Open the app with a deck already set to Check yourself, as if chosen in Deck settings earlier. */
@@ -1144,7 +1192,7 @@ test('settings: the session timer is chosen globally, saved, and the Review butt
   await page.goto('/')
   await expect(wordsCard(page).getByRole('button', { name: /Review 12/ })).toContainText('~')
 
-  await page.getByRole('button', { name: 'Open settings' }).click()
+  await openSettings(page, /^Session timer/)
   const timer = page.getByRole('switch', { name: 'End after a set time' })
   await expect(timer).not.toBeChecked()
   await expect(page.getByRole('group', { name: 'Length' })).toBeHidden()
@@ -1182,13 +1230,13 @@ test('settings: the session timer is chosen globally, saved, and the Review butt
   )
 
   // And back to off.
-  await page.getByRole('button', { name: 'Open settings' }).click()
+  await openSettings(page, /^Session timer/)
   await page.getByRole('switch', { name: 'End after a set time' }).click()
   await page.keyboard.press('Escape')
   await expect(wordsCard(page).getByRole('button', { name: /Review 12/ })).toContainText('~')
 
   // Turning it on again brings the last length back.
-  await page.getByRole('button', { name: 'Open settings' }).click()
+  await openSettings(page, /^Session timer/)
   await page.getByRole('switch', { name: 'End after a set time' }).click()
   await expect(page.getByRole('group', { name: 'Length' }).getByRole('status')).toHaveText('15')
 })
