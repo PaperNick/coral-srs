@@ -299,6 +299,40 @@ describe('API - vocab, lesson, review flow', () => {
   })
 })
 
+describe('API - practice answers', () => {
+  it('grades the reading by default and the meaning when the card asks it', async () => {
+    const items = await get(`/api/practice/items?dataset=${srsDataset.id}&limit=5`)
+    const word: Card = items.body.items.find((i: Card) => i.meanings.length && i.readings.length)
+    assert.ok(word)
+
+    const reading = await post('/api/practice/answer', {
+      item_id: word.id,
+      input: word.readings[0],
+    })
+    assert.equal(reading.body.correct, true)
+    const wrongKind = await post('/api/practice/answer', {
+      item_id: word.id,
+      input: word.meanings[0],
+    })
+    assert.equal(wrongKind.body.correct, false)
+
+    const meaning = await post('/api/practice/answer', {
+      item_id: word.id,
+      input: word.meanings[0],
+      question_type: 'meaning',
+    })
+    assert.equal(meaning.body.correct, true)
+    assert.deepEqual(meaning.body.accepted, word.meanings)
+
+    const bad = await post('/api/practice/answer', {
+      item_id: word.id,
+      input: 'x',
+      question_type: 'nonsense',
+    })
+    assert.equal(bad.status, 400)
+  })
+})
+
 describe('API - self-grade cards (nothing to type)', () => {
   it('review asks a self-grade question and grades accept/reject', async () => {
     const seenDataset = datasets.find(d => d.id === 'seen')

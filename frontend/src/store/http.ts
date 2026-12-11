@@ -110,10 +110,14 @@ export class HttpStore implements Store {
     return request<ItemsResponse>(`/api/practice/items?${params}`)
   }
 
-  practiceAnswer(itemId: number, input: string): Promise<PracticeAnswerResponse> {
+  practiceAnswer(
+    itemId: number,
+    input: string,
+    questionType?: QuestionType
+  ): Promise<PracticeAnswerResponse> {
     return request<PracticeAnswerResponse>(
       '/api/practice/answer',
-      jsonRequest('POST', { item_id: itemId, input })
+      jsonRequest('POST', { item_id: itemId, input, question_type: questionType })
     )
   }
 

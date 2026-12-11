@@ -11,7 +11,7 @@ const Img = styled.img`
 
 /** Pose names match `pippy-<name>.svg`; a pose arrives with the first screen that uses it. */
 export type PippyPose =
-  'wave' | 'curious' | 'happy' | 'anchor' | 'study' | 'wink' | 'wow' | 'sleepy' | 'oops'
+  'wave' | 'curious' | 'happy' | 'anchor' | 'study' | 'wink' | 'wow' | 'sleepy' | 'oops' | 'bud'
 
 const files = import.meta.glob('../../assets/brand/pippy*.svg', {
   eager: true,
@@ -23,11 +23,12 @@ function poseUrl(pose: PippyPose): string {
   return files[`../../assets/brand/pippy-${pose}.svg`]
 }
 
+/**
+ * `size` is width in px; `alt` is empty by default so decorative Pippy is skipped by screen readers.
+ */
 export interface PippyProps {
   pose: PippyPose
-  /** Width in px; height follows. */
   size?: number
-  /** Spoken description. Leave empty (the default) when Pippy only decorates the screen. */
   label?: string
   className?: string
   style?: CSSProperties

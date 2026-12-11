@@ -1,14 +1,19 @@
 import { formatAccuracy, formatClock } from './format'
+import { expandSteps } from './session'
+import { shuffle, spreadApart } from './shuffle'
 import type { SessionMinutes } from './timer'
+import type { Card, PracticeFocus, ReviewCard } from '@shared/types'
 
+/**
+ * Practice counts: `run` is the current right-in-a-row streak, `best` the best one,
+ * and `runBeforeMiss` keeps the streak a miss cut so "I was right" can restore it.
+ */
 export interface PracticeTally {
   answered: number
   correct: number
   wrong: number
-  /** Answers in a row. */
   run: number
   best: number
-  /** The run a miss cut short, so "I was right" can give it back. */
   runBeforeMiss: number
 }
 
@@ -48,9 +53,12 @@ export function tallyOverride(tally: PracticeTally): PracticeTally {
   }
 }
 
+/**
+ * `timeUp` and `round` pick the ending; the rest are the stats shown on the summary.
+ */
 export interface PracticeSummaryData {
-  /** Set when the session timer ended the practice. */
   timeUp?: { minutes: SessionMinutes }
+  round?: { size: number }
   answered: number
   right: number
   notYet: number
@@ -62,10 +70,12 @@ export interface PracticeSummaryData {
 export function practiceSummary(
   tally: PracticeTally,
   elapsedMs: number,
-  timeUp?: { minutes: SessionMinutes }
+  timeUp?: { minutes: SessionMinutes },
+  round?: { size: number }
 ): PracticeSummaryData {
   return {
     timeUp,
+    round,
     answered: tally.answered,
     right: tally.correct,
     notYet: tally.wrong,
@@ -75,3 +85,21 @@ export function practiceSummary(
     time: formatClock(timeUp ? timeUp.minutes * 60 : elapsedMs / 1000),
   }
 }
+
+/**
+ * The cards practice asks for some items: a meaning card and a reading card per item, as in a
+ * review, then only the ones `focus` wants. A card with nothing to type is always kept.
+ */
+export function practiceSteps(items: Card[], focus: PracticeFocus): ReviewCard[] {
+  return expandSteps(items).filter(
+    step => focus === 'both' || step.question_type === focus || step.question_type === 'self-grade'
+  )
+}
+
+/** The cards in a random order where an item's two cards are never next to each other. */
+export function arrangeSteps(steps: ReviewCard[]): ReviewCard[] {
+  return spreadApart(shuffle(steps), (a, b) => a.id === b.id)
+}
+
+/** What makes a card count once in a round: the item and the question. */
+export const stepKey = (step: ReviewCard): string => `${step.id}:${step.question_type}`

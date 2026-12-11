@@ -1,0 +1,34 @@
+[
+  {
+    "type": "character",
+    "characters": "日",
+    "readings": ["nichi"],
+    "meanings": ["Sun", "Day"],
+    "level": 1,
+    "audio": null
+  },
+  {
+    "type": "character",
+    "characters": "月",
+    "readings": ["getsu"],
+    "meanings": ["Moon", "Month"],
+    "level": 1,
+    "audio": null
+  },
+  {
+    "type": "character",
+    "characters": "火",
+    "readings": ["ka"],
+    "meanings": ["Fire"],
+    "level": 1,
+    "audio": null
+  },
+  {
+    "type": "character",
+    "characters": "水",
+    "readings": ["sui"],
+    "meanings": ["Water"],
+    "level": 1,
+    "audio": null
+  }
+]

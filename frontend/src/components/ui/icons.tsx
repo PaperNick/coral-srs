@@ -7,6 +7,7 @@ import {
   Clock,
   CornerDownLeft,
   Eye,
+  Flag,
   Keyboard,
   Pause,
   Pencil,
@@ -108,12 +109,12 @@ export const IconNotYet = wrap(RotateCcw)
 export const IconListen = wrap(Volume2)
 export const IconMute = wrap(VolumeX)
 export const IconEnter = wrap(CornerDownLeft)
-export const IconSettings = wrap(Settings)
 export const IconEdit = wrap(Pencil)
-export const IconType = wrap(Keyboard)
+export const IconSettings = wrap(Settings)
 export const IconLearn = wrap(BookOpen)
 export const IconReview = wrap(Waves)
 export const IconPractice = wrap(PenLine)
+export const IconType = wrap(Keyboard)
 export const IconAdd = wrap(Plus)
 export const IconDelete = wrap(Trash2)
 export const IconUndo = wrap(Undo2)
@@ -121,3 +122,4 @@ export const IconNext = wrap(ChevronRight)
 export const IconDown = wrap(ChevronDown)
 export const IconTime = wrap(Clock)
 export const IconPause = wrap(Pause)
+export const IconRound = wrap(Flag)

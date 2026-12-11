@@ -107,26 +107,27 @@ const RunIcon = styled(IconRun)`
   }
 `
 
+/**
+ * `count` is a number or a round's done/total; `clock` adds a timer segment; `compact` hides labels.
+ */
 export interface TallyProps {
-  /** Right answers (each one a coral bud: another layer). */
   right: number
   notYet: number
-  /** Answers in a row. Highlights from 5. */
   run: number
-  /** Cards answered (`#12`). */
-  count: number
-  /** The session clock, as one more segment. */
+  count: number | { done: number; total: number }
   clock?: { seconds: number; state: TimerState; onToggle?: () => void }
+  compact?: boolean
 }
 
 /**
  * The practice tally, one calm capsule: coral buds (right), ↺ (not yet), a wave (in a row),
  * the card count, and the optional clock. Sun stays reserved for reef words.
  */
-export function Tally({ right, notYet, run, count, clock }: TallyProps) {
+export function Tally({ right, notYet, run, count, clock, compact = false }: TallyProps) {
+  const counted = typeof count === 'number' ? `#${count}` : `${count.done}/${count.total}`
   return (
     <Capsule
-      $compact={Boolean(clock)}
+      $compact={compact || Boolean(clock)}
       role="group"
       aria-label={`${right} right, ${notYet} not yet, ${run} in a row${
         clock ? `, ${timerLabel(clock.state, clock.seconds)}` : ''
@@ -147,7 +148,7 @@ export function Tally({ right, notYet, run, count, clock }: TallyProps) {
         {run}
         <small>in a row</small>
       </Seg>
-      <Seg style={{ color: 'var(--color-text-secondary)', fontSize: 15 }}>#{count}</Seg>
+      <Seg style={{ color: 'var(--color-text-secondary)', fontSize: 15 }}>{counted}</Seg>
       {clock && (
         <Seg
           as="button"
