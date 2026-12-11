@@ -104,7 +104,7 @@ export function GradeButtons({ variant, onMissed, onGot, chosen }: GradeButtonsP
         onClick={onMissed}
       >
         <IconNotYet />
-        Not yet <Kbd>{shortcutLabel(SHORTCUTS.missedIt)}</Kbd>
+        Not yet <Kbd>{shortcutLabel(SHORTCUTS.notYet)}</Kbd>
       </Btn>
       <Btn
         type="button"

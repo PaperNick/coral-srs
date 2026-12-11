@@ -84,7 +84,7 @@ npm run test:watch
 
 ## Modes
 
-Cards with no `readings` and no `meanings` are **self-graded**: instead of an input field, the card shows **Missed it** / **Got it** buttons so you decide whether you recalled it.
+Cards with no `readings` and no `meanings` are **self-graded**: instead of an input field, the card shows **Not yet** / **Got it** buttons so you decide whether you recalled it.
 
 ## Configuration
 
@@ -97,7 +97,7 @@ Keyboard shortcuts are centralized in `src/shortcuts.ts` and can be rebound with
 | Shortcut               | Default | Env override              |
 | ---------------------- | ------- | ------------------------- |
 | Expand details         | `e`     | `VITE_KEY_EXPAND_DETAILS` |
-| Missed it              | `1`     | `VITE_KEY_MISSED_IT`      |
+| Not yet                | `1`     | `VITE_KEY_NOT_YET`        |
 | Got it                 | `2`     | `VITE_KEY_GOT_IT`         |
 | Submit / Reveal / Next | `Enter` | - (not configurable)      |
 

@@ -54,23 +54,23 @@ npm test
 
 ## How the SRS works
 
-Words progress through stages - `Apprentice I..IV - Guru I/II - Master - Enlightened - Burned`.
+Words progress through `Step 1` to `Step 8`, then become reef words.
 
-A correct answer advances one stage and schedules the next review; a wrong answer drops the word back to `Apprentice I`. Practice items are excluded from SRS stages.
+A right answer advances one step and schedules the next review; a not-yet answer drops the word back to `Step 1`. Practice items are excluded from SRS steps.
 
 ## Grading
 
 A typed answer is graded as **correct if it is at least 80% similar** (by Levenshtein edit distance) to an accepted answer - exact and case-insensitive matches always pass.
 
-Meaning answers compare the typed answer against each stored `meanings[]` entry as a full-string match, dropping common stopwords (`a`/`the`/`in`/`to`/etc.) and ignoring punctuation/case - so `middle` matches *In the middle* - while rejecting bare stopwords.
+Meaning answers compare the typed answer against each stored `meanings[]` entry as a full-string match, dropping common stopwords (`a`/`the`/`in`/`to`/etc.) and ignoring punctuation/case - so `middle` matches _In the middle_ - while rejecting bare stopwords.
 
-Cards with no `readings` and no `meanings` are **self-graded**: the review answer endpoint takes a `recalled` flag (true = "Got it", false = "Missed it") instead of a typed input, and the user's accept/reject decision drives the SRS stage change.
+Cards with no `readings` and no `meanings` are **self-graded**: the review answer endpoint takes a `recalled` flag (true = "Got it", false = "Not yet") instead of a typed input, and the user's accept/reject decision drives the SRS stage change.
 
 ## API
 
-| Method | Route                  | Description                                        |
-| ------ | ---------------------- | -------------------------------------------------- |
-| POST   | `/api/practice/answer` | Grade a practice answer (no SRS state)             |
-| POST   | `/api/lesson/complete`| Mark lesson words as learned                       |
-| POST   | `/api/review/answer`  | Grade a review answer (feedback only)              |
-| POST   | `/api/review/schedule`| Advance/reset an item's SRS stage after a review   |
+| Method | Route                  | Description                                         |
+| ------ | ---------------------- | --------------------------------------------------- |
+| POST   | `/api/practice/answer` | Grade a practice answer (no SRS state)              |
+| POST   | `/api/lesson/complete` | Mark lesson words as learned                        |
+| POST   | `/api/review/answer`   | Grade a review answer (feedback only)               |
+| POST   | `/api/review/schedule` | Advance/reset an item's SRS stage after a review    |

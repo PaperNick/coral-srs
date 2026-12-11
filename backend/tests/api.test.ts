@@ -295,7 +295,7 @@ describe('API - vocab, lesson, review flow', () => {
     const scheduled = await post('/api/review/schedule', { item_id: first.id, correct: true })
     assert.equal(scheduled.status, 200)
     assert.equal(scheduled.body.item.srs_stage, 1)
-    assert.equal(scheduled.body.item.stage_name, 'Apprentice II')
+    assert.equal(scheduled.body.item.stage_name, 'Step 2')
   })
 })
 
@@ -310,11 +310,11 @@ describe('API - practice answers', () => {
       input: word.readings[0],
     })
     assert.equal(reading.body.correct, true)
-    const wrongKind = await post('/api/practice/answer', {
+    const meaningAnswer = await post('/api/practice/answer', {
       item_id: word.id,
       input: word.meanings[0],
     })
-    assert.equal(wrongKind.body.correct, false)
+    assert.equal(meaningAnswer.body.correct, false)
 
     const meaning = await post('/api/practice/answer', {
       item_id: word.id,
@@ -368,7 +368,7 @@ describe('API - self-grade cards (nothing to type)', () => {
     assert.equal(acceptScheduled.status, 200)
     assert.ok(acceptScheduled.body.item.srs_stage >= 1)
 
-    // Reject ("missed it") -> graded incorrect, then scheduled to reset.
+    // Reject ("not yet") -> graded incorrect, then scheduled to reset.
     const other: Card = review.body.due.find((d: Card) => d.id !== due.id)
     const reject = await post('/api/review/answer', {
       item_id: other.id,
@@ -424,7 +424,7 @@ describe('API - two-part review staging', () => {
     assert.equal(scheduled.body.item.srs_stage, before + 1)
   })
 
-  it('resets an item to Apprentice I when the client reports a miss', async () => {
+  it('resets an item to Step 1 when the client reports a miss', async () => {
     const review = await get(`/api/review/start?dataset=${srsDataset.id}&limit=20`)
     const due: Card = review.body.due.find(
       (d: Card) => d.readings.length > 0 && d.meanings.length > 0
@@ -434,19 +434,19 @@ describe('API - two-part review staging', () => {
     // Advance it first so the reset (non-zero -> zero) is observable.
     await post('/api/review/schedule', { item_id: due.id, correct: true })
 
-    // A wrong reading answer is graded incorrect; the client then schedules a reset.
-    const wrong = await post('/api/review/answer', {
+    // A not-yet reading answer is graded incorrect; the client then schedules a reset.
+    const notYet = await post('/api/review/answer', {
       item_id: due.id,
       input: 'zzzzzz',
       question_type: 'reading',
     })
-    assert.equal(wrong.status, 200)
-    assert.equal(wrong.body.correct, false)
+    assert.equal(notYet.status, 200)
+    assert.equal(notYet.body.correct, false)
 
     const scheduled = await post('/api/review/schedule', { item_id: due.id, correct: false })
     assert.equal(scheduled.status, 200)
     assert.equal(scheduled.body.item.srs_stage, 0)
-    assert.equal(scheduled.body.item.stage_name, 'Apprentice I')
+    assert.equal(scheduled.body.item.stage_name, 'Step 1')
   })
 })
 
@@ -464,7 +464,7 @@ describe('API - saving review steps', () => {
     const ladder = before.body.stages.map(asInput)
 
     const added = await send('PUT', stepsUrl(), {
-      steps: [...ladder, { name: 'Test Stage', interval: '30d', color: 'blue' }],
+      steps: [...ladder, { name: 'Test Stage', interval: '30d', color: 'sea' }],
     })
     assert.equal(added.status, 200)
     assert.equal(added.body.stages.length, ladder.length + 1)

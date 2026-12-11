@@ -372,7 +372,7 @@ test('alphabet practice: grading, tally, input clears, Enter advances, stop', as
   await expect(page.getByRole('textbox', { name: 'Type the reading' })).toHaveValue('')
   expect((await shownWord(page)).length).toBeGreaterThan(0)
 
-  // Wrong answer -> Peach strip, miss tallied, run resets
+  // Not-yet answer -> Peach strip, miss tallied, run resets
   await answerPractice(page, 'zzzzzz')
   await expect(page.getByRole('status')).toContainText('Not yet. Let’s anchor it.')
   await expect(tally(page)).toHaveAccessibleName('1 right, 1 not yet, 0 in a row')
@@ -588,7 +588,7 @@ test('practice: finishing shows a session summary with stats', async ({ page }) 
   await expect(page.getByRole('button', { name: /go to the shore/i })).toBeVisible()
 })
 
-test('practice: Mark Correct overrides a wrong answer when enabled', async ({ page }) => {
+test('practice: Mark Correct overrides a not-yet answer when enabled', async ({ page }) => {
   await page.addInitScript((key: string) => {
     ;(globalThis as { localStorage: Storage }).localStorage.setItem(key, 'on')
   }, 'coralsrs-mark-correct')
@@ -599,7 +599,7 @@ test('practice: Mark Correct overrides a wrong answer when enabled', async ({ pa
     .first()
     .click()
 
-  // Type a deliberately wrong answer so the card is graded not yet.
+  // Type a deliberately different answer so the card is graded not yet.
   await answerPractice(page, 'zzzzzz')
   await expect(page.getByRole('status')).toContainText('Not yet')
 

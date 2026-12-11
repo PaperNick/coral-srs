@@ -16,14 +16,14 @@ const DAY = 24 * HOUR
 const WEEK = 7 * DAY
 
 const DEFAULT_STAGES: readonly SrsSeedStage[] = Object.freeze([
-  { name: 'Apprentice I', interval: 1 * HOUR, color: 'purple' },
-  { name: 'Apprentice II', interval: 4 * HOUR, color: 'purple' },
-  { name: 'Apprentice III', interval: 8 * HOUR, color: 'purple' },
-  { name: 'Apprentice IV', interval: 1 * DAY, color: 'purple' },
-  { name: 'Guru I', interval: 2 * DAY, color: 'gold' },
-  { name: 'Guru II', interval: 5 * DAY, color: 'gold' },
-  { name: 'Master', interval: 10 * DAY, color: 'blue' },
-  { name: 'Enlightened', interval: 20 * DAY, color: 'teal' },
+  { name: 'Step 1', interval: 1 * HOUR, color: 'ink' },
+  { name: 'Step 2', interval: 4 * HOUR, color: 'ink' },
+  { name: 'Step 3', interval: 8 * HOUR, color: 'ink' },
+  { name: 'Step 4', interval: 1 * DAY, color: 'ink' },
+  { name: 'Step 5', interval: 2 * DAY, color: 'sun' },
+  { name: 'Step 6', interval: 5 * DAY, color: 'sun' },
+  { name: 'Step 7', interval: 10 * DAY, color: 'sea' },
+  { name: 'Step 8', interval: 20 * DAY, color: 'foam' },
 ])
 
 /** Seed used when a dataset omits `srs` or declares no stages. */
@@ -32,7 +32,7 @@ export const DEFAULT_SRS_SEED: SrsSeedConfig = Object.freeze({
   lapseResetPosition: 0,
   lapseDelay: 10 * MINUTE,
   newLabel: 'New',
-  burnedLabel: 'Burned',
+  reefLabel: 'Reef words',
 })
 
 type DurationUnit = 'ms' | 's' | 'm' | 'h' | 'd' | 'w'
@@ -59,12 +59,12 @@ const FORMAT_UNITS: ReadonlyArray<readonly [DurationUnit, number]> = [
 
 /** Colors a stage may use; also the order shown in the stage editor. */
 export const SRS_STAGE_COLORS: readonly SrsStageColor[] = [
-  'purple',
-  'blue',
-  'teal',
-  'gold',
-  'orange',
-  'red',
+  'ink',
+  'sea',
+  'foam',
+  'sun',
+  'coral',
+  'clay',
 ]
 
 const STAGE_COLORS: ReadonlySet<string> = new Set(SRS_STAGE_COLORS)
@@ -133,7 +133,7 @@ export function resolveSeedConfig(config?: DatasetSrsConfig): SrsSeedConfig {
     lapseResetPosition: resetPosition,
     lapseDelay: parseDuration(config.lapse?.delay ?? '10m'),
     newLabel: resolveLabel(config.labels?.new, DEFAULT_SRS_SEED.newLabel),
-    burnedLabel: resolveLabel(config.labels?.burned, DEFAULT_SRS_SEED.burnedLabel),
+    reefLabel: resolveLabel(config.labels?.reef, DEFAULT_SRS_SEED.reefLabel),
   }
 }
 
@@ -152,13 +152,13 @@ export function defaultSrsConfig(dataset = ''): ResolvedSrsConfig {
     },
     labels: {
       new: DEFAULT_SRS_SEED.newLabel,
-      burned: DEFAULT_SRS_SEED.burnedLabel,
+      reef: DEFAULT_SRS_SEED.reefLabel,
     },
     version: 0,
   }
 }
 
-/** Find a stage by its stable id, ignoring null ids from new/burned items. */
+/** Find a stage by its stable id, ignoring null ids from new/reef items. */
 function findStage(config: ResolvedSrsConfig, stageId: number | null): SrsStage | undefined {
   return stageId === null ? undefined : config.stages.find(stage => stage.id === stageId)
 }
@@ -172,8 +172,8 @@ export function stageName(
   if (state === 'new') {
     return config.labels.new
   }
-  if (state === 'burned') {
-    return config.labels.burned
+  if (state === 'reef') {
+    return config.labels.reef
   }
   return findStage(config, stageId)?.name ?? 'Unknown'
 }
@@ -187,21 +187,21 @@ export function stagePosition(
   if (state === 'new') {
     return -1
   }
-  if (state === 'burned') {
+  if (state === 'reef') {
     return config.stages.length
   }
   return findStage(config, stageId)?.position ?? -1
 }
 
-/** Build the terminal (burned) schedule for a ladder. */
-function burnedSchedule(config: ResolvedSrsConfig): ScheduleResult {
+/** Build the terminal (reef) schedule for a ladder. */
+function reefSchedule(config: ResolvedSrsConfig): ScheduleResult {
   return {
-    state: 'burned',
+    state: 'reef',
     stageId: null,
     stage: config.stages.length,
-    stageName: config.labels.burned,
+    stageName: config.labels.reef,
     availableAt: null,
-    burned: true,
+    reef: true,
   }
 }
 
@@ -213,7 +213,7 @@ function learningSchedule(stage: SrsStage, availableAt: number): ScheduleResult 
     stage: stage.position,
     stageName: stage.name,
     availableAt,
-    burned: false,
+    reef: false,
   }
 }
 
@@ -227,20 +227,20 @@ export function nextSchedule(
   config: ResolvedSrsConfig,
   now = Date.now()
 ): ScheduleResult {
-  if (item.srs_state === 'burned') {
-    return burnedSchedule(config)
+  if (item.srs_state === 'reef') {
+    return reefSchedule(config)
   }
 
   if (!correct) {
     const resetStage = findStage(config, config.lapse.resetTo) ?? config.stages[0]
     return resetStage
       ? learningSchedule(resetStage, now + config.lapse.delay)
-      : burnedSchedule(config)
+      : reefSchedule(config)
   }
 
   const currentIndex = config.stages.findIndex(stage => stage.id === item.srs_stage_id)
   const next = currentIndex >= 0 ? config.stages[currentIndex + 1] : config.stages[0]
-  return next ? learningSchedule(next, now + next.interval) : burnedSchedule(config)
+  return next ? learningSchedule(next, now + next.interval) : reefSchedule(config)
 }
 
 /** Review steps must each wait longer than the one before. Names the first step that breaks this. */

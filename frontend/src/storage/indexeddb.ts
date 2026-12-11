@@ -54,7 +54,7 @@ interface SrsSettingsRow {
   lapse_reset_stage_id: number | null
   lapse_delay: number
   new_label: string
-  burned_label: string
+  reef_label: string
   version: number
 }
 
@@ -161,7 +161,7 @@ function newItemRow(item: NewItem): Omit<StoredItem, 'id'> {
 }
 
 /** Clear an item's schedule and put it into a non-learning state. */
-function clearItemSchedule(item: StoredItem, state: 'new' | 'burned'): StoredItem {
+function clearItemSchedule(item: StoredItem, state: 'new' | 'reef'): StoredItem {
   return {
     ...item,
     srs_state: state,
@@ -205,7 +205,7 @@ function buildSrsConfig(settings: SrsSettingsRow, stages: SrsStageRow[]): Resolv
     },
     labels: {
       new: settings.new_label,
-      burned: settings.burned_label,
+      reef: settings.reef_label,
     },
     version: settings.version,
   }
@@ -396,9 +396,9 @@ export class IndexedDbStorage implements Storage {
       [dataset, 'new', Number.NEGATIVE_INFINITY],
       [dataset, 'new', Number.POSITIVE_INFINITY]
     )
-    const burnedRange = IDBKeyRange.bound(
-      [dataset, 'burned', Number.NEGATIVE_INFINITY],
-      [dataset, 'burned', Number.POSITIVE_INFINITY]
+    const reefRange = IDBKeyRange.bound(
+      [dataset, 'reef', Number.NEGATIVE_INFINITY],
+      [dataset, 'reef', Number.POSITIVE_INFINITY]
     )
     const dueRange = IDBKeyRange.bound(
       [dataset, 'learning', Number.NEGATIVE_INFINITY],
@@ -410,13 +410,13 @@ export class IndexedDbStorage implements Storage {
     )
 
     const newCountRequest = stateLevel.count(newRange)
-    const burnedRequest = stateLevel.count(burnedRange)
+    const reefRequest = stateLevel.count(reefRange)
     const dueRequest = stateAvailable.count(dueRange)
     const stageItemsRequest = stageIndex.getAll(stageRange) as IDBRequest<StoredItem[]>
 
-    const [newCount, burned, due, stageItems] = await Promise.all([
+    const [newCount, reef, due, stageItems] = await Promise.all([
       requestDone(newCountRequest),
-      requestDone(burnedRequest),
+      requestDone(reefRequest),
       requestDone(dueRequest),
       requestDone(stageItemsRequest),
     ])
@@ -431,8 +431,8 @@ export class IndexedDbStorage implements Storage {
       stageCounts.set(stageId, current + 1)
     }
 
-    const total = newCount + burned + stageItems.length
-    return { dataset, total, newCount, burned, due, stageCounts }
+    const total = newCount + reef + stageItems.length
+    return { dataset, total, newCount, reef, due, stageCounts }
   }
 
   async getItem(id: number): Promise<StoredItem | undefined> {
@@ -587,7 +587,7 @@ export class IndexedDbStorage implements Storage {
         lapse_reset_stage_id: ids[seed.lapseResetPosition] ?? ids[0] ?? null,
         lapse_delay: seed.lapseDelay,
         new_label: seed.newLabel,
-        burned_label: seed.burnedLabel,
+        reef_label: seed.reefLabel,
         version: 1,
       }
       transaction.objectStore(DATASET_SRS).put(settings)
@@ -914,8 +914,8 @@ export class IndexedDbStorage implements Storage {
       if (removal.action === 'move') {
         return { ...item, srs_stage_id: removal.targetStageId }
       }
-      if (removal.action === 'burn') {
-        return clearItemSchedule(item, 'burned')
+      if (removal.action === 'reef') {
+        return clearItemSchedule(item, 'reef')
       }
       return clearItemSchedule(item, 'new')
     })

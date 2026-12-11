@@ -14,27 +14,27 @@ interface Paints {
  * vanishes, and Clay flips to Peach.
  */
 const PAINTS: Record<SrsStageColor, { light: Paints; dark: Paints }> = {
-  purple: {
+  ink: {
     light: { bg: paint.ink, fg: paint.shell },
     dark: { bg: paint.shell, fg: paint.ink },
   },
-  blue: {
+  sea: {
     light: { bg: paint.sea, fg: paint.shell },
     dark: { bg: paint.foam, fg: paint.ink },
   },
-  teal: {
+  foam: {
     light: { bg: paint.foam, fg: paint.ink },
     dark: { bg: paint.sea, fg: paint.shell },
   },
-  gold: {
+  sun: {
     light: { bg: paint.sun, fg: paint.ink },
     dark: { bg: paint.sun, fg: paint.ink },
   },
-  orange: {
+  coral: {
     light: { bg: paint.coral, fg: paint.ink },
     dark: { bg: paint.coral, fg: paint.ink },
   },
-  red: {
+  clay: {
     light: { bg: paint.clay, fg: paint.shell },
     dark: { bg: paint.peach, fg: paint.ink },
   },

@@ -8,14 +8,14 @@ const HOUR = 60 * 60 * 1000
 
 const SEED: SrsSeedConfig = {
   stages: [
-    { name: 'One', interval: 1 * HOUR, color: 'purple' },
-    { name: 'Two', interval: 2 * HOUR, color: 'gold' },
-    { name: 'Three', interval: 3 * HOUR, color: 'blue' },
+    { name: 'One', interval: 1 * HOUR, color: 'ink' },
+    { name: 'Two', interval: 2 * HOUR, color: 'sun' },
+    { name: 'Three', interval: 3 * HOUR, color: 'sea' },
   ],
   lapseResetPosition: 0,
   lapseDelay: 10 * 60 * 1000,
   newLabel: 'New',
-  burnedLabel: 'Burned',
+  reefLabel: 'Reef words',
 }
 
 describe('SqliteStorage', () => {
@@ -190,7 +190,7 @@ describe('SqliteStorage', () => {
     await storage.insertItem(
       item('korean', 'future', { ...learning('korean', 1), available_at: 200 })
     )
-    await storage.insertItem(item('korean', 'burned', { srs_state: 'burned' }))
+    await storage.insertItem(item('korean', 'reef', { srs_state: 'reef' }))
     await storage.insertItem(
       item('japanese', 'other', { ...learning('japanese', 0), available_at: 10 })
     )
@@ -200,7 +200,7 @@ describe('SqliteStorage', () => {
     assert.ok(korean)
     assert.equal(korean.total, 4)
     assert.equal(korean.newCount, 1)
-    assert.equal(korean.burned, 1)
+    assert.equal(korean.reef, 1)
     assert.equal(korean.due, 1)
     assert.equal(korean.stageCounts.get(stageId('korean', 0)), 1)
     assert.equal(korean.stageCounts.get(stageId('korean', 1)), 1)
@@ -208,7 +208,7 @@ describe('SqliteStorage', () => {
     const japanese = stats.find(entry => entry.dataset === 'japanese')
     assert.ok(japanese)
     assert.equal(japanese.total, 1)
-    assert.equal(japanese.burned, 0)
+    assert.equal(japanese.reef, 0)
     assert.equal(japanese.due, 1)
     assert.equal(japanese.stageCounts.get(stageId('japanese', 0)), 1)
   })
@@ -218,7 +218,7 @@ describe('SqliteStorage', () => {
     assert.ok(before)
 
     const added = await saveStages('korean', {
-      add: [{ name: 'Four', interval: 4 * HOUR, color: 'blue' }],
+      add: [{ name: 'Four', interval: 4 * HOUR, color: 'sea' }],
     })
     assert.equal(added.stages.length, 4)
     assert.ok(added.version > before.version)
@@ -232,7 +232,7 @@ describe('SqliteStorage', () => {
     const changed = updated.stages.find(stage => stage.id === last.id)
     assert.equal(changed?.name, 'Four (slow)')
     assert.equal(changed?.interval, 8 * HOUR)
-    assert.equal(changed?.color, 'blue')
+    assert.equal(changed?.color, 'sea')
   })
 
   it('applies a mixed set of changes in one version bump', async () => {
@@ -241,7 +241,7 @@ describe('SqliteStorage', () => {
     const after = await saveStages('korean', {
       add: [{ name: 'Four', interval: 4 * HOUR }],
       update: [{ id: stageId('korean', 0), patch: { name: 'One (slow)' } }],
-      remove: [{ id: stageId('korean', 2), removal: { action: 'burn' } }],
+      remove: [{ id: stageId('korean', 2), removal: { action: 'reef' } }],
     })
     assert.equal(after.version, before.version + 1)
     assert.deepEqual(
@@ -278,23 +278,23 @@ describe('SqliteStorage', () => {
     assert.equal((await storage.getItem(first))?.srs_stage_id, stageId('korean', 2))
   })
 
-  it('burns or resets items when a stage is deleted', async () => {
-    const burned = await storage.insertItem(item('korean', 'burn', { ...learning('korean', 1) }))
+  it('turns items into reef words or resets them when a stage is deleted', async () => {
+    const reef = await storage.insertItem(item('korean', 'reef', { ...learning('korean', 1) }))
     const reset = await storage.insertItem(
       item('japanese', 'reset', { ...learning('japanese', 1), available_at: 5 })
     )
 
     await saveStages('korean', {
-      remove: [{ id: stageId('korean', 1), removal: { action: 'burn' } }],
+      remove: [{ id: stageId('korean', 1), removal: { action: 'reef' } }],
     })
     await saveStages('japanese', {
       remove: [{ id: stageId('japanese', 1), removal: { action: 'reset-new' } }],
     })
 
-    const burnedRow = await storage.getItem(burned)
-    assert.equal(burnedRow?.srs_state, 'burned')
-    assert.equal(burnedRow?.srs_stage_id, null)
-    assert.equal(burnedRow?.available_at, null)
+    const reefRow = await storage.getItem(reef)
+    assert.equal(reefRow?.srs_state, 'reef')
+    assert.equal(reefRow?.srs_stage_id, null)
+    assert.equal(reefRow?.available_at, null)
 
     const resetRow = await storage.getItem(reset)
     assert.equal(resetRow?.srs_state, 'new')
@@ -308,22 +308,22 @@ describe('SqliteStorage', () => {
     assert.equal(before.lapse.resetTo, before.stages[0].id)
 
     const after = await saveStages('korean', {
-      remove: [{ id: before.stages[0].id, removal: { action: 'burn' } }],
+      remove: [{ id: before.stages[0].id, removal: { action: 'reef' } }],
     })
     assert.equal(after.lapse.resetTo, before.stages[1].id)
   })
 
   it('rejects deleting the last stage', async () => {
     await saveStages('korean', {
-      remove: [{ id: stageId('korean', 1), removal: { action: 'burn' } }],
+      remove: [{ id: stageId('korean', 1), removal: { action: 'reef' } }],
     })
     await saveStages('korean', {
-      remove: [{ id: stageId('korean', 2), removal: { action: 'burn' } }],
+      remove: [{ id: stageId('korean', 2), removal: { action: 'reef' } }],
     })
     await assert.rejects(
       () =>
         saveStages('korean', {
-          remove: [{ id: stageId('korean', 0), removal: { action: 'burn' } }],
+          remove: [{ id: stageId('korean', 0), removal: { action: 'reef' } }],
         }),
       /last SRS stage/
     )

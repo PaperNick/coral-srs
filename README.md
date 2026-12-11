@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/PaperNick/coral-srs/actions/workflows/ci.yml/badge.svg)](https://github.com/PaperNick/coral-srs/actions)
 
-- **Practice** - Endless, no-SRS stages
+- **Practice** - rounds or endless practice, no SRS stages
 - **SRS** - Lessons + stage-based reviews
 
 ## Demo
@@ -11,9 +11,9 @@
 
 Monorepo with three projects:
 
-- [`backend`](backend)  Express + better-sqlite3 API and SRS scheduler (port `3000`)
-- [`frontend`](frontend)  React + Vite SPA (dev on `5173`; built and served by the backend on `3000`)
-- [`e2e`](e2e)  Playwright end-to-end suite (boots backend + frontend on `3100` / `5174`)
+- [`backend`](backend) Express + better-sqlite3 API and SRS scheduler (port `3000`)
+- [`frontend`](frontend) React + Vite SPA (dev on `5173`; built and served by the backend on `3000`)
+- [`e2e`](e2e) Playwright end-to-end suite (boots backend + frontend on `3100` / `5174`)
 
 ## Support
 
@@ -53,9 +53,11 @@ To start the app in `web` mode:
 ```bash
 npm start
 ```
+
 ```bash
 APP_MODE=web npm start
 ```
+
 ```bash
 npm start -- --mode web
 ```
@@ -67,6 +69,7 @@ Server mode starts the backend and frontend together with SQLite and the REST AP
 ```bash
 APP_MODE=server npm start
 ```
+
 ```bash
 npm start -- --mode server
 ```

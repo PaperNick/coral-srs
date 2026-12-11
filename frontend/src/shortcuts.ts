@@ -18,7 +18,7 @@ function key(name: string, fallback: string): string {
 export const SHORTCUTS = {
   playAudio: key('PLAY_AUDIO', 'p'),
   expandDetails: key('EXPAND_DETAILS', 'e'),
-  missedIt: key('MISSED_IT', '1'),
+  notYet: key('NOT_YET', '1'),
   gotIt: key('GOT_IT', '2'),
   undo: key('UNDO', 'z'),
   submit: 'Enter',

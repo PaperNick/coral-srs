@@ -13,7 +13,7 @@
 /** The kind of content an item represents. */
 export type ItemType = 'character' | 'vocabulary'
 
-/** How a deck behaves: endless practice, or stage-based spaced repetition. */
+/** How a deck behaves: practice rounds, or stage-based spaced repetition. */
 export type DatasetMode = 'practice' | 'srs'
 
 /** How an answer is given: typed in, or checked by the person themselves. */
@@ -34,11 +34,11 @@ export type SessionMode = 'lesson' | 'review'
 /** The UI color theme. */
 export type Theme = 'dark' | 'light' | 'system'
 
-/** Predefined color for an SRS stage in the dashboard. */
-export type SrsStageColor = 'purple' | 'blue' | 'teal' | 'gold' | 'orange' | 'red'
+/** A brand paint used for an SRS stage in the dashboard and editor. */
+export type SrsStageColor = 'ink' | 'sea' | 'foam' | 'sun' | 'coral' | 'clay'
 
 /** Lifecycle state of an item in an SRS dataset. */
-export type SrsState = 'new' | 'learning' | 'burned'
+export type SrsState = 'new' | 'learning' | 'reef'
 
 /** One stage as declared in a dataset's `srs.stages` array. */
 export interface SrsStageConfig {
@@ -57,7 +57,7 @@ export interface DatasetSrsConfig {
   }
   labels?: {
     new?: string
-    burned?: string
+    reef?: string
   }
 }
 
@@ -117,7 +117,7 @@ export interface SrsSeedConfig {
   lapseResetPosition: number
   lapseDelay: number
   newLabel: string
-  burnedLabel: string
+  reefLabel: string
 }
 
 /** Patch for an existing stage; intervals are milliseconds. */
@@ -151,14 +151,14 @@ export interface ResolvedSrsConfig {
   }
   labels: {
     new: string
-    burned: string
+    reef: string
   }
   version: number
 }
 
 /** How items in a deleted stage should be handled. */
 export type SrsStageRemoval =
-  { action: 'move'; targetStageId: number } | { action: 'burn' } | { action: 'reset-new' }
+  { action: 'move'; targetStageId: number } | { action: 'reef' } | { action: 'reset-new' }
 
 /** Counts shown before deleting a stage. */
 export interface SrsStageImpact {
@@ -182,7 +182,7 @@ export interface DatasetSummary extends DatasetConfig {
   new?: number
   learning?: number
   due?: number
-  burned?: number
+  reef?: number
   stages?: StageSummary[]
 }
 
@@ -216,5 +216,5 @@ export interface ScheduleResult {
   stage: number
   stageName: string
   availableAt: number | null
-  burned: boolean
+  reef: boolean
 }

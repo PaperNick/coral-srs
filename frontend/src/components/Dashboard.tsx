@@ -98,7 +98,7 @@ function greetingPose(due: number, newCount: number): PippyPose {
 
 /** 0-100 reef share of all words in the deck. */
 function reefPercent(dataset: DatasetSummary): number {
-  return dataset.total ? Math.round(((dataset.burned ?? 0) / dataset.total) * 100) : 0
+  return dataset.total ? Math.round(((dataset.reef ?? 0) / dataset.total) * 100) : 0
 }
 
 function deckGlyph(dataset: DatasetSummary): string {
@@ -215,7 +215,7 @@ function DeckDetails({
   onEditStages,
   reviewLimit,
 }: DeckDetailsProps) {
-  const reef = dataset.burned ?? 0
+  const reef = dataset.reef ?? 0
   const learning = dataset.learning ?? 0
   const due = dataset.due ?? 0
   const newCount = dataset.new ?? 0
@@ -326,7 +326,7 @@ function SrsDeck({
       <DeckProgress
         deckName={dataset.name}
         total={dataset.total}
-        reef={dataset.burned ?? 0}
+        reef={dataset.reef ?? 0}
         learning={dataset.learning ?? 0}
         growKey={`card:${dataset.id}`}
         onOpen={onOpenDetails}
@@ -334,7 +334,7 @@ function SrsDeck({
       <Gap />
       <StepBuckets
         buckets={bucketsOf(dataset)}
-        reef={dataset.burned ?? 0}
+        reef={dataset.reef ?? 0}
         deckName={dataset.name}
         onEdit={() => onEditStages(dataset.id)}
       />

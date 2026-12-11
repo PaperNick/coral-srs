@@ -244,7 +244,7 @@ export function describeRemoval(state: StepsState, id: number, words: number): s
       const target = state.steps.findIndex(step => step.id === removal.targetStageId) + 1
       return `Removed · ${noun} ${words === 1 ? 'moves' : 'move'} to step ${target}`
     }
-    case 'burn':
+    case 'reef':
       return `Removed · ${noun} ${words === 1 ? 'becomes a reef word' : 'become reef words'}`
     case 'reset-new':
       return `Removed · ${noun} ${words === 1 ? 'starts' : 'start'} over`

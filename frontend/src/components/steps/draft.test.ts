@@ -22,13 +22,13 @@ const CONFIG: ResolvedSrsConfig = {
   dataset: 'words',
   version: 1,
   stages: [
-    { id: 11, position: 0, name: 'One', interval: HOUR, color: 'purple' },
-    { id: 12, position: 1, name: 'Two', interval: 4 * HOUR, color: 'purple' },
+    { id: 11, position: 0, name: 'One', interval: HOUR, color: 'ink' },
+    { id: 12, position: 1, name: 'Two', interval: 4 * HOUR, color: 'ink' },
     { id: 13, position: 2, name: 'Three', interval: 8 * HOUR },
-    { id: 14, position: 3, name: 'Four', interval: DAY, color: 'gold' },
+    { id: 14, position: 3, name: 'Four', interval: DAY, color: 'sun' },
   ],
   lapse: { resetTo: 11, delay: 600000 },
-  labels: { new: 'New', burned: 'Burned' },
+  labels: { new: 'New', reef: 'Reef words' },
 }
 
 const start = (): StepsState => initialSteps(CONFIG)
@@ -72,8 +72,8 @@ describe('stepsReducer', () => {
   })
 
   it('removes a stored step with its words plan, and restores it', () => {
-    let state = stepsReducer(start(), { type: 'remove', id: 12, removal: { action: 'burn' } })
-    expect(state.removals[12]).toEqual({ action: 'burn' })
+    let state = stepsReducer(start(), { type: 'remove', id: 12, removal: { action: 'reef' } })
+    expect(state.removals[12]).toEqual({ action: 'reef' })
     expect(keptSteps(state).map(step => step.id)).toEqual([11, 13, 14])
     expect(state.steps).toHaveLength(4)
     state = stepsReducer(state, { type: 'restore', id: 12 })
@@ -116,7 +116,7 @@ describe('newStep', () => {
   })
 
   it('skips a removed last step when it looks for the step before', () => {
-    const state = stepsReducer(start(), { type: 'remove', id: 14, removal: { action: 'burn' } })
+    const state = stepsReducer(start(), { type: 'remove', id: 14, removal: { action: 'reef' } })
     const step = newStep('new-0', state)
     expect(step.name).toBe('Step 4')
     expect(step.interval).toEqual({ amount: 16, unit: 'hours' })
@@ -128,7 +128,7 @@ describe('problems', () => {
     let state = stepsReducer(start(), { type: 'edit', key: 'step-12', edit: { name: '  ' } })
     expect(nameProblem(state.steps[1])).toBe('Give this step a name.')
     expect(problemCount(state)).toBe(1)
-    state = stepsReducer(state, { type: 'remove', id: 12, removal: { action: 'burn' } })
+    state = stepsReducer(state, { type: 'remove', id: 12, removal: { action: 'reef' } })
     expect(problemCount(state)).toBe(0)
   })
 
@@ -184,7 +184,7 @@ describe('problems', () => {
       edit: { interval: { amount: 2, unit: 'hours' } },
     })
     expect(orderProblem(state, state.steps[3])?.number).toBe(3)
-    state = stepsReducer(state, { type: 'remove', id: 13, removal: { action: 'burn' } })
+    state = stepsReducer(state, { type: 'remove', id: 13, removal: { action: 'reef' } })
     state = stepsReducer(state, {
       type: 'edit',
       key: 'step-14',
@@ -222,7 +222,7 @@ describe('describeChanges', () => {
     const added = stepsReducer(start(), { type: 'add', step: newStep('new-0', start()) })
     expect(describeChanges(CONFIG, added)).toEqual({ label: '1 change', detail: 'new step' })
 
-    const removed = stepsReducer(start(), { type: 'remove', id: 12, removal: { action: 'burn' } })
+    const removed = stepsReducer(start(), { type: 'remove', id: 12, removal: { action: 'reef' } })
     expect(describeChanges(CONFIG, removed)).toEqual({
       label: '1 change',
       detail: 'step 2 removed',
@@ -230,7 +230,7 @@ describe('describeChanges', () => {
   })
 
   it('counts several changes by kind', () => {
-    let state = stepsReducer(start(), { type: 'remove', id: 12, removal: { action: 'burn' } })
+    let state = stepsReducer(start(), { type: 'remove', id: 12, removal: { action: 'reef' } })
     state = stepsReducer(state, { type: 'edit', key: 'step-13', edit: { name: 'Third' } })
     state = stepsReducer(state, { type: 'add', step: newStep('new-0', state) })
     expect(describeChanges(CONFIG, state)).toEqual({
@@ -257,8 +257,8 @@ describe('describeRemoval', () => {
     expect(describeRemoval(move, 12, 1)).toBe('Removed · 1 word moves to step 3')
     expect(describeRemoval(move, 12, 0)).toBe('Removed')
 
-    const burn = stepsReducer(start(), { type: 'remove', id: 12, removal: { action: 'burn' } })
-    expect(describeRemoval(burn, 12, 4)).toBe('Removed · 4 words become reef words')
+    const reef = stepsReducer(start(), { type: 'remove', id: 12, removal: { action: 'reef' } })
+    expect(describeRemoval(reef, 12, 4)).toBe('Removed · 4 words become reef words')
 
     const reset = stepsReducer(start(), {
       type: 'remove',
@@ -273,10 +273,10 @@ describe('saveRequest', () => {
   it('is the whole ladder in order, as the API reads it', () => {
     expect(saveRequest(start())).toEqual({
       steps: [
-        { id: 11, name: 'One', interval: '1h', color: 'purple' },
-        { id: 12, name: 'Two', interval: '4h', color: 'purple' },
+        { id: 11, name: 'One', interval: '1h', color: 'ink' },
+        { id: 12, name: 'Two', interval: '4h', color: 'ink' },
         { id: 13, name: 'Three', interval: '8h', color: null },
-        { id: 14, name: 'Four', interval: '1d', color: 'gold' },
+        { id: 14, name: 'Four', interval: '1d', color: 'sun' },
       ],
       removals: {},
     })
@@ -286,13 +286,13 @@ describe('saveRequest', () => {
     let state = stepsReducer(start(), {
       type: 'edit',
       key: 'step-13',
-      edit: { name: ' Third ', interval: { amount: 12, unit: 'hours' }, color: 'blue' },
+      edit: { name: ' Third ', interval: { amount: 12, unit: 'hours' }, color: 'sea' },
     })
     state = stepsReducer(state, { type: 'add', step: newStep('new-0', state) })
-    state = stepsReducer(state, { type: 'edit', key: 'new-0', edit: { color: 'teal' } })
+    state = stepsReducer(state, { type: 'edit', key: 'new-0', edit: { color: 'foam' } })
     const { steps } = saveRequest(state)
-    expect(steps[2]).toEqual({ id: 13, name: 'Third', interval: '12h', color: 'blue' })
-    expect(steps[4]).toEqual({ name: 'Step 5', interval: '2d', color: 'teal' })
+    expect(steps[2]).toEqual({ id: 13, name: 'Third', interval: '12h', color: 'sea' })
+    expect(steps[4]).toEqual({ name: 'Step 5', interval: '2d', color: 'foam' })
     expect('id' in steps[4]).toBe(false)
   })
 
@@ -309,7 +309,7 @@ describe('saveRequest', () => {
 
   it('does not send the edits of a step that is going away', () => {
     let state = stepsReducer(start(), { type: 'edit', key: 'step-12', edit: { name: 'Gone' } })
-    state = stepsReducer(state, { type: 'remove', id: 12, removal: { action: 'burn' } })
+    state = stepsReducer(state, { type: 'remove', id: 12, removal: { action: 'reef' } })
     expect(JSON.stringify(saveRequest(state).steps)).not.toContain('Gone')
   })
 })

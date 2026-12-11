@@ -11,7 +11,7 @@ import { CardBody } from './StepRail'
 type Choice = SrsStageRemoval['action']
 
 /**
- * `label` reads like "3 · Apprentice III · 8 hours".
+ * `label` reads like "3 · Step 3 · 8 hours".
  */
 export interface MoveTarget {
   id: number
@@ -69,7 +69,7 @@ export function DeleteStepPanel({
   onDelete,
 }: DeleteStepPanelProps) {
   const canMove = targets.length > 0
-  const [choice, setChoice] = useState<Choice>(canMove ? 'move' : 'burn')
+  const [choice, setChoice] = useState<Choice>(canMove ? 'move' : 'reef')
   const [targetId, setTargetId] = useState(defaultTargetId ?? targets[0]?.id ?? 0)
 
   const confirm = () => {
@@ -104,10 +104,10 @@ export function DeleteStepPanel({
           </Pick>
         )}
         <ChoiceCard
-          selected={choice === 'burn'}
+          selected={choice === 'reef'}
           label="Make them reef words"
           description="Learned for good; no more reviews."
-          onClick={() => setChoice('burn')}
+          onClick={() => setChoice('reef')}
         />
         <ChoiceCard
           selected={choice === 'reset-new'}

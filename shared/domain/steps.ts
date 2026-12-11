@@ -8,7 +8,7 @@ import type {
   SrsStepsSaveRequest,
 } from '../types'
 
-const REMOVAL_ACTIONS = new Set<SrsStageRemoval['action']>(['move', 'burn', 'reset-new'])
+const REMOVAL_ACTIONS = new Set<SrsStageRemoval['action']>(['move', 'reef', 'reset-new'])
 
 export type StepsSavePlan = SrsStageChanges
 
