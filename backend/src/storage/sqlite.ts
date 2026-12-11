@@ -77,7 +77,7 @@ interface SrsSettingsRow {
   lapse_reset_stage_id: number | null
   lapse_delay: number
   new_label: string
-  burned_label: string
+  reef_label: string
   version: number
 }
 
@@ -124,7 +124,7 @@ export class SqliteStorage implements Storage {
         lapse_reset_stage_id INTEGER REFERENCES srs_stages(id) ON DELETE SET NULL,
         lapse_delay          INTEGER NOT NULL,
         new_label            TEXT    NOT NULL,
-        burned_label         TEXT    NOT NULL,
+        reef_label         TEXT    NOT NULL,
         version              INTEGER NOT NULL DEFAULT 0
       );
 
@@ -250,7 +250,7 @@ export class SqliteStorage implements Storage {
           dataset: row.dataset,
           total: 0,
           newCount: 0,
-          burned: 0,
+          reef: 0,
           due: 0,
           stageCounts: new Map(),
         }
@@ -261,8 +261,8 @@ export class SqliteStorage implements Storage {
       entry.total += count
       if (row.srs_state === 'new') {
         entry.newCount += count
-      } else if (row.srs_state === 'burned') {
-        entry.burned += count
+      } else if (row.srs_state === 'reef') {
+        entry.reef += count
       } else if (row.srs_state === 'learning' && row.srs_stage_id !== null) {
         entry.stageCounts.set(
           row.srs_stage_id,
@@ -353,9 +353,9 @@ export class SqliteStorage implements Storage {
       const resetId = stageIds[seed.lapseResetPosition] ?? stageIds[0] ?? null
       this.statement(
         `INSERT INTO dataset_srs
-          (dataset, lapse_reset_stage_id, lapse_delay, new_label, burned_label, version)
+          (dataset, lapse_reset_stage_id, lapse_delay, new_label, reef_label, version)
          VALUES (?, ?, ?, ?, ?, 1)`
-      ).run(dataset, resetId, seed.lapseDelay, seed.newLabel, seed.burnedLabel)
+      ).run(dataset, resetId, seed.lapseDelay, seed.newLabel, seed.reefLabel)
 
       return this.requireSrsConfigSync(dataset)
     })
@@ -562,7 +562,7 @@ export class SqliteStorage implements Storage {
       },
       labels: {
         new: settings.new_label,
-        burned: settings.burned_label,
+        reef: settings.reef_label,
       },
       version: settings.version,
     }
@@ -624,10 +624,10 @@ export class SqliteStorage implements Storage {
         `UPDATE items SET srs_stage_id = ?
          WHERE dataset = ? AND srs_state = 'learning' AND srs_stage_id = ?`
       ).run(target.id, dataset, stageId)
-    } else if (removal.action === 'burn') {
+    } else if (removal.action === 'reef') {
       this.statement(
         `UPDATE items
-         SET srs_state = 'burned', srs_stage_id = NULL, available_at = NULL
+         SET srs_state = 'reef', srs_stage_id = NULL, available_at = NULL
          WHERE dataset = ? AND srs_state = 'learning' AND srs_stage_id = ?`
       ).run(dataset, stageId)
     } else {

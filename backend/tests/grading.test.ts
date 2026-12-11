@@ -28,7 +28,7 @@ describe('grade (reading) - used by alphabet practice', () => {
     const r = grade('gadaa', mkItem('가다', [], ['gada']))
     assert.equal(Array.isArray(r) ? false : r.correct, true)
   })
-  it('rejects a wrong reading', () => {
+  it('rejects a different reading', () => {
     const r = grade('zzz', mkItem('가다', [], ['gada']))
     assert.equal(Array.isArray(r) ? false : r.correct, false)
   })
@@ -90,7 +90,7 @@ describe('gradeQuestion - meaning', () => {
     const r = gradeQuestion(mkItem('가다', ['To go'], ['gada']), 'go', 'meaning')
     assert.equal(r.correct, true)
   })
-  it('rejects a wrong meaning', () => {
+  it('rejects a different meaning', () => {
     assert.equal(gradeQuestion(item, 'blue', 'meaning').correct, false)
   })
   it('accepts any of several stored meanings', () => {

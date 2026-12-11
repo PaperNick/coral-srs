@@ -165,7 +165,7 @@ export function ReviewStepsDialog({ deck, onClose, onSaved }: ReviewStepsDialogP
             <Rail>
               {state.steps.map(rowFor)}
               <AddStepRow disabled={busy} onAdd={addStep} />
-              <ReefWordRow words={deck.burned ?? 0} />
+              <ReefWordRow words={deck.reef ?? 0} />
             </Rail>
             <StepsFooter
               label={saved && changeCount === 0 ? 'Saved' : summary.label}

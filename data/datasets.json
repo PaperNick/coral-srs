@@ -40,42 +40,42 @@
         {
           "name": "Step 1",
           "interval": "1h",
-          "color": "purple"
+          "color": "ink"
         },
         {
           "name": "Step 2",
           "interval": "4h",
-          "color": "purple"
+          "color": "ink"
         },
         {
           "name": "Step 3",
           "interval": "8h",
-          "color": "purple"
+          "color": "ink"
         },
         {
           "name": "Step 4",
           "interval": "1d",
-          "color": "purple"
+          "color": "ink"
         },
         {
           "name": "Step 5",
           "interval": "2d",
-          "color": "gold"
+          "color": "sun"
         },
         {
           "name": "Step 6",
           "interval": "5d",
-          "color": "gold"
+          "color": "sun"
         },
         {
           "name": "Step 7",
           "interval": "10d",
-          "color": "blue"
+          "color": "sea"
         },
         {
           "name": "Step 8",
           "interval": "20d",
-          "color": "teal"
+          "color": "foam"
         }
       ],
       "lapse": {
@@ -84,7 +84,7 @@
       },
       "labels": {
         "new": "New",
-        "burned": "Reef words"
+        "reef": "Reef words"
       }
     }
   },

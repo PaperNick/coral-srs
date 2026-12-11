@@ -14,13 +14,13 @@ describe('tallyAnswer', () => {
   it('counts a right answer and grows the run', () => {
     const tally = tallyAnswer(tallyAnswer(emptyTally, true), true)
 
-    expect(tally).toMatchObject({ answered: 2, correct: 2, wrong: 0, run: 2, best: 2 })
+    expect(tally).toMatchObject({ answered: 2, correct: 2, notYet: 0, run: 2, best: 2 })
   })
 
   it('resets the run on a miss but keeps the best', () => {
     const tally = tallyAnswer(tallyAnswer(tallyAnswer(emptyTally, true), true), false)
 
-    expect(tally).toMatchObject({ answered: 3, correct: 2, wrong: 1, run: 0, best: 2 })
+    expect(tally).toMatchObject({ answered: 3, correct: 2, notYet: 1, run: 0, best: 2 })
   })
 })
 
@@ -29,7 +29,7 @@ describe('tallyOverride', () => {
     const missed = tallyAnswer(tallyAnswer(tallyAnswer(emptyTally, true), true), false)
     const tally = tallyOverride(missed)
 
-    expect(tally).toMatchObject({ answered: 3, correct: 3, wrong: 0, run: 3, best: 3 })
+    expect(tally).toMatchObject({ answered: 3, correct: 3, notYet: 0, run: 3, best: 3 })
   })
 
   it('does nothing when there is no miss to override', () => {

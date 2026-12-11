@@ -9,20 +9,20 @@ const CONFIG: ResolvedSrsConfig = {
   dataset: 'words',
   version: 1,
   stages: [
-    { id: 11, position: 0, name: 'One', interval: HOUR, color: 'purple' },
+    { id: 11, position: 0, name: 'One', interval: HOUR, color: 'ink' },
     { id: 12, position: 1, name: 'Two', interval: 4 * HOUR },
-    { id: 13, position: 2, name: 'Three', interval: 8 * HOUR, color: 'gold' },
+    { id: 13, position: 2, name: 'Three', interval: 8 * HOUR, color: 'sun' },
   ],
   lapse: { resetTo: 11, delay: 600000 },
-  labels: { new: 'New', burned: 'Burned' },
+  labels: { new: 'New', reef: 'Reef words' },
 }
 
 /** The ladder exactly as stored, in the shorthand the API reads. */
 const SAME: SrsStepsSaveRequest = {
   steps: [
-    { id: 11, name: 'One', interval: '1h', color: 'purple' },
+    { id: 11, name: 'One', interval: '1h', color: 'ink' },
     { id: 12, name: 'Two', interval: '4h' },
-    { id: 13, name: 'Three', interval: '8h', color: 'gold' },
+    { id: 13, name: 'Three', interval: '8h', color: 'sun' },
   ],
 }
 
@@ -79,12 +79,12 @@ describe('planStepsSave', () => {
     const request = {
       steps: [
         ...SAME.steps,
-        { name: 'Four', interval: '1d', color: 'blue' as const },
+        { name: 'Four', interval: '1d', color: 'sea' as const },
         { name: 'Five', interval: '2d' },
       ],
     }
     assert.deepEqual(plan(request).add, [
-      { name: 'Four', interval: 24 * HOUR, color: 'blue' },
+      { name: 'Four', interval: 24 * HOUR, color: 'sea' },
       { name: 'Five', interval: 48 * HOUR, color: undefined },
     ])
   })
@@ -104,7 +104,7 @@ describe('planStepsSave', () => {
       steps: [
         { id: 11, name: 'One', interval: '5h' },
         { id: 12, name: 'Two', interval: '9h' },
-        { id: 13, name: 'Three', interval: '12h', color: 'gold' as const },
+        { id: 13, name: 'Three', interval: '12h', color: 'sun' as const },
       ],
     }
     assert.equal(plan(request).update.length, 3)
@@ -160,7 +160,7 @@ describe('planStepsSave rejects', () => {
           { id: 12, name: 'Two', interval: '4h' },
           { id: 11, name: 'One', interval: '5h' },
         ],
-        removals: { 13: { action: 'burn' } },
+        removals: { 13: { action: 'reef' } },
       },
       /cannot be reordered/
     )
@@ -179,7 +179,7 @@ describe('planStepsSave rejects', () => {
         steps: [{ id: 13, name: 'Three', interval: '8h' }],
         removals: {
           11: { action: 'move', targetStageId: 12 },
-          12: { action: 'burn' },
+          12: { action: 'reef' },
         },
       },
       /can only move to a step that stays/

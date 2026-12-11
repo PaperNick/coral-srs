@@ -190,7 +190,7 @@ describe('normalizeDataset smart review', () => {
       lessonSize: 4,
       stages: [{ name: 'One', interval: '1h' }],
       lapse: { resetTo: 0, delay: '10m' },
-      labels: { new: 'New', burned: 'Reef words' },
+      labels: { new: 'New', reef: 'Reef words' },
     }
     assert.deepEqual(normalize({ ...SRS, srs }).dataset?.srs, srs)
   })

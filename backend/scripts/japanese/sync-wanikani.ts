@@ -10,8 +10,8 @@ import * as dbc from '../../src/db'
  * back to a card's characters. Each assignment is mapped to the card in the
  * matching dataset and its stage/available_at are written into the DB.
  *
- * WaniKani stages 0..9 (Initiate..Burned) are mapped onto the app's stages:
- *   0 -> new (-1), 1..8 -> Apprentice I..Enlightened, 9 -> Burned.
+ * WaniKani stages 0..9 are mapped onto the app's steps:
+ *   0 -> new, 1..8 -> Step 1..Step 8, 9 -> reef word.
  *
  * Run build-wanikani.ts first so the cards exist, then:
  *   WANIKANI_API_KEY=... npx tsx scripts/japanese/sync-wanikani.ts
@@ -202,7 +202,7 @@ async function main(): Promise<void> {
       id,
       patch:
         stageId === undefined
-          ? { srs_state: 'burned', srs_stage_id: null, available_at: null }
+          ? { srs_state: 'reef', srs_stage_id: null, available_at: null }
           : { srs_state: 'learning', srs_stage_id: stageId, available_at: entry.availableAt },
     })
   }

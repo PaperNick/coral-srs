@@ -27,7 +27,7 @@ const TEST_SEED: SrsSeedConfig = {
   lapseResetPosition: 0,
   lapseDelay: 10 * 60 * 1000,
   newLabel: 'New',
-  burnedLabel: 'Burned',
+  reefLabel: 'Reef words',
 }
 const TMP_DB = path.join(os.tmpdir(), `srs-db-${process.pid}-${Date.now()}.sqlite`)
 const DATA_DIR = path.join(import.meta.dirname, '..', '..', 'data')
@@ -103,7 +103,7 @@ describe('item queries', () => {
       readings?: string[]
       meanings?: string[]
       audio?: string | null
-      srsState?: 'new' | 'learning' | 'burned'
+      srsState?: 'new' | 'learning' | 'reef'
       stagePosition?: number
       available_at?: number | null
     } = {}
@@ -186,7 +186,7 @@ describe('item queries', () => {
     )
   })
 
-  it('dueItems returns only past-due, non-burned, learned items', async () => {
+  it('dueItems returns only past-due, non-reef, learned items', async () => {
     const now = Date.now()
     const pastDue = await insertRow({
       characters: '가',
@@ -201,7 +201,7 @@ describe('item queries', () => {
       available_at: now + 60_000,
     }) // future => not due
     await insertRow({ characters: '다', available_at: now - 1000 }) // new => not due
-    await insertRow({ characters: '라', srsState: 'burned', available_at: now - 1000 }) // burned => not due
+    await insertRow({ characters: '라', srsState: 'reef', available_at: now - 1000 }) // reef => not due
 
     const rows = await service.dueItems(20, TEST_DATASET)
     assert.deepEqual(
@@ -278,7 +278,7 @@ describe('addVocab / replaceVocab / stats', () => {
     assert.equal(reviews, 0)
   })
 
-  it('datasets/stats report new, learning, due and burned counts', async () => {
+  it('datasets/stats report new, learning, due and reef counts', async () => {
     // datasets()/stats() only report configured (registered) datasets, so scope
     // the assertions to a dataset that actually exists in the registry.
     const datasetsFile = path.join(DATA_DIR, 'datasets.json')
@@ -295,7 +295,7 @@ describe('addVocab / replaceVocab / stats', () => {
     const config = await service.srsConfigFor(target.id)
     const insert = (
       chars: string,
-      state: 'new' | 'learning' | 'burned',
+      state: 'new' | 'learning' | 'reef',
       stagePosition: number | null,
       avail: number | null
     ) =>
@@ -321,7 +321,7 @@ describe('addVocab / replaceVocab / stats', () => {
     await insert('learn1', 'learning', 0, now - 1000) // due
     await insert('learn2', 'learning', 1, now - 1000) // due
     await insert('learn3', 'learning', 2, now + 60000) // not due yet
-    await insert('burn', 'burned', null, now - 1000) // burned
+    await insert('reef', 'reef', null, now - 1000) // reef
 
     const s = await service.stats()
     const words = s.datasets.find(d => d.id === target.id) as DatasetSummary
@@ -329,7 +329,7 @@ describe('addVocab / replaceVocab / stats', () => {
     assert.equal(words.total, 6)
     assert.equal(words.new, 2)
     assert.equal(words.learning, 3)
-    assert.equal(words.burned, 1)
+    assert.equal(words.reef, 1)
     assert.equal(words.due, 2)
     // stage distribution: 0->1, 1->1, 2->1, rest 0
     const stage0 = words.stages?.find(st => st.stage === 0)

@@ -314,10 +314,10 @@ export class SrsService {
     }
 
     const newCount = stats?.newCount ?? 0
-    const burned = stats?.burned ?? 0
+    const reef = stats?.reef ?? 0
     summary.new = newCount
-    summary.burned = burned
-    summary.learning = total - newCount - burned
+    summary.reef = reef
+    summary.learning = total - newCount - reef
     summary.due = stats?.due ?? 0
     summary.stages = config.stages.map((stage): StageSummary => ({
       id: stage.id,

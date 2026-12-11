@@ -5,13 +5,13 @@ import type { SessionMinutes } from './timer'
 import type { Card, PracticeFocus, ReviewCard } from '@shared/types'
 
 /**
- * Practice counts: `run` is the current right-in-a-row streak, `best` the best one,
- * and `runBeforeMiss` keeps the streak a miss cut so "I was right" can restore it.
+ * Practice counts: `run` is the current right-in-a-row run, `best` the best one,
+ * and `runBeforeMiss` keeps the run a miss cut so "I was right" can restore it.
  */
 export interface PracticeTally {
   answered: number
   correct: number
-  wrong: number
+  notYet: number
   run: number
   best: number
   runBeforeMiss: number
@@ -20,7 +20,7 @@ export interface PracticeTally {
 export const emptyTally: PracticeTally = {
   answered: 0,
   correct: 0,
-  wrong: 0,
+  notYet: 0,
   run: 0,
   best: 0,
   runBeforeMiss: 0,
@@ -31,7 +31,7 @@ export function tallyAnswer(tally: PracticeTally, correct: boolean): PracticeTal
   return {
     answered: tally.answered + 1,
     correct: tally.correct + (correct ? 1 : 0),
-    wrong: tally.wrong + (correct ? 0 : 1),
+    notYet: tally.notYet + (correct ? 0 : 1),
     run,
     best: Math.max(tally.best, run),
     runBeforeMiss: correct ? tally.runBeforeMiss : tally.run,
@@ -40,14 +40,14 @@ export function tallyAnswer(tally: PracticeTally, correct: boolean): PracticeTal
 
 /** "I was right" on the card just missed: it counts as right and the run carries on. */
 export function tallyOverride(tally: PracticeTally): PracticeTally {
-  if (tally.wrong === 0) {
+  if (tally.notYet === 0) {
     return tally
   }
   const run = tally.runBeforeMiss + 1
   return {
     ...tally,
     correct: tally.correct + 1,
-    wrong: tally.wrong - 1,
+    notYet: tally.notYet - 1,
     run,
     best: Math.max(tally.best, run),
   }
@@ -78,7 +78,7 @@ export function practiceSummary(
     round,
     answered: tally.answered,
     right: tally.correct,
-    notYet: tally.wrong,
+    notYet: tally.notYet,
     accuracy: formatAccuracy(tally.correct, tally.answered),
     bestRun: tally.best,
     // A timed-out session ran the whole timer, whatever the pauses and the finished card added.

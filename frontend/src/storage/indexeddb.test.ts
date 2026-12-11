@@ -8,14 +8,14 @@ const HOUR = 60 * 60 * 1000
 
 const SEED: SrsSeedConfig = {
   stages: [
-    { name: 'One', interval: 1 * HOUR, color: 'purple' },
-    { name: 'Two', interval: 2 * HOUR, color: 'gold' },
-    { name: 'Three', interval: 3 * HOUR, color: 'blue' },
+    { name: 'One', interval: 1 * HOUR, color: 'ink' },
+    { name: 'Two', interval: 2 * HOUR, color: 'sun' },
+    { name: 'Three', interval: 3 * HOUR, color: 'sea' },
   ],
   lapseResetPosition: 0,
   lapseDelay: 10 * 60 * 1000,
   newLabel: 'New',
-  burnedLabel: 'Burned',
+  reefLabel: 'Reef words',
 }
 
 let databaseCounter = 0
@@ -228,7 +228,7 @@ describe('IndexedDbStorage', () => {
     await storage.insertItem(
       item('korean', 'future', { ...learning('korean', 1), available_at: 200 })
     )
-    await storage.insertItem(item('korean', 'burned', { srs_state: 'burned' }))
+    await storage.insertItem(item('korean', 'reef', { srs_state: 'reef' }))
     await storage.insertItem(
       item('japanese', 'other', { ...learning('japanese', 0), available_at: 10 })
     )
@@ -238,7 +238,7 @@ describe('IndexedDbStorage', () => {
     expect(korean).toBeDefined()
     expect(korean?.total).toBe(4)
     expect(korean?.newCount).toBe(1)
-    expect(korean?.burned).toBe(1)
+    expect(korean?.reef).toBe(1)
     expect(korean?.due).toBe(1)
     expect(korean?.stageCounts.get(stageId('korean', 0))).toBe(1)
     expect(korean?.stageCounts.get(stageId('korean', 1))).toBe(1)
@@ -246,7 +246,7 @@ describe('IndexedDbStorage', () => {
     const japanese = stats.find(entry => entry.dataset === 'japanese')
     expect(japanese).toBeDefined()
     expect(japanese?.total).toBe(1)
-    expect(japanese?.burned).toBe(0)
+    expect(japanese?.reef).toBe(0)
     expect(japanese?.due).toBe(1)
     expect(japanese?.stageCounts.get(stageId('japanese', 0))).toBe(1)
   })
@@ -256,7 +256,7 @@ describe('IndexedDbStorage', () => {
     expect(before).toBeDefined()
 
     const added = await saveStages('korean', {
-      add: [{ name: 'Four', interval: 4 * HOUR, color: 'blue' }],
+      add: [{ name: 'Four', interval: 4 * HOUR, color: 'sea' }],
     })
     expect(added.stages).toHaveLength(4)
     expect(added.version).toBeGreaterThan(before?.version ?? 0)
@@ -270,7 +270,7 @@ describe('IndexedDbStorage', () => {
     const changed = updated.stages.find(stage => stage.id === last.id)
     expect(changed?.name).toBe('Four (slow)')
     expect(changed?.interval).toBe(8 * HOUR)
-    expect(changed?.color).toBe('blue')
+    expect(changed?.color).toBe('sea')
   })
 
   it('applies a mixed set of changes in one version bump', async () => {
@@ -279,7 +279,7 @@ describe('IndexedDbStorage', () => {
     const after = await saveStages('korean', {
       add: [{ name: 'Four', interval: 4 * HOUR }],
       update: [{ id: stageId('korean', 0), patch: { name: 'One (slow)' } }],
-      remove: [{ id: stageId('korean', 2), removal: { action: 'burn' } }],
+      remove: [{ id: stageId('korean', 2), removal: { action: 'reef' } }],
     })
     expect(after.version).toBe((before?.version ?? 0) + 1)
     expect(after.stages.map(stage => stage.name)).toEqual(['One (slow)', 'Two', 'Four'])
@@ -340,7 +340,7 @@ describe('IndexedDbStorage', () => {
     })
 
     await saveStages('korean', {
-      remove: [{ id: stageId('korean', 1), removal: { action: 'burn' } }],
+      remove: [{ id: stageId('korean', 1), removal: { action: 'reef' } }],
     })
 
     const reviews = await storage.listReviews()
@@ -350,21 +350,21 @@ describe('IndexedDbStorage', () => {
     )
   })
 
-  it('burns or resets items when a stage is deleted', async () => {
-    const burned = await storage.insertItem(item('korean', 'burn', { ...learning('korean', 1) }))
+  it('turns items into reef words or resets them when a stage is deleted', async () => {
+    const reef = await storage.insertItem(item('korean', 'reef', { ...learning('korean', 1) }))
     const reset = await storage.insertItem(
       item('japanese', 'reset', { ...learning('japanese', 1), available_at: 5 })
     )
 
     await saveStages('korean', {
-      remove: [{ id: stageId('korean', 1), removal: { action: 'burn' } }],
+      remove: [{ id: stageId('korean', 1), removal: { action: 'reef' } }],
     })
     await saveStages('japanese', {
       remove: [{ id: stageId('japanese', 1), removal: { action: 'reset-new' } }],
     })
 
-    expect(await storage.getItem(burned)).toMatchObject({
-      srs_state: 'burned',
+    expect(await storage.getItem(reef)).toMatchObject({
+      srs_state: 'reef',
       srs_stage_id: null,
       available_at: null,
     })
@@ -381,21 +381,21 @@ describe('IndexedDbStorage', () => {
     expect(before?.lapse.resetTo).toBe(stages.korean[0].id)
 
     const after = await saveStages('korean', {
-      remove: [{ id: stages.korean[0].id, removal: { action: 'burn' } }],
+      remove: [{ id: stages.korean[0].id, removal: { action: 'reef' } }],
     })
     expect(after.lapse.resetTo).toBe(stages.korean[1].id)
   })
 
   it('rejects deleting the last stage', async () => {
     await saveStages('korean', {
-      remove: [{ id: stageId('korean', 1), removal: { action: 'burn' } }],
+      remove: [{ id: stageId('korean', 1), removal: { action: 'reef' } }],
     })
     await saveStages('korean', {
-      remove: [{ id: stageId('korean', 2), removal: { action: 'burn' } }],
+      remove: [{ id: stageId('korean', 2), removal: { action: 'reef' } }],
     })
     await expect(
       saveStages('korean', {
-        remove: [{ id: stageId('korean', 0), removal: { action: 'burn' } }],
+        remove: [{ id: stageId('korean', 0), removal: { action: 'reef' } }],
       })
     ).rejects.toThrow(/last SRS stage/)
   })

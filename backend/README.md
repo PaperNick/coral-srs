@@ -61,7 +61,7 @@ It carries the metadata the frontend renders, so the client never hardcodes anyt
     "mode": "practice",
     "type": "character",
     "badge": "Practice",
-    "description": "Practice recognizing Hangul endlessly! Grind for as long as you like."
+    "description": "Practice reading Hangul at your own pace."
   },
   {
     "id": "korean-words-6000",
@@ -76,12 +76,13 @@ It carries the metadata the frontend renders, so the client never hardcodes anyt
 ]
 ```
 
-- `mode: "practice"` - endless grind, no SRS. Shows the practice UI only.
+- `mode: "practice"` - round-based or endless practice, no SRS. Shows the practice UI only.
 - `mode: "srs"` - lessons + stage-based reviews (e.g. words). Automatically populates the lesson/review buttons and the SRS stats/stage breakdown.
 
 ## Decks
 
 All deck files share **one unified item schema**:
+
 ```
 { type, characters, meanings[], readings[], level, audio }
 ```
@@ -98,7 +99,6 @@ curl -X POST localhost:3000/api/vocab \
   -H 'Content-Type: application/json' \
   -d '{"characters":"가","meanings":["to go"],"readings":["ga"],"dataset":"korean-words-6000"}'
 ```
-
 
 ## Korean decks
 
@@ -169,30 +169,29 @@ npm test
 
 ## How the SRS works
 
-Words progress through stages - `Apprentice I..IV - Guru I/II - Master - Enlightened - Burned`.
+Words progress through `Step 1` to `Step 8`, then become reef words.
 
-A correct answer advances one stage and schedules the next review; a wrong answer drops the word back to `Apprentice I`. Practice items are excluded from SRS stages.
+A right answer advances one step and schedules the next review; a not-yet answer drops the word back to `Step 1`. Practice items are excluded from SRS steps.
 
 ## Grading
 
 A typed answer is graded as **correct if it is at least 80% similar** (by Levenshtein edit distance) to an accepted answer - exact and case-insensitive matches always pass.
 
-Meaning answers compare the typed answer against each stored `meanings[]` entry as a full-string match, dropping common stopwords (`a`/`the`/`in`/`to`/etc.) and ignoring punctuation/case - so `middle` matches *In the middle* - while rejecting bare stopwords.
+Meaning answers compare the typed answer against each stored `meanings[]` entry as a full-string match, dropping common stopwords (`a`/`the`/`in`/`to`/etc.) and ignoring punctuation/case - so `middle` matches _In the middle_ - while rejecting bare stopwords.
 
-Cards with no `readings` and no `meanings` are **self-graded**: the review answer endpoint takes a `recalled` flag (true = "Got it", false = "Missed it") instead of a typed input, and the user's accept/reject decision drives the SRS stage change.
+Cards with no `readings` and no `meanings` are **self-graded**: the review answer endpoint takes a `recalled` flag (true = "Got it", false = "Not yet") instead of a typed input, and the user's accept/reject decision drives the SRS stage change.
 
 ## API
 
-| Method | Route                  | Description                                        |
-| ------ | ---------------------- | -------------------------------------------------- |
-| GET    | `/api/stats`           | Per-dataset statistics                             |
-| GET    | `/api/datasets`        | Dataset decks (name, mode, counts)                 |
-| GET    | `/api/practice/items`  | Items for a dataset (`?dataset=` required)         |
-| POST   | `/api/practice/answer` | Grade a practice answer (no SRS state)             |
-| GET    | `/api/lesson/start`   | New (unlearned) words for a lesson (`?dataset=`)   |
-| POST   | `/api/lesson/complete`| Mark lesson words as learned                       |
-| GET    | `/api/review/start`   | Due words for review (SRS, `?dataset=`)            |
-| POST   | `/api/review/answer`  | Grade a review answer (feedback only)              |
-| POST   | `/api/review/schedule`| Advance/reset an item's SRS stage after a review   |
-| POST   | `/api/vocab`          | Add a single vocabulary item (body needs `dataset`)|
-
+| Method | Route                  | Description                                         |
+| ------ | ---------------------- | --------------------------------------------------- |
+| GET    | `/api/stats`           | Per-dataset statistics                              |
+| GET    | `/api/datasets`        | Dataset decks (name, mode, counts)                  |
+| GET    | `/api/practice/items`  | Items for a dataset (`?dataset=` required)          |
+| POST   | `/api/practice/answer` | Grade a practice answer (no SRS state)              |
+| GET    | `/api/lesson/start`    | New (unlearned) words for a lesson (`?dataset=`)    |
+| POST   | `/api/lesson/complete` | Mark lesson words as learned                        |
+| GET    | `/api/review/start`    | Due words for review (SRS, `?dataset=`)             |
+| POST   | `/api/review/answer`   | Grade a review answer (feedback only)               |
+| POST   | `/api/review/schedule` | Advance/reset an item's SRS stage after a review    |
+| POST   | `/api/vocab`           | Add a single vocabulary item (body needs `dataset`) |

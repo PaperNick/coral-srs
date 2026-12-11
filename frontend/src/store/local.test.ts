@@ -34,10 +34,10 @@ const CUSTOM: DatasetConfig = {
   type: 'vocabulary',
   srs: {
     stages: [
-      { name: 'Hangul 1', interval: '1h', color: 'purple' },
-      { name: 'Hangul 2', interval: '2h', color: 'gold' },
+      { name: 'Hangul 1', interval: '1h', color: 'ink' },
+      { name: 'Hangul 2', interval: '2h', color: 'sun' },
     ],
-    labels: { burned: 'Done' },
+    labels: { reef: 'Done' },
   },
 }
 
@@ -113,7 +113,7 @@ describe('LocalStore', () => {
       new: 2,
       learning: 0,
       due: 0,
-      burned: 0,
+      reef: 0,
     })
   })
 
@@ -133,13 +133,13 @@ describe('LocalStore', () => {
     const answer = await store.reviewAnswer(review.due[0].id, 'gada', 'reading')
     expect(answer.correct).toBe(true)
     expect(answer.expected).toBe('gada')
-    expect(answer.item).toMatchObject({ srs_stage: 0, stage_name: 'Apprentice I', burned: false })
+    expect(answer.item).toMatchObject({ srs_stage: 0, stage_name: 'Step 1', reef: false })
 
     const schedule = await store.reviewSchedule(review.due[0].id, true)
     expect(schedule.item).toMatchObject({
       srs_stage: 1,
-      stage_name: 'Apprentice II',
-      burned: false,
+      stage_name: 'Step 2',
+      reef: false,
     })
 
     const after = await store.getDatasets()
@@ -163,15 +163,15 @@ describe('LocalStore', () => {
     const advanced = await store.reviewSchedule(review.due[0].id, true)
     expect(advanced.item).toMatchObject({ srs_stage: 1, stage_name: 'Hangul 2' })
 
-    const burned = await store.reviewSchedule(review.due[0].id, true)
-    expect(burned.item).toMatchObject({ srs_stage: 2, stage_name: 'Done', burned: true })
+    const reef = await store.reviewSchedule(review.due[0].id, true)
+    expect(reef.item).toMatchObject({ srs_stage: 2, stage_name: 'Done', reef: true })
 
     const { datasets } = await store.getDatasets()
     expect(datasets.find(dataset => dataset.id === CUSTOM.id)).toMatchObject({
-      burned: 1,
+      reef: 1,
       stages: [
-        { stage: 0, name: 'Hangul 1', count: 0, color: 'purple' },
-        { stage: 1, name: 'Hangul 2', count: 0, color: 'gold' },
+        { stage: 0, name: 'Hangul 1', count: 0, color: 'ink' },
+        { stage: 1, name: 'Hangul 2', count: 0, color: 'sun' },
       ],
     })
   })

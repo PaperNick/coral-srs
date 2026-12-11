@@ -211,7 +211,7 @@ export default function Practice({
     <SessionColumn>
       <Tally
         right={tally.correct}
-        notYet={tally.wrong}
+        notYet={tally.notYet}
         run={tally.run}
         count={size === undefined ? tally.answered : { done: anchored.size, total: size }}
         clock={

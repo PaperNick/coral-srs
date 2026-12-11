@@ -45,7 +45,7 @@ export interface ReviewAnswerItem extends Card {
   srs_state: SrsState
   srs_stage_id: number | null
   stage_name: string
-  burned: boolean
+  reef: boolean
 }
 
 export type SrsConfigResponse = ResolvedSrsConfig

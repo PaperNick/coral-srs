@@ -70,7 +70,7 @@ export interface DatasetStatistics {
   dataset: string
   total: number
   newCount: number
-  burned: number
+  reef: number
   due: number
   stageCounts: Map<number, number>
 }

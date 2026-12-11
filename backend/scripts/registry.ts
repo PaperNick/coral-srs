@@ -61,7 +61,7 @@ export function srsDeck(info: DeckInfo): DatasetConfig {
         resetTo: DEFAULT_SRS_SEED.lapseResetPosition,
         delay: formatDuration(DEFAULT_SRS_SEED.lapseDelay),
       },
-      labels: { new: DEFAULT_SRS_SEED.newLabel, burned: 'Reef words' },
+      labels: { new: DEFAULT_SRS_SEED.newLabel, reef: 'Reef words' },
     },
   }
 }

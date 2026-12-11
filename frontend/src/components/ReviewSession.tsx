@@ -53,7 +53,7 @@ interface ReviewSessionProps {
 interface SessionStats {
   answers: number
   correct: number
-  wrong: number
+  notYet: number
   reviewed: Set<number>
   movedUp: Set<number>
   reefWords: Set<number>
@@ -63,7 +63,7 @@ function emptyStats(): SessionStats {
   return {
     answers: 0,
     correct: 0,
-    wrong: 0,
+    notYet: 0,
     reviewed: new Set(),
     movedUp: new Set(),
     reefWords: new Set(),
@@ -115,7 +115,7 @@ function reviewSummary(
     reviewed: stats.reviewed.size,
     movedUp: stats.movedUp.size,
     right: stats.correct,
-    notYet: stats.wrong,
+    notYet: stats.notYet,
     accuracy: formatAccuracy(stats.correct, stats.answers),
     reefWords: stats.reefWords.size,
     // A timed-out session ran the whole timer, whatever the pauses and the finished card added.
@@ -163,7 +163,7 @@ export default function ReviewSession({
   const scheduleNow = useCallback(async (itemId: number, correct: boolean) => {
     try {
       const response = await store.reviewSchedule(itemId, correct)
-      if (response.item.burned) {
+      if (response.item.reef) {
         statsRef.current.reefWords.add(itemId)
       }
     } catch {
@@ -305,7 +305,7 @@ export default function ReviewSession({
       stats.reviewed.add(current.id)
       stats.answers += 1
       if (!correct) {
-        stats.wrong += 1
+        stats.notYet += 1
         setQueue(q => [...q, current])
         return false
       }

@@ -19,7 +19,7 @@ export function toCard(item: StoredItem): Card {
 export function toReviewItem(
   item: StoredItem,
   config: ResolvedSrsConfig,
-  schedule?: Pick<ScheduleResult, 'state' | 'stageId' | 'stage' | 'stageName' | 'burned'>
+  schedule?: Pick<ScheduleResult, 'state' | 'stageId' | 'stage' | 'stageName' | 'reef'>
 ): ReviewAnswerItem {
   const state = schedule?.state ?? item.srs_state
   const stageId = schedule?.stageId ?? item.srs_stage_id
@@ -29,6 +29,6 @@ export function toReviewItem(
     srs_state: state,
     srs_stage_id: stageId,
     stage_name: schedule?.stageName ?? stageName(config, state, stageId),
-    burned: schedule?.burned ?? state === 'burned',
+    reef: schedule?.reef ?? state === 'reef',
   }
 }

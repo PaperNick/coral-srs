@@ -84,7 +84,7 @@ export function CheckCard({
 
   useShortcut(SHORTCUTS.reveal, reveal, !recall && !revealed)
   useShortcut(SHORTCUTS.revealAlt, reveal, !recall && !revealed)
-  useShortcut(SHORTCUTS.missedIt, () => grade(false), canGrade)
+  useShortcut(SHORTCUTS.notYet, () => grade(false), canGrade)
   useShortcut(SHORTCUTS.gotIt, () => grade(true), canGrade)
   useShortcut(SHORTCUTS.playAudio, () => playItemAudio(item), canGrade && hasAudio)
   useShortcut(SHORTCUTS.expandDetails, () => setDetailsOpen(open => !open), revealed && !recall)

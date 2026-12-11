@@ -37,7 +37,7 @@ const CUSTOM_DATASET: DatasetConfig = {
       { name: 'Two', interval: '2h' },
     ],
     lapse: { resetTo: 0, delay: '5m' },
-    labels: { new: 'Fresh', burned: 'Done' },
+    labels: { new: 'Fresh', reef: 'Done' },
   },
 }
 
@@ -84,27 +84,27 @@ describe('resolveSeedConfig', () => {
     assert.equal(seed.stages[1].interval, 2 * HOUR)
     assert.equal(seed.lapseDelay, 5 * 60 * 1000)
     assert.equal(seed.newLabel, 'Fresh')
-    assert.equal(seed.burnedLabel, 'Done')
+    assert.equal(seed.reefLabel, 'Done')
   })
 
   it('normalizes names, labels, and categories from untrusted JSON', () => {
     const seed = resolveSeedConfig({
       stages: [
-        { name: '  ', interval: '1h', color: 'gold' },
+        { name: '  ', interval: '1h', color: 'sun' },
         {
           name: ' Two ',
           interval: '2h',
           color: 'bogus' as SrsStageColor,
         },
       ],
-      labels: { new: '  ', burned: ' Done ' },
+      labels: { new: '  ', reef: ' Done ' },
     })
     assert.equal(seed.stages[0].name, 'Stage 1')
-    assert.equal(seed.stages[0].color, 'gold')
+    assert.equal(seed.stages[0].color, 'sun')
     assert.equal(seed.stages[1].name, 'Two')
     assert.equal(seed.stages[1].color, undefined)
     assert.equal(seed.newLabel, 'New')
-    assert.equal(seed.burnedLabel, 'Done')
+    assert.equal(seed.reefLabel, 'Done')
   })
 
   it('treats a non-array stages value as absent', () => {
@@ -125,11 +125,11 @@ describe('resolveSeedConfig', () => {
 })
 
 describe('stageName', () => {
-  it('labels new, learned, and burned states', () => {
+  it('labels new, learning, and reef-word states', () => {
     const config = defaultSrsConfig()
     assert.equal(stageName(config, 'new', null), 'New')
-    assert.equal(stageName(config, 'burned', null), 'Burned')
-    assert.equal(stageName(config, 'learning', config.stages[0].id), 'Apprentice I')
+    assert.equal(stageName(config, 'reef', null), 'Reef words')
+    assert.equal(stageName(config, 'learning', config.stages[0].id), 'Step 1')
   })
 })
 
@@ -147,7 +147,7 @@ describe('scheduleAfterAnswer', () => {
     await storage.close()
   })
 
-  async function insert(state: 'new' | 'learning' | 'burned', stageId: number | null) {
+  async function insert(state: 'new' | 'learning' | 'reef', stageId: number | null) {
     return storage.insertItem({
       dataset: null,
       type: 'vocabulary',
@@ -172,13 +172,13 @@ describe('scheduleAfterAnswer', () => {
     )
     assert.equal(r.state, 'learning')
     assert.equal(r.stageId, config.stages[1].id)
-    assert.equal(r.stageName, 'Apprentice II')
-    assert.equal(r.burned, false)
+    assert.equal(r.stageName, 'Step 2')
+    assert.equal(r.reef, false)
     assert.ok(Math.abs((r.availableAt ?? 0) - Date.now() - 4 * HOUR) < 5000)
     assert.equal((await storage.getItem(id))?.srs_stage_id, config.stages[1].id)
   })
 
-  it('drops to the reset stage on a wrong answer', async () => {
+  it('drops to the reset stage on a not-yet answer', async () => {
     const config = await service.srsConfigFor(null)
     const id = await insert('learning', config.stages[5].id)
     const r = await service.scheduleAfterAnswer(
@@ -187,12 +187,12 @@ describe('scheduleAfterAnswer', () => {
     )
     assert.equal(r.state, 'learning')
     assert.equal(r.stageId, config.stages[0].id)
-    assert.equal(r.stageName, 'Apprentice I')
+    assert.equal(r.stageName, 'Step 1')
     assert.ok(Math.abs((r.availableAt ?? 0) - Date.now() - 10 * 60 * 1000) < 5000)
     assert.equal((await storage.getItem(id))?.srs_stage_id, config.stages[0].id)
   })
 
-  it('burns on the final correct answer', async () => {
+  it('becomes a reef word on the final correct answer', async () => {
     const config = await service.srsConfigFor(null)
     const last = config.stages[config.stages.length - 1]
     const id = await insert('learning', last.id)
@@ -200,24 +200,24 @@ describe('scheduleAfterAnswer', () => {
       { id, dataset: null, srs_state: 'learning', srs_stage_id: last.id },
       true
     )
-    assert.equal(r.state, 'burned')
+    assert.equal(r.state, 'reef')
     assert.equal(r.stageId, null)
-    assert.equal(r.stageName, 'Burned')
-    assert.equal(r.burned, true)
+    assert.equal(r.stageName, 'Reef words')
+    assert.equal(r.reef, true)
     assert.equal(r.availableAt, null)
     const row = await storage.getItem(id)
-    assert.equal(row?.srs_state, 'burned')
+    assert.equal(row?.srs_state, 'reef')
     assert.equal(row?.srs_stage_id, null)
   })
 
-  it('leaves an already-burned item burned', async () => {
-    const id = await insert('burned', null)
+  it('leaves an already-reef item reef', async () => {
+    const id = await insert('reef', null)
     const r = await service.scheduleAfterAnswer(
-      { id, dataset: null, srs_state: 'burned', srs_stage_id: null },
+      { id, dataset: null, srs_state: 'reef', srs_stage_id: null },
       true
     )
-    assert.equal(r.state, 'burned')
-    assert.equal(r.burned, true)
+    assert.equal(r.state, 'reef')
+    assert.equal(r.reef, true)
   })
 })
 
@@ -235,7 +235,7 @@ describe('per-dataset SRS config', () => {
     await storage.close()
   })
 
-  async function insert(configStageId: number | null, state: 'learning' | 'burned' = 'learning') {
+  async function insert(configStageId: number | null, state: 'learning' | 'reef' = 'learning') {
     return storage.insertItem({
       dataset: CUSTOM_DATASET.id,
       type: 'vocabulary',
@@ -256,7 +256,7 @@ describe('per-dataset SRS config', () => {
     assert.equal(config.stages.length, 2)
     assert.equal(config.stages[1].name, 'Two')
     assert.equal(config.labels.new, 'Fresh')
-    assert.equal(config.labels.burned, 'Done')
+    assert.equal(config.labels.reef, 'Done')
     assert.equal(config.lapse.resetTo, config.stages[0].id)
   })
 
@@ -286,7 +286,7 @@ describe('per-dataset SRS config', () => {
     assert.ok(Math.abs((reset.availableAt ?? 0) - Date.now() - 5 * 60 * 1000) < 5000)
   })
 
-  it('burns after the dataset final stage', async () => {
+  it('becomes a reef word after the dataset final stage', async () => {
     const config = await service.srsConfigFor(CUSTOM_DATASET.id)
     const last = config.stages[config.stages.length - 1]
     const id = await insert(last.id)
@@ -294,7 +294,7 @@ describe('per-dataset SRS config', () => {
       { id, dataset: CUSTOM_DATASET.id, srs_state: 'learning', srs_stage_id: last.id },
       true
     )
-    assert.equal(r.state, 'burned')
+    assert.equal(r.state, 'reef')
     assert.equal(r.stageName, 'Done')
     assert.equal(r.availableAt, null)
   })
@@ -308,7 +308,7 @@ describe('per-dataset SRS config', () => {
     ]
 
     const added = await service.saveSrsSteps(CUSTOM_DATASET.id, {
-      steps: [...ladder, { name: 'Three', interval: '3h', color: 'blue' }],
+      steps: [...ladder, { name: 'Three', interval: '3h', color: 'sea' }],
     })
     const three = added.stages[2]
     assert.equal(three.name, 'Three')

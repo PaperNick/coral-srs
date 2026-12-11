@@ -31,7 +31,7 @@ async function readSteps(page: Page): Promise<Step[]> {
 
 interface DeckSummary {
   new: number
-  burned: number
+  reef: number
   stages: Array<{ name: string; count: number }>
 }
 
@@ -153,7 +153,7 @@ test('lengthening a step past the next one flags the next, and saves once both a
   await expect(dialog.getByText('Next review in 10 hours · edited')).toBeVisible()
   await dialog.getByRole('button', { name: 'Done' }).click()
 
-  // Step 3 is closed, and still says what is wrong.
+  // Step 3 is closed, and still says what needs fixing.
   await expect(stepButton(dialog, 3)).toContainText('needs to be later than step 2')
   await expect(dialog.getByText('1 thing to fix')).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
@@ -199,13 +199,13 @@ test('pick a color with a swatch, or none', async ({ page }) => {
   const dialog = await openReviewSteps(page)
 
   await stepButton(dialog, 2).click()
-  await expect(dialog.getByRole('radio', { name: 'Purple' })).toBeChecked()
-  await dialog.getByRole('radio', { name: 'Orange' }).click()
-  await expect(dialog.getByRole('radio', { name: 'Orange' })).toBeChecked()
+  await expect(dialog.getByRole('radio', { name: 'Ink' })).toBeChecked()
+  await dialog.getByRole('radio', { name: 'Coral' }).click()
+  await expect(dialog.getByRole('radio', { name: 'Coral' })).toBeChecked()
   await expect(dialog.getByText('step 2 color')).toBeVisible()
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(dialog.getByText('Saved')).toBeVisible()
-  expect((await readSteps(page))[1].color).toBe('orange')
+  expect((await readSteps(page))[1].color).toBe('coral')
 
   await stepButton(dialog, 2).click()
   await dialog.getByRole('radio', { name: 'No color' }).click()
@@ -275,7 +275,7 @@ test('deleting a step can make its words reef words', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(dialog.getByText('Saved')).toBeVisible()
 
-  expect((await readDeck(page)).burned).toBe(4)
+  expect((await readDeck(page)).reef).toBe(4)
   await expect(dialog.getByRole('listitem').last()).toContainText('4 words')
 })
 
