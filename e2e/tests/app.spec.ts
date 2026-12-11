@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import type { Page, Response } from '@playwright/test'
+import type { Locator, Page, Response } from '@playwright/test'
 import { resetDeck } from './support/db'
 
 /**
@@ -37,6 +37,18 @@ async function openSettings(page: Page, category?: RegExp): Promise<void> {
     await page.getByRole('button', { name: category }).click()
   }
 }
+
+/** Open a deck's settings, and one of its category cards when one is named. */
+async function openDeckSettings(deck: Locator, category?: RegExp): Promise<void> {
+  await deck.getByRole('button', { name: 'Deck settings' }).click()
+  if (category) {
+    await deck.page().getByRole('dialog').getByRole('button', { name: category }).click()
+  }
+}
+
+/** Close Deck settings with its × button (a changed setting is already saved). */
+const closeDeckSettings = (page: Page) =>
+  page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
 
 /** Fetch a JSON endpoint and assert the request succeeded. */
 async function getJson<T>(page: Page, endpoint: string): Promise<T> {
@@ -1014,20 +1026,28 @@ test('deck settings: pick Check yourself for one deck; its card says so and it i
   const words = wordsCard(page)
   await expect(words.getByTestId('chip')).toHaveCount(1) // just "Smart review"
 
-  await words.getByRole('button', { name: 'Deck settings' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Korean Words' })
+  await openDeckSettings(words)
+  // The dialog is named after the view it shows, so find it without a name.
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('button', { name: /^How you answer/ })).toContainText('Type it')
+  await expect(dialog.getByRole('button', { name: /^Review steps/ })).toBeVisible()
+
+  await dialog.getByRole('button', { name: /^How you answer/ }).click()
   await expect(dialog.getByRole('button', { name: /Type it/ })).toHaveAttribute(
     'aria-pressed',
     'true'
   )
-  await expect(dialog).toContainText('Review steps')
-
   await dialog.getByRole('button', { name: /Check yourself/ }).click()
   await expect(dialog.getByRole('button', { name: /Check yourself/ })).toHaveAttribute(
     'aria-pressed',
     'true'
   )
-  await dialog.getByRole('button', { name: 'Done' }).click()
+  // Back to the list: the card says what you chose, and focus returns to it.
+  await page.getByRole('button', { name: 'Back to deck settings' }).click()
+  await expect(
+    page.getByRole('dialog').getByRole('button', { name: /^How you answer/ })
+  ).toContainText('Check yourself')
+  await closeDeckSettings(page)
   await expect(dialog).toBeHidden()
 
   await expect(words).toContainText('Check yourself')
@@ -1040,15 +1060,12 @@ test('deck settings: pick Check yourself for one deck; its card says so and it i
   await page.reload()
   await expect(wordsCard(page)).toContainText('Check yourself')
 
-  await wordsCard(page).getByRole('button', { name: 'Deck settings' }).click()
+  await openDeckSettings(wordsCard(page), /^How you answer/)
   await page
-    .getByRole('dialog', { name: 'Korean Words' })
+    .getByRole('dialog')
     .getByRole('button', { name: /Type it/ })
     .click()
-  await page
-    .getByRole('dialog', { name: 'Korean Words' })
-    .getByRole('button', { name: 'Done' })
-    .click()
+  await closeDeckSettings(page)
   await expect(wordsCard(page)).not.toContainText('Check yourself')
 })
 
