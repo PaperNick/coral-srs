@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  budRow,
   buildProgress,
   expandSteps,
   isPassed,
@@ -257,5 +258,24 @@ describe('reviewEnding', () => {
   it('is none when no word moved up, including nothing reviewed', () => {
     expect(reviewEnding(6, 0)).toBe('none')
     expect(reviewEnding(0, 0)).toBe('none')
+  })
+})
+
+describe('budRow', () => {
+  it('draws one bud per word for a small review', () => {
+    expect(budRow(3, 5)).toEqual({ grown: 3, total: 5 })
+    expect(budRow(0, 8)).toEqual({ grown: 0, total: 8 })
+    expect(budRow(0, 0)).toEqual({ grown: 0, total: 0 })
+  })
+
+  it('shows the same share of a capped row for a big review', () => {
+    expect(budRow(30, 60)).toEqual({ grown: 4, total: 8 })
+    expect(budRow(60, 60)).toEqual({ grown: 8, total: 8 })
+    expect(budRow(470_000, 940_000)).toEqual({ grown: 4, total: 8 })
+  })
+
+  it('never fills every bud unless every word moved up, nor none when some did', () => {
+    expect(budRow(59, 60)).toEqual({ grown: 7, total: 8 })
+    expect(budRow(1, 60)).toEqual({ grown: 1, total: 8 })
   })
 })
