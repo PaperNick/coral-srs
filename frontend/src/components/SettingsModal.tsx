@@ -1,11 +1,10 @@
 import type { CSSProperties } from 'react'
 import styled from 'styled-components'
 import type { Theme } from '@shared/types'
-import { SESSION_MINUTES } from '../timer'
-import type { SessionMinutes } from '../timer'
-import { color, font, paint, radius, text } from '../styles/tokens'
-import { ChoiceCard, ChoiceList, Modal, ModalSection, SegmentedControl, SwitchRow } from './ui'
-import type { SegmentOption } from './ui'
+import type { SessionSetting } from '../timer'
+import { font, paint, radius, text } from '../styles/tokens'
+import { ChoiceCard, ChoiceList, Modal, ModalSection, SwitchRow } from './ui'
+import { SessionTimerSetting } from './settings/SessionTimerSetting'
 
 interface SettingsModalProps {
   open: boolean
@@ -14,13 +13,13 @@ interface SettingsModalProps {
   autoplayReview: boolean
   markCorrect: boolean
   reduceMotion: boolean
-  sessionMinutes: SessionMinutes
+  sessionTimer: SessionSetting
   onSelectTheme: (theme: Theme) => void
   onSetAutoplayLesson: (autoplay: boolean) => void
   onSetAutoplayReview: (autoplay: boolean) => void
   onSetMarkCorrect: (markCorrect: boolean) => void
   onSetReduceMotion: (reduced: boolean) => void
-  onSelectSessionMinutes: (minutes: SessionMinutes) => void
+  onChangeSessionTimer: (setting: SessionSetting) => void
   onClose: () => void
 }
 
@@ -29,12 +28,6 @@ const THEME_OPTIONS: { value: Theme; label: string }[] = [
   { value: 'light', label: 'Light' },
   { value: 'dark', label: 'Dark' },
 ]
-
-const SESSION_OPTIONS: SegmentOption<SessionMinutes>[] = SESSION_MINUTES.map(minutes => ({
-  value: minutes,
-  label: minutes === 0 ? 'Off' : minutes,
-  sub: minutes === 0 ? undefined : 'min',
-}))
 
 /** Flat swatch pairs [left, right]: Paper and Abyss, split with a hard edge, never a gradient. */
 const SWATCHES: Record<Theme, [string, string]> = {
@@ -79,12 +72,6 @@ const Swatch = styled.span`
   }
 `
 
-const Hint = styled.p`
-  margin: -6px 0 12px;
-  color: ${color.textSecondary};
-  font-size: ${text.caption};
-`
-
 const Intro = styled.p`
   margin: 0 0 12px;
   font: 800 ${text.small} / 1.2 ${font.body};
@@ -111,13 +98,13 @@ export default function SettingsModal({
   autoplayReview,
   markCorrect,
   reduceMotion,
-  sessionMinutes,
+  sessionTimer,
   onSelectTheme,
   onSetAutoplayLesson,
   onSetAutoplayReview,
   onSetMarkCorrect,
   onSetReduceMotion,
-  onSelectSessionMinutes,
+  onChangeSessionTimer,
   onClose,
 }: SettingsModalProps) {
   return (
@@ -159,16 +146,8 @@ export default function SettingsModal({
       </ModalSection>
 
       <ModalSection>
-        <Intro>End reviews and practice after…</Intro>
-        <Hint>
-          When time’s up you finish the card you’re on, then see your summary. Lessons aren’t timed.
-        </Hint>
-        <SegmentedControl
-          label="Session timer"
-          value={sessionMinutes}
-          options={SESSION_OPTIONS}
-          onChange={onSelectSessionMinutes}
-        />
+        <Intro>Session timer</Intro>
+        <SessionTimerSetting setting={sessionTimer} onChange={onChangeSessionTimer} />
       </ModalSection>
 
       <ModalSection>

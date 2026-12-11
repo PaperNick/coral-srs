@@ -3,13 +3,17 @@ import styled from 'styled-components'
 import { focusRing } from '../../styles/mixins'
 import { border, color, font, radius, tapMin } from '../../styles/tokens'
 
+/**
+ * `step` jumps to the next multiple; `disabled` keeps the value visible but dimmed.
+ */
 export interface StepperProps {
   value: number
   onChange: (value: number) => void
-  /** Accessible name of the whole control, e.g. "Interval". */
   label: string
   min?: number
   max?: number
+  step?: number
+  disabled?: boolean
 }
 
 const Root = styled.div`
@@ -36,7 +40,7 @@ const Button = styled.button`
   ${focusRing}
 `
 
-const Value = styled.output`
+const Value = styled.output<{ $dimmed: boolean }>`
   display: grid;
   place-items: center;
   margin: 4px 0;
@@ -44,26 +48,37 @@ const Value = styled.output`
   border-radius: 8px;
   background: ${color.bg};
   font: 800 20px/1 ${font.display};
+  opacity: ${p => (p.$dimmed ? 0.45 : 1)};
 `
 
 /** A − / + counter for a whole number. It cannot leave `min`..`max`, so the value is never invalid. */
-export function Stepper({ value, onChange, label, min = 1, max = 999 }: StepperProps) {
+export function Stepper({
+  value,
+  onChange,
+  label,
+  min = 1,
+  max = 999,
+  step = 1,
+  disabled = false,
+}: StepperProps) {
   return (
-    <Root role="group" aria-label={label}>
+    <Root role="group" aria-label={label} aria-disabled={disabled || undefined}>
       <Button
         type="button"
         aria-label="Less"
-        disabled={value <= min}
-        onClick={() => onChange(Math.max(min, value - 1))}
+        disabled={disabled || value <= min}
+        onClick={() => onChange(Math.max(min, (Math.ceil(value / step) - 1) * step))}
       >
         <Minus size={20} aria-hidden="true" />
       </Button>
-      <Value aria-live="polite">{value}</Value>
+      <Value aria-live="polite" $dimmed={disabled}>
+        {value}
+      </Value>
       <Button
         type="button"
         aria-label="More"
-        disabled={value >= max}
-        onClick={() => onChange(Math.min(max, value + 1))}
+        disabled={disabled || value >= max}
+        onClick={() => onChange(Math.min(max, (Math.floor(value / step) + 1) * step))}
       >
         <Plus size={20} aria-hidden="true" />
       </Button>

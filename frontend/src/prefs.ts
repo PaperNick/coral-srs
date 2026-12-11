@@ -1,13 +1,13 @@
 import type { AnswerMode } from '@shared/types'
-import { isSessionMinutes } from './timer'
-import type { SessionMinutes } from './timer'
+import { DEFAULT_SESSION, isSessionSetting } from './timer'
+import type { SessionSetting } from './timer'
 
 const KEY = 'coralsrs-prefs'
 
 /** The person's own choices. Deck JSON only supplies defaults; these win. */
 export interface Prefs {
   /** Choices that apply everywhere on this device. */
-  global: { sessionMinutes: SessionMinutes }
+  global: { sessionTimer: SessionSetting }
   decks: Record<string, { answer?: AnswerMode }>
 }
 
@@ -18,15 +18,16 @@ const isAnswerMode = (value: unknown): value is AnswerMode => value === 'type' |
 
 /** Read the saved prefs. Anything unreadable or unknown is ignored, never an error. */
 export function readPrefs(storage: Reader = window.localStorage): Prefs {
-  const prefs: Prefs = { global: { sessionMinutes: 0 }, decks: {} }
+  const prefs: Prefs = { global: { sessionTimer: DEFAULT_SESSION }, decks: {} }
   try {
     const saved: unknown = JSON.parse(storage.getItem(KEY) ?? '{}')
     const read = saved as {
-      global?: { sessionMinutes?: unknown }
+      global?: { sessionTimer?: unknown }
       decks?: Record<string, { answer?: unknown }>
     } | null
-    if (isSessionMinutes(read?.global?.sessionMinutes)) {
-      prefs.global.sessionMinutes = read.global.sessionMinutes
+    if (isSessionSetting(read?.global?.sessionTimer)) {
+      const { on, amount, unit } = read.global.sessionTimer
+      prefs.global.sessionTimer = { on, amount, unit }
     }
     const decks = read?.decks
     for (const [id, deck] of Object.entries(decks ?? {})) {
@@ -59,7 +60,6 @@ export function withAnswerMode(prefs: Prefs, deckId: string, mode: AnswerMode | 
   return { ...prefs, decks }
 }
 
-/** The prefs with the session timer length set; 0 turns it off. */
-export function withSessionMinutes(prefs: Prefs, minutes: SessionMinutes): Prefs {
-  return { ...prefs, global: { ...prefs.global, sessionMinutes: minutes } }
+export function withSessionTimer(prefs: Prefs, sessionTimer: SessionSetting): Prefs {
+  return { ...prefs, global: { ...prefs.global, sessionTimer } }
 }

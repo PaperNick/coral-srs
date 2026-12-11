@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { isSessionMinutes, LOW_MS, secondsLeft, stepClock, timerLabel, timerState } from './timer'
+import {
+  describeSession,
+  formatSession,
+  isSessionSetting,
+  LOW_MS,
+  secondsLeft,
+  sessionMinutesOf,
+  spelledSession,
+  stepClock,
+  timerLabel,
+  timerState,
+} from './timer'
 
 describe('stepClock', () => {
   it('counts down by the time that passed', () => {
@@ -50,12 +61,55 @@ describe('timerLabel', () => {
   })
 })
 
-describe('isSessionMinutes', () => {
-  it('accepts off and the four lengths only', () => {
-    for (const minutes of [0, 3, 5, 10, 15]) {
-      expect(isSessionMinutes(minutes)).toBe(true)
+describe('isSessionSetting', () => {
+  it('accepts a saved timer, on or off', () => {
+    expect(isSessionSetting({ on: true, amount: 25, unit: 'minutes' })).toBe(true)
+    expect(isSessionSetting({ on: false, amount: 2, unit: 'hours' })).toBe(true)
+  })
+
+  it('rejects anything the stepper cannot make', () => {
+    const bad = [
+      null,
+      {},
+      { on: 1, amount: 5, unit: 'minutes' },
+      { on: true, amount: 0, unit: 'minutes' },
+      { on: true, amount: 1000, unit: 'hours' },
+      { on: true, amount: 2.5, unit: 'hours' },
+      { on: true, amount: 5, unit: 'days' },
+    ]
+    for (const setting of bad) {
+      expect(isSessionSetting(setting)).toBe(false)
     }
-    expect(isSessionMinutes(7)).toBe(false)
-    expect(isSessionMinutes('5')).toBe(false)
+  })
+})
+
+describe('sessionMinutesOf', () => {
+  it('is the length in minutes, or 0 when off', () => {
+    expect(sessionMinutesOf({ on: true, amount: 25, unit: 'minutes' })).toBe(25)
+    expect(sessionMinutesOf({ on: true, amount: 2, unit: 'hours' })).toBe(120)
+    expect(sessionMinutesOf({ on: false, amount: 2, unit: 'hours' })).toBe(0)
+  })
+})
+
+describe('session length in words', () => {
+  it('reads like the clock on a button', () => {
+    expect(formatSession(25)).toBe('25 min')
+    expect(formatSession(60)).toBe('1h')
+    expect(formatSession(80)).toBe('1h 20m')
+    expect(formatSession(120)).toBe('2h')
+  })
+
+  it('says hours and minutes in a sentence', () => {
+    expect(describeSession(5)).toBe('5 minutes')
+    expect(describeSession(60)).toBe('1 hour')
+    expect(describeSession(120)).toBe('2 hours')
+    expect(describeSession(80)).toBe('1 hour 20 minutes')
+  })
+
+  it('spells a single number at the start of a sentence, digits past twenty or when mixed', () => {
+    expect(spelledSession(5)).toBe('Five minutes')
+    expect(spelledSession(60)).toBe('One hour')
+    expect(spelledSession(25)).toBe('25 minutes')
+    expect(spelledSession(80)).toBe('1 hour 20 minutes')
   })
 })
