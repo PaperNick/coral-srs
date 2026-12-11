@@ -35,18 +35,18 @@ import {
 import { Button } from './ui'
 import type { AnswerMode, QuestionType, ReviewCard as ReviewCardType } from '@shared/types'
 
+/**
+ * `reviewLimit` undefined takes every due item; `onMore` offers another review.
+ */
 interface ReviewSessionProps {
   dataset: string
-  /** Language tag of the deck, for the word's font and direction. */
   language: string
-  /** How the deck is answered. Cards with nothing to type are always checked yourself. */
   answerMode: AnswerMode
-  /** The session timer, in minutes; 0 is off. */
   sessionMinutes: SessionMinutes
+  reviewLimit: number | undefined
   autoplay: boolean
   markCorrect: boolean
   onDone: () => void
-  /** Another block of the same length, offered after a time's up. */
   onMore: () => void
 }
 
@@ -84,7 +84,6 @@ interface HeldGrade {
   itemId: number
   type: QuestionType
   recalled: boolean
-  /** The schedule it leads to: a miss drops the word, a pass moves it up, otherwise none yet. */
   schedule: boolean | null
 }
 
@@ -96,10 +95,21 @@ interface UndoPoint {
   stats: SessionStats
 }
 
+/** How many items of the deck are due right now: what a review that stopped short left behind. */
+async function dueNow(dataset: string): Promise<number> {
+  try {
+    const { datasets } = await store.getDatasets()
+    return datasets.find(deck => deck.id === dataset)?.due ?? 0
+  } catch {
+    return 0
+  }
+}
+
 function reviewSummary(
   stats: SessionStats,
   elapsedMs: number,
-  timeUp?: { minutes: SessionMinutes; total: number }
+  timeUp?: { minutes: SessionMinutes; total: number },
+  moreDue = 0
 ): ReviewSummaryData {
   return {
     reviewed: stats.reviewed.size,
@@ -111,6 +121,7 @@ function reviewSummary(
     // A timed-out session ran the whole timer, whatever the pauses and the finished card added.
     time: formatClock(timeUp ? timeUp.minutes * 60 : elapsedMs / 1000),
     timeUp,
+    moreDue,
   }
 }
 
@@ -120,11 +131,14 @@ export default function ReviewSession({
   language,
   answerMode,
   sessionMinutes,
+  reviewLimit,
   autoplay,
   markCorrect,
   onDone,
   onMore,
 }: ReviewSessionProps) {
+  // Read once, so changing the setting mid-review only affects the next one.
+  const [limit] = useState(reviewLimit)
   const [queue, setQueue] = useState<ReviewCardType[]>([])
   const [index, setIndex] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -202,16 +216,18 @@ export default function ReviewSession({
       // Wait for pending schedule calls so reef word counts are accurate.
       await Promise.allSettled(pendingRef.current)
 
+      const moreDue = byTimer ? 0 : await dueNow(dataset)
       setSummary(
         reviewSummary(
           statsRef.current,
           Date.now() - startedAtRef.current,
-          byTimer ? { minutes: sessionMinutes, total: dueWordsRef.current } : undefined
+          byTimer ? { minutes: sessionMinutes, total: dueWordsRef.current } : undefined,
+          moreDue
         )
       )
       setFinishing(false)
     },
-    [sendHeld, sessionMinutes]
+    [dataset, sendHeld, sessionMinutes]
   )
 
   // Time is up and the card is done: wrap up. If the review would have gone on, it is the
@@ -228,7 +244,7 @@ export default function ReviewSession({
       pendingRef.current = []
 
       try {
-        const { due } = await store.startReview(dataset)
+        const { due } = await store.startReview(dataset, limit)
         if (cancelled) {
           return
         }
@@ -257,7 +273,7 @@ export default function ReviewSession({
     return () => {
       cancelled = true
     }
-  }, [dataset, onDone])
+  }, [dataset, onDone, limit])
 
   const current = queue[index]
 

@@ -3,7 +3,12 @@ import express from 'express'
 import type { NextFunction, Request, Response } from 'express'
 import { open } from './db'
 import { grade, gradeCard, NotFoundError, toCard, toReviewItem } from '../../shared/domain'
-import { normalizeAfterId, normalizeLimit, normalizeOffset } from '../../shared/storage'
+import {
+  ALL_DUE_LIMIT,
+  normalizeAfterId,
+  normalizeLimit,
+  normalizeOffset,
+} from '../../shared/storage'
 import type { StoredItem } from '../../shared/storage/types'
 import type {
   Card,
@@ -157,7 +162,11 @@ function parseQuestionType(value: unknown): QuestionType | null {
 }
 
 app.get('/api/review/start', async (req, res) => {
-  const limit = Math.min(parseInt(String(req.query.limit ?? ''), 10) || 20, 100)
+  // No limit means every due item; a limit takes that many, oldest due first.
+  const limit = Math.min(
+    parseInt(String(req.query.limit ?? ''), 10) || ALL_DUE_LIMIT,
+    ALL_DUE_LIMIT
+  )
   const dataset = datasetFrom(req, res)
   if (!dataset) {
     return

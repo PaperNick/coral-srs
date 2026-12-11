@@ -1192,6 +1192,179 @@ async function startTimed(
   )
 }
 
+test('settings: session length limits the Review button and what a review asks for', async ({
+  page,
+}) => {
+  await startFromDefaults(page)
+  // Make the Korean Words deck look like it has many words due.
+  await page.route('**/api/datasets', async route => {
+    const response = await route.fetch()
+    const body = await response.json()
+    for (const deck of body.datasets) {
+      if (deck.id === 'words') {
+        deck.due = 120
+      }
+    }
+    await route.fulfill({ response, json: body })
+  })
+  await page.goto('/')
+  const review = wordsCard(page).getByRole('button', { name: /^Review/ })
+  await expect(review).toContainText('Review 50')
+  await expect(wordsCard(page)).toContainText('50 of 120 due. The rest are next.')
+
+  // A review asks the server for that many.
+  const requested = page.waitForRequest(/\/api\/review\/start/)
+  await review.click()
+  expect((await requested).url()).toContain('limit=50')
+  // Leave the review by Back, so the dashboard is fresh without a second navigation.
+  await page.goBack()
+  await expect(wordsCard(page)).toBeVisible()
+
+  // The stepper moves in tens; the Review button follows.
+  await openSettings(page, /^Session length/)
+  const amount = page.getByRole('group', { name: 'Cards per session' })
+  await expect(amount.getByRole('status')).toHaveText('50')
+  for (let tap = 0; tap < 3; tap++) {
+    await amount.getByRole('button', { name: 'Less' }).click()
+  }
+  await expect(amount.getByRole('status')).toHaveText('20')
+  await page.getByRole('button', { name: 'Back to Settings' }).click()
+  await expect(page.getByRole('button', { name: /^Session length/ })).toContainText(
+    '20 cards per session'
+  )
+  await page.keyboard.press('Escape')
+  await expect(wordsCard(page)).toContainText('20 of 120 due')
+
+  // Off takes every due card: no limit in the request, no "of" line.
+  await openSettings(page, /^Session length/)
+  await page.getByRole('switch', { name: 'Limit each session' }).click()
+  // The stepper stays, dimmed and disabled, still showing its number.
+  const dimmed = page.getByRole('group', { name: 'Cards per session' })
+  await expect(dimmed.getByRole('status')).toHaveText('20')
+  await expect(dimmed.getByRole('button', { name: 'More' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Back to Settings' }).click()
+  await expect(page.getByRole('button', { name: /^Session length/ })).toContainText('No limit')
+  await page.keyboard.press('Escape')
+  await expect(wordsCard(page).getByRole('button', { name: /^Review/ })).toContainText('Review 120')
+  await expect(wordsCard(page)).not.toContainText('of 120 due')
+  const all = page.waitForRequest(/\/api\/review\/start/)
+  await wordsCard(page)
+    .getByRole('button', { name: /^Review/ })
+    .click()
+  expect((await all).url()).not.toContain('limit=')
+
+  // It is a device preference: it survives a reload, and turning it on restores the last number.
+  await page.goBack()
+  await expect(wordsCard(page)).toBeVisible()
+  await page.reload()
+  await openSettings(page, /^Session length/)
+  await page.getByRole('switch', { name: 'Limit each session' }).click()
+  await expect(
+    page.getByRole('group', { name: 'Cards per session' }).getByRole('status')
+  ).toHaveText('20')
+})
+
+test('review: when more cards are due the summary says so, and Keep going starts the next', async ({
+  page,
+}) => {
+  resetDeck('steps-demo')
+  await page.goto('/')
+  const { items } = await getJson<{ items: DueWord[] }>(
+    page,
+    '/api/lesson/start?dataset=steps-demo'
+  )
+  await page.route(/\/api\/review\/start/, route =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ due: items.slice(0, 3) }),
+    })
+  )
+  await page.route('**/api/datasets', async route => {
+    const response = await route.fetch()
+    const body = await response.json()
+    for (const deck of body.datasets) {
+      if (deck.id === 'steps-demo') {
+        deck.due = 7
+      }
+    }
+    await route.fulfill({ response, json: body })
+  })
+  await page.goto('/#/review/steps-demo')
+  await page.getByRole('button', { name: 'Show me' }).click()
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await page.getByRole('button', { name: 'Finish review' }).click()
+
+  await expect(page.getByText('1 reviewed. 7 more are due, ready when you are.')).toBeVisible()
+  await page.getByRole('button', { name: 'Keep going' }).click()
+  await expect(page.getByRole('button', { name: 'Finish review' })).toBeVisible()
+  resetDeck('steps-demo')
+})
+
+test('deck settings: a deck follows the session length in Settings until it gets its own', async ({
+  page,
+}) => {
+  await startFromDefaults(page)
+  await page.route('**/api/datasets', async route => {
+    const response = await route.fetch()
+    const body = await response.json()
+    for (const deck of body.datasets) {
+      if (deck.id === 'words') {
+        deck.due = 120
+      }
+    }
+    await route.fulfill({ response, json: body })
+  })
+  await page.goto('/')
+  await expect(wordsCard(page)).toContainText('50 of 120 due')
+
+  await openDeckSettings(wordsCard(page))
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('button', { name: /^Session length/ })).toContainText(
+    'Same as Settings'
+  )
+  await dialog.getByRole('button', { name: /^Session length/ }).click()
+  await expect(dialog.getByText('Same as Settings')).toBeVisible()
+  await expect(dialog.getByRole('radio', { name: 'Up to 50' })).toBeChecked()
+
+  // Changing the number makes it the deck's own: the label follows the stepper, and a chip says Custom.
+  const cards = dialog.getByRole('group', { name: 'Cards per review' })
+  await cards.getByRole('button', { name: 'Less' }).click()
+  await expect(cards.getByRole('status')).toHaveText('40')
+  await expect(dialog.getByRole('radio', { name: 'Up to 40' })).toBeChecked()
+  await expect(dialog.getByText('Custom', { exact: true })).toBeVisible()
+  // Back on the list the card says Custom, and the dashboard follows.
+  await page.getByRole('button', { name: 'Back to deck settings' }).click()
+  await expect(dialog.getByRole('button', { name: /^Session length/ })).toContainText('Custom')
+  await closeDeckSettings(page)
+  await expect(wordsCard(page)).toContainText('40 of 120 due')
+
+  // Settings changing does not move a deck that has its own.
+  await openSettings(page, /^Session length/)
+  await page
+    .getByRole('group', { name: 'Cards per session' })
+    .getByRole('button', { name: 'More' })
+    .click()
+  await page.keyboard.press('Escape')
+  await expect(wordsCard(page)).toContainText('40 of 120 due')
+
+  // All due is the deck's own choice too: the stepper stays, dimmed, with its number.
+  await openDeckSettings(wordsCard(page), /^Session length/)
+  await dialog.getByRole('radio', { name: 'All due' }).click()
+  await expect(cards.getByRole('status')).toHaveText('40')
+  await expect(cards.getByRole('button', { name: 'More' })).toBeDisabled()
+  await closeDeckSettings(page)
+  await expect(wordsCard(page).getByRole('button', { name: /^Review/ })).toContainText('Review 120')
+
+  // Revert: back to following Settings (now 60).
+  await openDeckSettings(wordsCard(page), /^Session length/)
+  await dialog.getByRole('button', { name: /^Use Settings default \(60 cards\)/ }).click()
+  await expect(dialog.getByText('Same as Settings')).toBeVisible()
+  await expect(dialog.getByRole('radio', { name: 'Up to 60' })).toBeChecked()
+  await closeDeckSettings(page)
+  await expect(wordsCard(page)).toContainText('60 of 120 due')
+})
+
 test('settings: the session timer is chosen globally, saved, and the Review button says how long', async ({
   page,
 }) => {
@@ -1318,7 +1491,7 @@ test('timed review: the clock runs, pauses and hides the card, and time up ends 
   await expect(page.getByText('3:00', { exact: true })).toBeVisible()
 
   // Another block of the same length starts over with a fresh clock.
-  await page.getByRole('button', { name: 'Three more minutes' }).click()
+  await page.getByRole('button', { name: 'Keep going' }).click()
   await expect(page.getByRole('button', { name: /^Time left (3:00|2:59)/ })).toBeVisible()
   resetDeck('steps-demo')
 })

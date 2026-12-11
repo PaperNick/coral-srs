@@ -21,6 +21,7 @@ import {
   withSessionTimer,
   writePrefs,
 } from './prefs'
+import { limitOf } from './sessionLength'
 import type { SessionLength } from './sessionLength'
 import { sessionMinutesOf } from './timer'
 import type { SessionSetting } from './timer'
@@ -166,6 +167,15 @@ export default function App() {
       return next
     })
   }, [])
+  /** How many cards a session of this deck takes: its own choice, else Settings; undefined is no limit. */
+  const sessionLimitOf = useCallback(
+    (deckId: string) => limitOf(effectiveSessionLength(prefs, deckId)),
+    [prefs]
+  )
+  const customLengthOf = useCallback(
+    (deckId: string) => chosenSessionLength(prefs, deckId),
+    [prefs]
+  )
 
   const warnedAboutDecks = useRef(false)
   const refresh = useCallback(async () => {
@@ -234,6 +244,8 @@ export default function App() {
               onEditStages={setStageEditorDataset}
               answerModeOf={answerModeOf}
               sessionMinutes={sessionMinutes}
+              sessionLimitOf={sessionLimitOf}
+              customLengthOf={customLengthOf}
               onDeckSettings={setSettingsDeckId}
             />
           )}
@@ -258,6 +270,7 @@ export default function App() {
               language={routeDeck?.language ?? ''}
               answerMode={routeDeck ? answerModeOf(routeDeck) : 'type'}
               sessionMinutes={sessionMinutes}
+              reviewLimit={sessionLimitOf(route.dataset)}
               mode={route.mode}
               autoplayLesson={autoplayLesson}
               autoplayReview={autoplayReview}

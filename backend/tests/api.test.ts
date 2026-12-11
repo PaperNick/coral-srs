@@ -270,6 +270,12 @@ describe('API - vocab, lesson, review flow', () => {
     const review = await get(`/api/review/start?dataset=${srsDataset.id}&limit=20`)
     assert.equal(review.status, 200)
     assert.ok(review.body.due.length >= 5)
+
+    // A review takes at most `limit` items, oldest due first; without a limit it takes every due item.
+    const limited = await get(`/api/review/start?dataset=${srsDataset.id}&limit=2`)
+    assert.equal(limited.body.due.length, 2)
+    const unlimited = await get(`/api/review/start?dataset=${srsDataset.id}`)
+    assert.equal(unlimited.body.due.length, review.body.due.length)
     const first: Card = review.body.due.find((d: Card) => ids.includes(d.id))
     assert.ok(first)
 
