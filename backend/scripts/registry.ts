@@ -20,7 +20,7 @@ const ANSWER = { default: 'type', allowed: ['type', 'check'] } as const
  * Registry entries are written out in full, so a deck never leans on app defaults and every
  * generator script produces the same shape.
  */
-export function practiceDeck(info: DeckInfo & { lengths: Array<'all' | number> }): DatasetConfig {
+export function practiceDeck(info: DeckInfo): DatasetConfig {
   return {
     id: info.id,
     name: info.name,
@@ -33,7 +33,6 @@ export function practiceDeck(info: DeckInfo & { lengths: Array<'all' | number> }
     display: { glyph: info.glyph },
     answer: { default: ANSWER.default, allowed: [...ANSWER.allowed] },
     ask: info.ask,
-    practice: { length: 'endless', lengths: info.lengths },
   }
 }
 

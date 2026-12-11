@@ -11,7 +11,6 @@ import { parseDuration, stepOrderProblem } from './srs'
 /** New words per lesson when a deck does not say. */
 export const DEFAULT_LESSON_SIZE = 5
 const MAX_LESSON_SIZE = 20
-const DEFAULT_PRACTICE_LENGTHS: Array<'all' | number> = [10, 20, 50, 'all']
 
 /** Deck ids appear in URLs and storage keys: lowercase words joined by hyphens. */
 const ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
@@ -25,8 +24,10 @@ const ASK_KINDS: readonly AskKind[] = ['meaning', 'reading']
 type Raw = Record<string, unknown>
 type Warn = (message: string) => void
 
+/**
+ * `dataset` is null when the entry cannot be used; `warnings` says why.
+ */
 export interface NormalizedDataset {
-  /** Null when the entry cannot be used; `warnings` says why. */
   dataset: DatasetConfig | null
   warnings: string[]
 }
@@ -110,37 +111,6 @@ function normalizeAnswer(value: unknown, warn: Warn): NonNullable<DatasetConfig[
 function normalizeAsk(value: unknown, warn: Warn): AskKind[] | undefined {
   const ask = pick(value, ASK_KINDS, 'ask', warn)
   return ask.length > 0 ? ask : undefined
-}
-
-function normalizePracticeLengths(value: unknown, warn: Warn): Array<'all' | number> {
-  if (value === undefined) {
-    return [...DEFAULT_PRACTICE_LENGTHS]
-  }
-  if (!Array.isArray(value)) {
-    warn('practice.lengths must hold whole numbers from 1, or "all", without repeats.')
-    return [...DEFAULT_PRACTICE_LENGTHS]
-  }
-  const counts = [...new Set(value.filter(isCount))].sort((a, b) => a - b)
-  const lengths = value.includes('all') ? [...counts, 'all' as const] : counts
-  if (lengths.length !== value.length) {
-    warn('practice.lengths must hold whole numbers from 1, or "all", without repeats.')
-  }
-  return lengths.length > 0 ? lengths : [...DEFAULT_PRACTICE_LENGTHS]
-}
-
-function normalizePractice(value: unknown, warn: Warn): NonNullable<DatasetConfig['practice']> {
-  const source = isRaw(value) ? value : {}
-  const lengths = normalizePracticeLengths(source.lengths, warn)
-  const wanted = source.length
-
-  if (wanted === undefined || wanted === 'endless') {
-    return { length: 'endless', lengths }
-  }
-  if (lengths.some(length => length === wanted)) {
-    return { length: wanted as 'all' | number, lengths }
-  }
-  warn('practice.length must be "endless" or one of practice.lengths; using "endless".')
-  return { length: 'endless', lengths }
 }
 
 function normalizeLessonSize(value: unknown, warn: Warn): number {
@@ -242,7 +212,6 @@ export function normalizeDataset(raw: unknown, fallbackLabel = 'deck'): Normaliz
     display: glyph ? { glyph } : undefined,
     answer: normalizeAnswer(raw.answer, warn),
     ask: normalizeAsk(raw.ask, warn),
-    practice: mode === 'practice' ? normalizePractice(raw.practice, warn) : undefined,
     srs: mode === 'srs' ? normalizeSrs(raw.srs, warn) : undefined,
   }) as unknown as DatasetConfig
 

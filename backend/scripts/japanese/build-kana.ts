@@ -64,7 +64,6 @@ const HIRAGANA_DATASET = practiceDeck({
   description: 'Learn to read the Japanese hiragana syllables.',
   glyph: 'あ',
   ask: ['reading'],
-  lengths: [10, 20, 50, 'all'],
 })
 
 const KATAKANA_DATASET = practiceDeck({
@@ -76,7 +75,6 @@ const KATAKANA_DATASET = practiceDeck({
   description: 'Learn to read the Japanese katakana syllables.',
   glyph: 'ア',
   ask: ['reading'],
-  lengths: [10, 20, 50, 'all'],
 })
 
 /** Flatten the shared kana maps into entries, each with its level. */

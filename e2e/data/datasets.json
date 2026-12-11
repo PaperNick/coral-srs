@@ -6,7 +6,10 @@
     "file": "hangul.json",
     "mode": "practice",
     "type": "character",
-    "description": "Learn to read the Korean Hangul alphabet."
+    "description": "Learn to read the Korean Hangul alphabet.",
+    "ask": [
+      "reading"
+    ]
   },
   {
     "id": "words",
@@ -24,7 +27,10 @@
     "file": "hangul-seen.json",
     "mode": "practice",
     "type": "character",
-    "description": "Cards that only need to be seen, with nothing to type."
+    "description": "Cards that only need to be seen, with nothing to type.",
+    "ask": [
+      "reading"
+    ]
   },
   {
     "id": "steps-demo",

@@ -22,8 +22,8 @@ export type AnswerMode = 'type' | 'check'
 /** What a deck asks about an item. */
 export type AskKind = 'meaning' | 'reading'
 
-/** Cards in a practice round: no end, every card in the deck, or a fixed count. */
-export type PracticeLength = 'endless' | 'all' | number
+/** What a practice session asks: both questions of an item, or only one of them. */
+export type PracticeFocus = 'both' | AskKind
 
 /** The question forms a review can ask. 'self-grade' cards are graded by the user (accept/reject). */
 export type QuestionType = 'reading' | 'meaning' | 'self-grade'
@@ -49,7 +49,6 @@ export interface SrsStageConfig {
 
 /** Optional per-dataset SRS configuration used to seed the database. */
 export interface DatasetSrsConfig {
-  /** New words per lesson. */
   lessonSize?: number
   stages?: SrsStageConfig[]
   lapse?: {
@@ -62,16 +61,17 @@ export interface DatasetSrsConfig {
   }
 }
 
-/** A single entry in `data/datasets.json` (one deck). */
+/**
+ * A single entry in `data/datasets.json` (one deck). `language` is BCP-47;
+ * `version` bumps when items change; `srs` is for smart-review decks only.
+ */
 export interface DatasetConfig {
   id: string
   name: string
-  /** BCP-47 tag: `ko`, `ja`, `zh-Hans`. */
   language: string
   file: string
   mode: DatasetMode
   type: ItemType
-  /** Bumped whenever the deck's items change. */
   version?: number
   description?: string
   display?: {
@@ -82,12 +82,6 @@ export interface DatasetConfig {
     allowed?: AnswerMode[]
   }
   ask?: AskKind[]
-  /** Practice decks only. */
-  practice?: {
-    length?: PracticeLength
-    lengths?: Array<'all' | number>
-  }
-  /** Smart-review decks only. */
   srs?: DatasetSrsConfig
 }
 
@@ -172,13 +166,12 @@ export interface SrsStageImpact {
   due: number
 }
 
-/** A per-stage count in the dashboard breakdown. */
+/** A per-stage count in the dashboard breakdown. `interval` is in milliseconds. */
 export interface StageSummary {
   id: number
   stage: number
   name: string
   count: number
-  /** Stage interval in milliseconds, for compact labels such as "1h" or "20d". */
   interval?: number
   color?: SrsStageColor
 }

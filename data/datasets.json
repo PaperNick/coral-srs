@@ -15,11 +15,7 @@
       "default": "type",
       "allowed": ["type", "check"]
     },
-    "ask": ["reading"],
-    "practice": {
-      "length": "endless",
-      "lengths": [10, 20, "all"]
-    }
+    "ask": ["reading"]
   },
   {
     "id": "korean-words-6000",
@@ -108,11 +104,7 @@
       "default": "type",
       "allowed": ["type", "check"]
     },
-    "ask": ["reading"],
-    "practice": {
-      "length": "endless",
-      "lengths": [10, 20, 50, "all"]
-    }
+    "ask": ["reading"]
   },
   {
     "id": "katakana",
@@ -130,10 +122,6 @@
       "default": "type",
       "allowed": ["type", "check"]
     },
-    "ask": ["reading"],
-    "practice": {
-      "length": "endless",
-      "lengths": [10, 20, 50, "all"]
-    }
+    "ask": ["reading"]
   }
 ]

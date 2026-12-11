@@ -30,7 +30,6 @@ const HANGUL_DATASET = practiceDeck({
   description: 'Learn to read the Korean Hangul alphabet.',
   glyph: '한',
   ask: ['reading'],
-  lengths: [10, 20, 'all'],
 })
 
 // [characters, readings, level, audioUrl]
