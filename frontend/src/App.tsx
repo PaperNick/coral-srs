@@ -75,7 +75,7 @@ export default function App() {
   const [error, setError] = useState('')
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [stageEditorDataset, setStageEditorDataset] = useState<string | null>(null)
-  /** Bumped for "Five more minutes": the session starts over, with a fresh timer. */
+  /** Bumped for "Keep going": the session starts over, with a fresh timer. */
   const [sessionRuns, setSessionRuns] = useState(0)
   const [settingsDeckId, setSettingsDeckId] = useState<string | null>(null)
   const [prefs, setPrefs] = useState(readPrefs)
@@ -133,17 +133,18 @@ export default function App() {
       return next
     })
   }, [])
+  /** How many cards a session of this deck takes: its own choice, else Settings; undefined is no limit. */
+  const sessionLimitOf = useCallback(
+    (deckId: string) => limitOf(effectiveSessionLength(prefs, deckId)),
+    [prefs]
+  )
+  const customLengthOf = useCallback(
+    (deckId: string) => chosenSessionLength(prefs, deckId),
+    [prefs]
+  )
   const chooseSessionLength = useCallback((length: SessionLength) => {
     setPrefs(previous => {
       const next = withSessionLength(previous, length)
-      writePrefs(next)
-      return next
-    })
-  }, [])
-  const settingsDeck = datasets?.find(dataset => dataset.id === settingsDeckId) ?? null
-  const chooseAnswerMode = useCallback((deckId: string, mode: AnswerMode) => {
-    setPrefs(previous => {
-      const next = withAnswerMode(previous, deckId, mode)
       writePrefs(next)
       return next
     })
@@ -167,15 +168,14 @@ export default function App() {
       return next
     })
   }, [])
-  /** How many cards a session of this deck takes: its own choice, else Settings; undefined is no limit. */
-  const sessionLimitOf = useCallback(
-    (deckId: string) => limitOf(effectiveSessionLength(prefs, deckId)),
-    [prefs]
-  )
-  const customLengthOf = useCallback(
-    (deckId: string) => chosenSessionLength(prefs, deckId),
-    [prefs]
-  )
+  const settingsDeck = datasets?.find(dataset => dataset.id === settingsDeckId) ?? null
+  const chooseAnswerMode = useCallback((deckId: string, mode: AnswerMode) => {
+    setPrefs(previous => {
+      const next = withAnswerMode(previous, deckId, mode)
+      writePrefs(next)
+      return next
+    })
+  }, [])
 
   const warnedAboutDecks = useRef(false)
   const refresh = useCallback(async () => {
@@ -287,6 +287,9 @@ export default function App() {
               language={routeDeck?.language ?? ''}
               answerMode={routeDeck ? answerModeOf(routeDeck) : 'type'}
               sessionMinutes={sessionMinutes}
+              sessionLimit={sessionLimitOf(route.dataset)}
+              deckSize={routeDeck?.total ?? 0}
+              focus={routeDeck ? focusOf(routeDeck) : 'both'}
               autoplay={autoplayReview}
               markCorrect={markCorrect}
               onStop={leave}

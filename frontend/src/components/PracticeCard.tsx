@@ -1,24 +1,25 @@
 import { isCorrect, useCardAnswer } from '../hooks/useCardAnswer'
 import { store } from '../store'
 import { AnswerCard } from './AnswerCard'
-import type { Card } from '@shared/types'
+import { QUESTIONS } from './questions'
+import type { ReviewCard } from '@shared/types'
 
+/**
+ * `endsRound` changes the continue button to "Finish round"; `onShown` is the no-score "Show me" path.
+ */
 interface PracticeCardProps {
-  item: Card
-  /** Language tag of the deck: picks the word's font and direction. */
+  item: ReviewCard
   language: string
   autoplay: boolean
   markCorrect: boolean
-  /** A typed answer or a self-grade. */
   onAnswered: (correct: boolean) => void
-  /** "Show me": revealed without a score. */
   onShown: () => void
-  /** "I was right" on a typed miss. */
   onOverride: () => void
+  endsRound?: boolean
   onNext: () => void
 }
 
-/** One practice card where you type the reading. */
+/** One practice card where you type the meaning or the reading. */
 export default function PracticeCard({
   item,
   language,
@@ -27,10 +28,11 @@ export default function PracticeCard({
   onAnswered,
   onShown,
   onOverride,
+  endsRound = false,
   onNext,
 }: PracticeCardProps) {
   const answer = useCardAnswer({
-    check: async input => (await store.practiceAnswer(item.id, input)).correct,
+    check: async input => (await store.practiceAnswer(item.id, input, item.question_type)).correct,
     onSettled: outcome => (outcome.kind === 'shown' ? onShown() : onAnswered(isCorrect(outcome))),
     onOverride,
   })
@@ -38,14 +40,14 @@ export default function PracticeCard({
   return (
     <AnswerCard
       item={item}
-      variant="reading"
-      prompt="How does it sound?"
+      variant={item.question_type === 'meaning' ? 'meaning' : 'reading'}
+      prompt={QUESTIONS[item.question_type].prompt}
       shownSay="Here it is · not scored, it’ll come back"
       language={language}
       answer={answer}
       markCorrect={markCorrect}
-      autoplay={autoplay}
-      continueLabel="Next"
+      autoplay={autoplay && item.question_type !== 'meaning'}
+      continueLabel={endsRound ? 'Finish round' : 'Next'}
       onContinue={onNext}
     />
   )

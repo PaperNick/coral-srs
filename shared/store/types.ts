@@ -18,6 +18,8 @@ import type {
  *
  * Server mode resolves it to `HttpStore` (REST), web mode to `LocalStore`
  * (SrsService + IndexedDB). The UI cannot tell which mode it is running in.
+ * `startReview` takes the oldest due cards up to `limit`; `practiceAnswer` grades the
+ * reading unless told otherwise.
  */
 export interface Store {
   getDatasets(): Promise<DatasetsResponse>
@@ -26,7 +28,6 @@ export interface Store {
   startLesson(dataset: string): Promise<ItemsResponse>
   completeLesson(itemIds: number[]): Promise<LessonCompleteResponse>
 
-  /** The due items, oldest first, up to `limit`; no limit means every due item. */
   startReview(dataset: string, limit?: number): Promise<ReviewStartResponse>
   reviewAnswer(
     itemId: number,
@@ -37,7 +38,11 @@ export interface Store {
   reviewSchedule(itemId: number, correct: boolean): Promise<ReviewScheduleResponse>
 
   getPracticeItems(dataset: string, options?: ListOptions): Promise<ItemsResponse>
-  practiceAnswer(itemId: number, input: string): Promise<PracticeAnswerResponse>
+  practiceAnswer(
+    itemId: number,
+    input: string,
+    questionType?: QuestionType
+  ): Promise<PracticeAnswerResponse>
 
   getSrsConfig(dataset: string): Promise<SrsConfigResponse>
   saveSrsSteps(dataset: string, request: SrsStepsSaveRequest): Promise<SrsConfigResponse>

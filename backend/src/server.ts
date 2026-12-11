@@ -2,7 +2,7 @@ import path from 'node:path'
 import express from 'express'
 import type { NextFunction, Request, Response } from 'express'
 import { open } from './db'
-import { grade, gradeCard, NotFoundError, toCard, toReviewItem } from '../../shared/domain'
+import { gradeCard, NotFoundError, toCard, toReviewItem } from '../../shared/domain'
 import {
   ALL_DUE_LIMIT,
   normalizeAfterId,
@@ -115,11 +115,15 @@ app.post('/api/practice/answer', async (req, res) => {
   if (!item) {
     return
   }
-  const { input } = (req.body as { input?: string }) || {}
-  const result = grade(input ?? '', item)
-  const body: PracticeAnswerResponse = Array.isArray(result)
-    ? { correct: false, accepted: result }
-    : { correct: result.correct, accepted: result.accepted }
+  const { input, question_type } = (req.body as { input?: string; question_type?: string }) || {}
+  // The question is the reading unless the card asks the meaning.
+  const questionType = question_type === undefined ? 'reading' : parseQuestionType(question_type)
+  if (!questionType) {
+    res.status(400).json({ error: 'invalid question_type' })
+    return
+  }
+  const { correct, accepted } = gradeCard(item, input ?? '', questionType)
+  const body: PracticeAnswerResponse = { correct, accepted }
   res.json(body)
 })
 

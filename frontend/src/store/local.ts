@@ -1,5 +1,5 @@
 import type { DatasetSource } from '@shared/datasets'
-import { grade, gradeCard, toCard, toReviewItem } from '@shared/domain'
+import { gradeCard, toCard, toReviewItem } from '@shared/domain'
 import { SrsService } from '@shared/service'
 import type { Store } from '@shared/store'
 import { ALL_DUE_LIMIT } from '@shared/storage'
@@ -96,13 +96,15 @@ export class LocalStore implements Store {
     }))
   }
 
-  practiceAnswer(itemId: number, input: string): Promise<PracticeAnswerResponse> {
+  practiceAnswer(
+    itemId: number,
+    input: string,
+    questionType: QuestionType = 'reading'
+  ): Promise<PracticeAnswerResponse> {
     return this.withService(async service => {
       const item = await this.requireItem(service, itemId)
-      const result = grade(input, item)
-      return Array.isArray(result)
-        ? { correct: false, accepted: result }
-        : { correct: result.correct, accepted: result.accepted }
+      const { correct, accepted } = gradeCard(item, input, questionType)
+      return { correct, accepted }
     })
   }
 

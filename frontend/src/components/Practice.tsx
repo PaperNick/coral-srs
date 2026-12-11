@@ -3,8 +3,9 @@ import { usePracticeQueue } from '../hooks/usePracticeQueue'
 import { useSessionTimer } from '../hooks/useSessionTimer'
 import { useShortcut } from '../hooks/useShortcut'
 import { SHORTCUTS } from '../shortcuts'
-import { emptyTally, practiceSummary, tallyAnswer, tallyOverride } from '../practice'
+import { emptyTally, practiceSummary, stepKey, tallyAnswer, tallyOverride } from '../practice'
 import type { PracticeSummaryData, PracticeTally } from '../practice'
+import { withAnchored } from '../rounds'
 import type { SessionMinutes } from '../timer'
 import { CheckCard } from './CheckCard'
 import LoadingView from './LoadingView'
@@ -14,6 +15,7 @@ import { QUESTIONS } from './questions'
 import {
   Pausable,
   PausedPanel,
+  RoundBar,
   SessionColumn,
   SessionFooter,
   Tally,
@@ -21,41 +23,49 @@ import {
   UndoButton,
 } from './study'
 import { Button } from './ui'
-import type { AnswerMode, Card } from '@shared/types'
+import type { AnswerMode, PracticeFocus, ReviewCard } from '@shared/types'
 
 /** How many cards later a miss, or a card shown without a score, comes back. */
 const MISS_RETURNS_AFTER = 4
 const SHOWN_RETURNS_AFTER = 2
 
+/**
+ * `sessionLimit` undefined is endless; `deckSize` sizes the round; `focus` picks the questions.
+ */
 interface PracticeProps {
   dataset: string
-  /** Language tag of the deck, for the word's font and direction. */
   language: string
-  /** How the deck is answered. Cards with nothing to type are always checked yourself. */
   answerMode: AnswerMode
-  /** The session timer, in minutes; 0 is off. */
   sessionMinutes: SessionMinutes
+  sessionLimit: number | undefined
+  deckSize: number
+  focus: PracticeFocus
   autoplay: boolean
   markCorrect: boolean
   onStop: () => void
-  /** Another block of the same length, offered after a time's up. */
   onMore: () => void
 }
 
+/**
+ * `requeued` is true when the grade was a miss, so Undo removes the extra copy.
+ */
 interface UndoPoint {
   label: string
-  card: Card
+  card: ReviewCard
   tally: PracticeTally
-  /** The grade was a miss, so the card was sent round again; Undo takes that copy out. */
+  anchored: ReadonlySet<string>
   requeued: boolean
 }
 
-/** Endless practice: cards keep coming until you finish. */
+/** Practice: a round of cards that each have to be right once, or endless, until you finish. */
 export default function Practice({
   dataset,
   language,
   answerMode,
   sessionMinutes,
+  sessionLimit,
+  deckSize,
+  focus,
   autoplay,
   markCorrect,
   onStop,
@@ -63,7 +73,17 @@ export default function Practice({
 }: PracticeProps) {
   const [tally, setTally] = useState(emptyTally)
   const [summary, setSummary] = useState<PracticeSummaryData | null>(null)
-  const { current, turn, startedAt, advance, requeue, returnTo } = usePracticeQueue(dataset, onStop)
+  // Read once, so changing a setting mid-session only affects the next session.
+  const [options] = useState(() => ({ roundLimit: sessionLimit, deckSize, focus }))
+  /** The cards that have been right once; a round is over when this is the round's size. */
+  const [anchored, setAnchored] = useState<ReadonlySet<string>>(new Set())
+  const { current, roundTotal, turn, startedAt, advance, requeue, returnTo } = usePracticeQueue(
+    dataset,
+    onStop,
+    options
+  )
+  const size = roundTotal
+  const roundDone = size !== undefined && anchored.size >= size
   const [undoPoint, setUndoPoint] = useState<UndoPoint | null>(null)
   /** The card on screen came back from Undo: it starts already turned to its answer. */
   const [returned, setReturned] = useState(false)
@@ -72,6 +92,9 @@ export default function Practice({
   const answered = useCallback(
     (correct: boolean) => {
       setTally(previous => tallyAnswer(previous, correct))
+      if (correct && current) {
+        setAnchored(previous => withAnchored(previous, stepKey(current)))
+      }
       if (!correct && current) {
         requeue(current, MISS_RETURNS_AFTER)
       }
@@ -85,17 +108,41 @@ export default function Practice({
     }
   }, [current, requeue])
 
-  const override = useCallback(() => setTally(tallyOverride), [])
+  // "I was right": the miss counts as right, so the card is anchored.
+  const override = useCallback(() => {
+    setTally(tallyOverride)
+    if (current) {
+      setAnchored(previous => withAnchored(previous, stepKey(current)))
+    }
+  }, [current])
 
-  const showSummary = (final: PracticeTally, byTimer = false) =>
+  const showSummary = (final: PracticeTally, byTimer = false, round?: { size: number }) =>
     setSummary(
       practiceSummary(
         final,
         Date.now() - startedAt,
-        byTimer ? { minutes: sessionMinutes } : undefined
+        byTimer ? { minutes: sessionMinutes } : undefined,
+        round
       )
     )
   const wrapUp = (final: PracticeTally) => showSummary(final, true)
+  const endRound = (final: PracticeTally) =>
+    size === undefined ? showSummary(final) : showSummary(final, false, { size })
+
+  /** The next card, or the summary when the round or the time is over. */
+  const goOn = async (final: PracticeTally) => {
+    if (roundDone) {
+      endRound(final)
+      return
+    }
+    if (timer.up) {
+      wrapUp(final)
+      return
+    }
+    if (!(await advance()) && size !== undefined) {
+      endRound(final)
+    }
+  }
 
   // Check yourself: the grade counts at once and the next card follows. Practice sends nothing
   // to the server, so Undo only has to put the tally and the queue back.
@@ -107,15 +154,19 @@ export default function Practice({
       label: recalled ? 'Got it' : 'Not yet',
       card: current,
       tally,
+      anchored,
       requeued: !recalled,
     })
     setReturned(false)
     answered(recalled)
-    if (timer.up) {
-      wrapUp(tallyAnswer(tally, recalled))
-      return
+    const final = tallyAnswer(tally, recalled)
+    const finishesRound =
+      recalled && size !== undefined && withAnchored(anchored, stepKey(current)).size >= size
+    if (finishesRound) {
+      endRound(final)
+    } else {
+      goOn(final)
     }
-    advance()
   }
 
   const undoLast = () => {
@@ -123,6 +174,7 @@ export default function Practice({
       return
     }
     setTally(undoPoint.tally)
+    setAnchored(undoPoint.anchored)
     returnTo(undoPoint.card, undoPoint.requeued)
     setUndoPoint(null)
     setReturned(true)
@@ -149,9 +201,11 @@ export default function Practice({
     return <LoadingView label="Warming up…" />
   }
 
-  const nothingToType = current.readings.length === 0
+  // Each card asks one question: its meaning, its reading, or "do you know it" when there is
+  // nothing to type.
+  const nothingToType = current.question_type === 'self-grade'
   const checkFlow = answerMode === 'check' || nothingToType
-  const question = QUESTIONS[nothingToType ? 'self-grade' : 'reading']
+  const question = QUESTIONS[current.question_type]
 
   return (
     <SessionColumn>
@@ -159,7 +213,7 @@ export default function Practice({
         right={tally.correct}
         notYet={tally.wrong}
         run={tally.run}
-        count={tally.answered}
+        count={size === undefined ? tally.answered : { done: anchored.size, total: size }}
         clock={
           timer.on
             ? {
@@ -170,6 +224,7 @@ export default function Practice({
             : undefined
         }
       />
+      {size !== undefined && <RoundBar done={anchored.size} total={size} />}
       {timer.up && <TimesUpNotice />}
       <Pausable paused={timer.paused}>
         {checkFlow ? (
@@ -193,13 +248,10 @@ export default function Practice({
             onAnswered={answered}
             onShown={shown}
             onOverride={override}
+            endsRound={roundDone}
             onNext={() => {
               setReturned(false)
-              if (timer.up) {
-                wrapUp(tally)
-              } else {
-                advance()
-              }
+              goOn(tally)
             }}
           />
         )}

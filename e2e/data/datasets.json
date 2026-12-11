@@ -7,9 +7,7 @@
     "mode": "practice",
     "type": "character",
     "description": "Learn to read the Korean Hangul alphabet.",
-    "ask": [
-      "reading"
-    ]
+    "ask": ["reading"]
   },
   {
     "id": "words",
@@ -28,9 +26,7 @@
     "mode": "practice",
     "type": "character",
     "description": "Cards that only need to be seen, with nothing to type.",
-    "ask": [
-      "reading"
-    ]
+    "ask": ["reading"]
   },
   {
     "id": "steps-demo",
@@ -73,5 +69,14 @@
         "burned": "Reef words"
       }
     }
+  },
+  {
+    "id": "kanji-demo",
+    "name": "Kanji Demo",
+    "language": "ja",
+    "file": "kanji-demo.json",
+    "mode": "practice",
+    "type": "character",
+    "description": "Four characters with a meaning and a reading, for the what-to-practice tests."
   }
 ]

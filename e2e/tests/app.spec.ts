@@ -8,35 +8,25 @@ import { resetDeck } from './support/db'
  */
 test.describe.configure({ mode: 'serial' })
 
+/**
+ * Practice is a round of cards by default (the session length in Settings), and a review takes 50.
+ * Most tests are about one card after another, so they start with no session limit; the tests
+ * about the session length itself start from the defaults instead.
+ */
+const NO_LIMIT = { sessionLength: { on: false, amount: 50 } }
+
 // The app may default auto-play on. Keep the suite deterministic unless a test
 // explicitly opts in via enableAutoplay() (whose init script runs after this one).
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => {
+  await page.addInitScript((global: unknown) => {
     localStorage.setItem('coralsrs-autoplay-lesson', 'off')
     localStorage.setItem('coralsrs-autoplay-review', 'off')
-  })
-})
-
-/** The Korean Words card; the dashboard also lists other smart-review decks. */
-const wordsCard = (page: Page) => page.getByRole('article').filter({ hasText: 'Korean Words' })
-
-/** Start with the app's own defaults and keep what the test chooses across reloads. */
-async function startFromDefaults(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    if (!sessionStorage.getItem('defaults')) {
-      sessionStorage.setItem('defaults', 'yes')
-      localStorage.setItem('coralsrs-prefs', '{}')
+    // Only the first load: a reload must keep what the test chose in between.
+    if (!localStorage.getItem('coralsrs-prefs')) {
+      localStorage.setItem('coralsrs-prefs', JSON.stringify({ global }))
     }
-  })
-}
-
-/** Open Settings, and a category card in it when one is named. It always opens on the list. */
-async function openSettings(page: Page, category?: RegExp): Promise<void> {
-  await page.getByRole('button', { name: 'Open settings' }).click()
-  if (category) {
-    await page.getByRole('button', { name: category }).click()
-  }
-}
+  }, NO_LIMIT)
+})
 
 /** Open a deck's settings, and one of its category cards when one is named. */
 async function openDeckSettings(deck: Locator, category?: RegExp): Promise<void> {
@@ -49,6 +39,27 @@ async function openDeckSettings(deck: Locator, category?: RegExp): Promise<void>
 /** Close Deck settings with its × button (a changed setting is already saved). */
 const closeDeckSettings = (page: Page) =>
   page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
+
+/** Start with the app's own defaults (a review of 50, a practice round), and keep what the test chooses across reloads. */
+async function startFromDefaults(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('defaults')) {
+      sessionStorage.setItem('defaults', 'yes')
+      localStorage.setItem('coralsrs-prefs', '{}')
+    }
+  })
+}
+
+/** The Korean Words card; the dashboard also lists other smart-review decks. */
+const wordsCard = (page: Page) => page.getByRole('article').filter({ hasText: 'Korean Words' })
+
+/** Open Settings, and a category card in it when one is named. It always opens on the list. */
+async function openSettings(page: Page, category?: RegExp): Promise<void> {
+  await page.getByRole('button', { name: 'Open settings' }).click()
+  if (category) {
+    await page.getByRole('button', { name: category }).click()
+  }
+}
 
 /** Fetch a JSON endpoint and assert the request succeeded. */
 async function getJson<T>(page: Page, endpoint: string): Promise<T> {
@@ -208,7 +219,7 @@ test('dashboard lists each dataset as its own card', async ({ page }) => {
   const { datasets } = await getJson<{
     datasets: Array<{ id: string; total: number; mode: string }>
   }>(page, '/api/datasets')
-  expect(datasets.length).toBe(4)
+  expect(datasets.length).toBe(5)
   const wordDeck = datasets.find(d => d.id === 'words')
   expect(wordDeck!.total).toBeGreaterThan(0)
   await expect(words.getByTestId('deck-meta')).toContainText(
@@ -375,6 +386,183 @@ test('alphabet practice: grading, tally, input clears, Enter advances, stop', as
   // Finish -> overview -> dashboard
   await finishPractice(page)
   await expect(page.getByRole('button', { name: /go to the shore/i })).toBeVisible()
+})
+
+test('practice round: a small deck is a round of all its cards, misses come back, the last card finishes it', async ({
+  page,
+}) => {
+  // No override: practice follows the session length in Settings (50), so a 3-card deck is a round of 3.
+  await startFromDefaults(page)
+  await page.goto('/')
+  const readingsByChar = await getHangulReadingsByChar(page)
+  await page
+    .getByRole('button', { name: /Practice/ })
+    .first()
+    .click()
+  await expect(tally(page)).toContainText('0/3')
+
+  // A miss is not anchored: the count stays, and the card comes back.
+  await answerPractice(page, 'zzzzzz')
+  await expect(page.getByRole('status')).toContainText('Not yet')
+  await expect(tally(page)).toContainText('0/3')
+  await page.keyboard.press('Enter')
+
+  // Anchor card after card; the last one says Finish round.
+  let finished = false
+  for (let turn = 0; turn < 12 && !finished; turn++) {
+    const word = await shownWord(page)
+    await answerPractice(page, readingsByChar[word][0])
+    const finish = page.getByRole('button', { name: 'Finish round' })
+    if (await finish.isVisible()) {
+      await expect(tally(page)).toContainText('3/3')
+      await finish.click()
+      finished = true
+    } else {
+      await page.keyboard.press('Enter')
+    }
+  }
+  expect(finished).toBe(true)
+
+  await expect(page.getByText('Round complete')).toBeVisible()
+  await expect(page.getByRole('heading', { name: /Three cards,\s*all anchored/ })).toBeVisible()
+  // The miss along the way counts as not yet, so accuracy is below 100% though every card ended right.
+  await expect(page.getByText('Not yet', { exact: true })).toBeVisible()
+
+  // Another round starts over from 0.
+  await page.getByRole('button', { name: 'Another round' }).click()
+  await expect(tally(page)).toContainText('0/3')
+})
+
+test('practice round: Finish practice early shows the normal summary, not the round one', async ({
+  page,
+}) => {
+  await startFromDefaults(page)
+  await page.goto('/')
+  const readingsByChar = await getHangulReadingsByChar(page)
+  await page
+    .getByRole('button', { name: /Practice/ })
+    .first()
+    .click()
+  const word = await shownWord(page)
+  await answerPractice(page, readingsByChar[word][0])
+  await expect(tally(page)).toContainText('1/3')
+  await page.getByRole('button', { name: 'Finish practice' }).click()
+  await expect(page.getByRole('heading', { name: 'Nice reps.' })).toBeVisible()
+  await expect(page.getByText('Practice complete')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Another round' })).toHaveCount(0)
+})
+
+test('deck settings: a practice deck follows the session length, or has its own round or endless', async ({
+  page,
+}) => {
+  await startFromDefaults(page)
+  await page.goto('/')
+  const hangul = page.getByRole('article').filter({ hasText: 'Hangul Alphabet' })
+  await expect(hangul.getByText(/^Round of|^Endless/)).toHaveCount(0)
+
+  await openDeckSettings(hangul, /^Session length/)
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('Same as Settings')).toBeVisible()
+  await expect(dialog.getByRole('radio', { name: 'Round of 50' })).toBeChecked()
+
+  // The number is the deck's own now, and the card says so.
+  await dialog
+    .getByRole('group', { name: 'Cards in a round' })
+    .getByRole('button', { name: 'Less' })
+    .click()
+  await expect(dialog.getByRole('radio', { name: 'Round of 40' })).toBeChecked()
+  await closeDeckSettings(page)
+  await expect(hangul.getByText('Round of 40')).toBeVisible()
+
+  // Endless is its own choice, and keeps the number for later.
+  await openDeckSettings(hangul, /^Session length/)
+  await dialog.getByRole('radio', { name: 'Endless' }).click()
+  await expect(dialog.getByRole('radio', { name: 'Endless' })).toBeChecked()
+  await expect(
+    dialog.getByRole('group', { name: 'Cards in a round' }).getByRole('button', { name: 'More' })
+  ).toBeDisabled()
+  await closeDeckSettings(page)
+  await expect(hangul.getByText('Endless', { exact: true })).toBeVisible()
+
+  // Back to following Settings: no chip.
+  await openDeckSettings(hangul, /^Session length/)
+  await dialog.getByRole('button', { name: /^Use Settings default \(a round of 50\)/ }).click()
+  await expect(dialog.getByText('Same as Settings')).toBeVisible()
+  await closeDeckSettings(page)
+  await expect(hangul.getByText(/^Round of|^Endless/)).toHaveCount(0)
+})
+
+/** Answer the card in front of you, whichever question it asks. Returns what it was: "日:meaning". */
+async function answerAnyCard(
+  page: Page,
+  byChar: Record<string, { meanings: string[]; readings: string[] }>
+): Promise<string> {
+  const word = await shownWord(page)
+  const asksMeaning = await page.getByText('What does it mean?').isVisible()
+  const answer = byChar[word][asksMeaning ? 'meanings' : 'readings'][0]
+  await page
+    .getByRole('textbox', { name: asksMeaning ? 'Type the meaning' : 'Type the reading' })
+    .fill(answer)
+  await page.getByRole('button', { name: 'Check' }).click()
+  await expect(page.getByRole('status')).toContainText('Another layer.')
+  await page.getByRole('button', { name: /^Next/ }).click()
+  // The next card replaces this one: wait for its field before reading the word again.
+  await expect(page.getByRole('textbox')).toBeEnabled()
+  return `${word}:${asksMeaning ? 'meaning' : 'reading'}`
+}
+
+test('practice: a deck with meanings and readings asks both cards, and Deck settings can focus one', async ({
+  page,
+}) => {
+  await page.goto('/')
+  const { items } = await getJson<{
+    items: Array<{ characters: string; meanings: string[]; readings: string[] }>
+  }>(page, '/api/practice/items?dataset=kanji-demo')
+  const byChar = Object.fromEntries(items.map(item => [item.characters, item]))
+  const kanji = page.getByRole('article').filter({ hasText: 'Kanji Demo' })
+  const dialog = page.getByRole('dialog')
+
+  // An alphabet only has readings, so there is nothing to choose between.
+  await openDeckSettings(page.getByRole('article').filter({ hasText: 'Hangul Alphabet' }))
+  await expect(dialog.getByRole('button', { name: /^How you answer/ })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: /^What to practice/ })).toHaveCount(0)
+  await closeDeckSettings(page)
+
+  await openDeckSettings(kanji)
+  await expect(dialog.getByRole('button', { name: /^What to practice/ })).toContainText(
+    'Meaning + reading'
+  )
+  await dialog.getByRole('button', { name: /^What to practice/ }).click()
+  await expect(dialog.getByRole('radio', { name: 'Meaning + reading' })).toBeChecked()
+  await closeDeckSettings(page)
+
+  // Both: four characters give eight different cards, and a character is never shown twice in a row.
+  await kanji.getByRole('button', { name: 'Practice', exact: true }).click()
+  await expect(page.getByTestId('study-word')).toBeVisible()
+  const shown: string[] = []
+  for (let turn = 0; turn < 8; turn++) {
+    shown.push(await answerAnyCard(page, byChar))
+  }
+  expect(new Set(shown).size).toBe(8)
+  expect(shown.some((card, i) => i > 0 && card.split(':')[0] === shown[i - 1].split(':')[0])).toBe(
+    false
+  )
+  await finishPractice(page)
+
+  // Only the meaning: four cards, every one a meaning.
+  await openDeckSettings(kanji, /^What to practice/)
+  await dialog.getByRole('radio', { name: 'Meaning', exact: true }).click()
+  await expect(dialog.getByRole('radio', { name: 'Meaning', exact: true })).toBeChecked()
+  await closeDeckSettings(page)
+  await kanji.getByRole('button', { name: 'Practice', exact: true }).click()
+  await expect(page.getByTestId('study-word')).toBeVisible()
+  const meanings: string[] = []
+  for (let turn = 0; turn < 4; turn++) {
+    meanings.push(await answerAnyCard(page, byChar))
+  }
+  expect(meanings.every(card => card.endsWith(':meaning'))).toBe(true)
+  expect(new Set(meanings).size).toBe(4)
+  await finishPractice(page)
 })
 
 test('practice: finishing shows a session summary with stats', async ({ page }) => {
@@ -979,44 +1167,17 @@ test('settings: Calm motion is saved and applied to the page', async ({ page }) 
   await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduced')
 })
 
-test('settings: a list of category cards with the current choice, and back returns to it', async ({
-  page,
-}) => {
-  await startFromDefaults(page)
-  await page.goto('/')
-  await openSettings(page)
-  const card = (name: RegExp) => page.getByRole('button', { name })
-  await expect(card(/^Appearance/)).toContainText('System theme · Calm motion off')
-  await expect(card(/^Sound/)).toContainText('Auto-play')
-  await expect(card(/^Grading/)).toContainText('Mark Correct on')
-  await expect(card(/^Session length/)).toContainText('50 cards per session')
-  await expect(card(/^Session timer/)).toContainText('Off')
-
-  // A card opens its category in the same modal; back lands on the card you came from.
-  await card(/^Grading/).click()
-  await expect(page.getByRole('heading', { name: 'Grading' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Back to Settings' })).toBeFocused()
-  await page.getByRole('switch', { name: 'Mark Correct' }).click()
-  await page.getByRole('button', { name: 'Back to Settings' }).click()
-  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
-  await expect(card(/^Grading/)).toBeFocused()
-  await expect(card(/^Grading/)).toContainText('Mark Correct off')
-
-  // Closing and opening again starts on the list.
-  await card(/^Sound/).click()
-  await page.keyboard.press('Escape')
-  await openSettings(page)
-  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
-})
-
 /** Open the app with a deck already set to Check yourself, as if chosen in Deck settings earlier. */
 async function startChecking(page: Page, deckId: string): Promise<void> {
-  await page.addInitScript((id: string) => {
-    ;(globalThis as { localStorage: Storage }).localStorage.setItem(
-      'coralsrs-prefs',
-      JSON.stringify({ decks: { [id]: { answer: 'check' } } })
-    )
-  }, deckId)
+  await page.addInitScript(
+    ({ id, global }) => {
+      ;(globalThis as { localStorage: Storage }).localStorage.setItem(
+        'coralsrs-prefs',
+        JSON.stringify({ global, decks: { [id]: { answer: 'check' } } })
+      )
+    },
+    { id: deckId, global: NO_LIMIT }
+  )
 }
 
 test('deck settings: pick Check yourself for one deck; its card says so and it is remembered', async ({
@@ -1179,18 +1340,48 @@ async function startTimed(
 ): Promise<void> {
   const decks = Object.fromEntries(Object.entries(answers).map(([id, a]) => [id, { answer: a }]))
   await page.addInitScript(
-    ({ minutes, decks }) => {
+    ({ minutes, decks, noLimit }) => {
       localStorage.setItem(
         'coralsrs-prefs',
         JSON.stringify({
-          global: { sessionTimer: { on: true, amount: minutes, unit: 'minutes' } },
+          global: { sessionTimer: { on: true, amount: minutes, unit: 'minutes' }, ...noLimit },
           decks,
         })
       )
     },
-    { minutes, decks }
+    { minutes, decks, noLimit: NO_LIMIT }
   )
 }
+
+test('settings: a list of category cards with the current choice, and back returns to it', async ({
+  page,
+}) => {
+  await startFromDefaults(page)
+  await page.goto('/')
+  await openSettings(page)
+  const card = (name: RegExp) => page.getByRole('button', { name })
+  await expect(card(/^Appearance/)).toContainText('System theme · Calm motion off')
+  await expect(card(/^Sound/)).toContainText('Auto-play')
+  await expect(card(/^Grading/)).toContainText('Mark Correct on')
+  await expect(card(/^Session length/)).toContainText('50 cards per session')
+  await expect(card(/^Session timer/)).toContainText('Off')
+
+  // A card opens its category in the same modal; back lands on the card you came from.
+  await card(/^Grading/).click()
+  await expect(page.getByRole('heading', { name: 'Grading' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Back to Settings' })).toBeFocused()
+  await page.getByRole('switch', { name: 'Mark Correct' }).click()
+  await page.getByRole('button', { name: 'Back to Settings' }).click()
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
+  await expect(card(/^Grading/)).toBeFocused()
+  await expect(card(/^Grading/)).toContainText('Mark Correct off')
+
+  // Closing and opening again starts on the list.
+  await card(/^Sound/).click()
+  await page.keyboard.press('Escape')
+  await openSettings(page)
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
+})
 
 test('settings: session length limits the Review button and what a review asks for', async ({
   page,
@@ -1435,7 +1626,7 @@ test('timed review: the clock runs, pauses and hides the card, and time up ends 
   page,
 }) => {
   resetDeck('steps-demo')
-  await startTimed(page, 3)
+  await startTimed(page, 5)
   await page.clock.install()
   await page.goto('/')
   const { items } = await getJson<{ items: DueWord[] }>(
@@ -1454,9 +1645,9 @@ test('timed review: the clock runs, pauses and hides the card, and time up ends 
   // The pill sits next to the count and counts down.
   const pill = page.getByRole('button', { name: /^Time left/ })
   await expect(pill).toBeVisible()
-  await expect(pill).toHaveAccessibleName(/Time left (3:00|2:59)/)
+  await expect(pill).toHaveAccessibleName(/Time left (5:00|4:59)/)
   await page.clock.runFor('01:00')
-  await expect(pill).toHaveAccessibleName(/Time left 1:5\d/)
+  await expect(pill).toHaveAccessibleName(/Time left 3:5\d/)
 
   // Tap the pill: the card is hidden and silent, with a calm panel instead.
   await pill.click()
@@ -1466,7 +1657,7 @@ test('timed review: the clock runs, pauses and hides the card, and time up ends 
   await page.keyboard.press('Enter') // Enter resumes
   await expect(page.getByRole('heading', { name: 'Paused' })).toBeHidden()
   await expect(page.getByRole('textbox', { name: /^Type the/ })).toBeVisible()
-  await expect(pill).toHaveAccessibleName(/Time left 1:5\d/)
+  await expect(pill).toHaveAccessibleName(/Time left 3:5\d/)
 
   // Hiding the tab pauses it by itself.
   await page.evaluate(
@@ -1479,7 +1670,7 @@ test('timed review: the clock runs, pauses and hides the card, and time up ends 
   await page.getByRole('button', { name: 'Resume' }).click()
 
   // The last 30 seconds, then zero.
-  await page.clock.runFor('01:35')
+  await page.clock.runFor('03:35')
   await expect(pill).toHaveAccessibleName(/Time left 0:\d\d/)
   await page.clock.runFor('00:30')
   await expect(page.getByRole('status').filter({ hasText: 'Time’s up' })).toBeVisible()
@@ -1487,19 +1678,19 @@ test('timed review: the clock runs, pauses and hides the card, and time up ends 
   // A card is never cut in half: finish this one, then the summary.
   await page.getByRole('button', { name: 'Show me' }).click()
   await page.getByRole('button', { name: 'Continue' }).click()
-  await expect(page.getByRole('heading', { name: /Three minutes\s*well spent/ })).toBeVisible()
-  await expect(page.getByText('3:00', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /Five minutes\s*well spent/ })).toBeVisible()
+  await expect(page.getByText('5:00', { exact: true })).toBeVisible()
 
   // Another block of the same length starts over with a fresh clock.
   await page.getByRole('button', { name: 'Keep going' }).click()
-  await expect(page.getByRole('button', { name: /^Time left (3:00|2:59)/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Time left (5:00|4:59)/ })).toBeVisible()
   resetDeck('steps-demo')
 })
 
 test('timed practice: the clock is part of the tally, and time up ends it after this card', async ({
   page,
 }) => {
-  await startTimed(page, 3, { hangul: 'check' })
+  await startTimed(page, 5, { hangul: 'check' })
   await page.clock.install()
   await page.goto('/#/practice/hangul')
   await expect(page.getByTestId('study-word').first()).toBeVisible()
@@ -1510,14 +1701,14 @@ test('timed practice: the clock is part of the tally, and time up ends it after 
   await expect(page.getByRole('heading', { name: 'Paused' })).toBeVisible()
   await page.getByRole('button', { name: 'Resume' }).click()
 
-  await page.clock.runFor('03:01')
+  await page.clock.runFor('05:01')
   await expect(page.getByRole('status').filter({ hasText: 'Time’s up' })).toBeVisible()
 
   // Finish the card (Show answer, then grade): the time's up summary follows.
   await page.getByRole('button', { name: 'Show answer' }).click()
   await page.getByRole('button', { name: /^Got it/ }).click()
   await expect(page.getByRole('heading', { name: 'Nice reps.' })).toBeVisible()
-  await expect(page.getByText('Three minutes of practice, done.')).toBeVisible()
-  await page.getByRole('button', { name: 'Three more minutes' }).click()
+  await expect(page.getByText('Five minutes of practice, done.')).toBeVisible()
+  await page.getByRole('button', { name: 'Keep going' }).click()
   await expect(page.getByRole('button', { name: /^Time left/ })).toBeVisible()
 })
