@@ -1,30 +1,35 @@
 import type { ReactNode } from 'react'
-import { spelledCount } from '../format'
+import { formatCount } from '../format'
 import { reviewEnding } from '../session'
 import type { ReviewEnding } from '../session'
+import { spelledSession } from '../timer'
 import type { SessionMinutes } from '../timer'
 import { BudRow, StatGrid, SummaryActions, SummaryView } from './summary'
 import { Button, CoralBud, IconNotYet, IconReview, IconRight, IconTime, StatTile } from './ui'
 import type { PippyPose } from './ui'
 
+/**
+ * `timeUp` is set when the timer ended the review; `moreDue` is set when the review
+ * length was reached with cards still due.
+ */
 export interface ReviewSummaryData {
-  /** Words that were answered at least once. */
   reviewed: number
-  /** Words that moved up a step. */
   movedUp: number
   right: number
   notYet: number
   accuracy: string
   reefWords: number
   time: string
-  /** Set when the session timer ended the review with words still due. */
   timeUp?: { minutes: SessionMinutes; total: number }
+  moreDue?: number
 }
 
+/**
+ * `onMore` offers another review after a time's up or while more items are due.
+ */
 interface ReviewSummaryProps {
   summary: ReviewSummaryData
   onDone: () => void
-  /** Another block of the same length (only offered after a time's up). */
   onMore?: () => void
 }
 
@@ -70,15 +75,15 @@ function timeUpCopy(timeUp: { minutes: SessionMinutes; total: number }, reviewed
     pose: 'happy' as const,
     title: (
       <>
-        {spelledCount(timeUp.minutes)} minutes
+        {spelledSession(timeUp.minutes)}
         <br />
         well spent.
       </>
     ),
     text:
       waiting > 0
-        ? `${reviewed} of ${timeUp.total} words reviewed. The other ${waiting} are waiting for next time.`
-        : `${reviewed} of ${timeUp.total} words reviewed. The ones that need another look are waiting for next time.`,
+        ? `${formatCount(reviewed)} of ${formatCount(timeUp.total)} words reviewed. The other ${formatCount(waiting)} are waiting for next time.`
+        : `${formatCount(reviewed)} of ${formatCount(timeUp.total)} words reviewed. The ones that need another look are waiting for next time.`,
   }
 }
 
@@ -87,9 +92,25 @@ function timeUpCopy(timeUp: { minutes: SessionMinutes; total: number }, reviewed
  * there is no bud row: empty buds would read as a score.
  */
 export function ReviewSummary({ summary, onDone, onMore }: ReviewSummaryProps) {
-  const { reviewed, movedUp, right, notYet, accuracy, reefWords, time, timeUp } = summary
+  const {
+    reviewed,
+    movedUp,
+    right,
+    notYet,
+    accuracy,
+    reefWords,
+    time,
+    timeUp,
+    moreDue = 0,
+  } = summary
   const ending = reviewEnding(reviewed, movedUp)
-  const { pose, title, text } = timeUp ? timeUpCopy(timeUp, reviewed) : ENDINGS[ending]
+  const copy = timeUp ? timeUpCopy(timeUp, reviewed) : ENDINGS[ending]
+  const { pose, title } = copy
+  // A review that stopped at its length says how many are left, instead of the usual line.
+  const text =
+    !timeUp && moreDue > 0
+      ? `${formatCount(reviewed)} reviewed. ${formatCount(moreDue)} more are due, ready when you are.`
+      : copy.text
   return (
     <SummaryView
       pose={pose}
@@ -124,9 +145,9 @@ export function ReviewSummary({ summary, onDone, onMore }: ReviewSummaryProps) {
           <Button variant="primary" autoFocus onClick={onDone}>
             Back to the shore
           </Button>
-          {timeUp && onMore && (
+          {(timeUp || moreDue > 0) && onMore && (
             <Button variant="secondary" icon={<IconTime />} onClick={onMore}>
-              {spelledCount(timeUp.minutes)} more minutes
+              Keep going
             </Button>
           )}
         </SummaryActions>

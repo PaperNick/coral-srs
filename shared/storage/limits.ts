@@ -1,3 +1,6 @@
+/** A review limit that means "every due item": more than any deck holds. */
+export const ALL_DUE_LIMIT = 1_000_000
+
 /** Clamp negative or non-finite query limits to zero. */
 export function normalizeLimit(limit: number): number {
   return Number.isFinite(limit) ? Math.max(0, Math.trunc(limit)) : 0

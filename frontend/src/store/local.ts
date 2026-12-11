@@ -2,6 +2,7 @@ import type { DatasetSource } from '@shared/datasets'
 import { grade, gradeCard, toCard, toReviewItem } from '@shared/domain'
 import { SrsService } from '@shared/service'
 import type { Store } from '@shared/store'
+import { ALL_DUE_LIMIT } from '@shared/storage'
 import type { ListOptions, Storage, StoredItem } from '@shared/storage/types'
 import type {
   DatasetsResponse,
@@ -18,8 +19,6 @@ import type {
 } from '@shared/types'
 import { BundledDatasetSource } from '../datasets/bundled-source'
 import { IndexedDbStorage } from '../storage/indexeddb'
-
-const REVIEW_SIZE = 20
 
 /** Web-mode Store backed by SrsService and IndexedDB. */
 export class LocalStore implements Store {
@@ -55,9 +54,9 @@ export class LocalStore implements Store {
     })
   }
 
-  startReview(dataset: string): Promise<ReviewStartResponse> {
+  startReview(dataset: string, limit?: number): Promise<ReviewStartResponse> {
     return this.withService(async service => ({
-      due: (await service.dueItems(REVIEW_SIZE, dataset)).map(toCard),
+      due: (await service.dueItems(limit ?? ALL_DUE_LIMIT, dataset)).map(toCard),
     }))
   }
 

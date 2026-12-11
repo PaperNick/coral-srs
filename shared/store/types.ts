@@ -26,7 +26,8 @@ export interface Store {
   startLesson(dataset: string): Promise<ItemsResponse>
   completeLesson(itemIds: number[]): Promise<LessonCompleteResponse>
 
-  startReview(dataset: string): Promise<ReviewStartResponse>
+  /** The due items, oldest first, up to `limit`; no limit means every due item. */
+  startReview(dataset: string, limit?: number): Promise<ReviewStartResponse>
   reviewAnswer(
     itemId: number,
     input: string,

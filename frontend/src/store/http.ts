@@ -72,8 +72,9 @@ export class HttpStore implements Store {
     )
   }
 
-  startReview(dataset: string): Promise<ReviewStartResponse> {
-    return request<ReviewStartResponse>(datasetPath('/api/review/start', dataset))
+  startReview(dataset: string, limit?: number): Promise<ReviewStartResponse> {
+    const path = datasetPath('/api/review/start', dataset)
+    return request<ReviewStartResponse>(limit === undefined ? path : `${path}&limit=${limit}`)
   }
 
   reviewAnswer(

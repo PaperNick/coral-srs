@@ -2,7 +2,11 @@ import { Fragment, useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { DEFAULT_LESSON_SIZE, formatDuration as formatInterval } from '@shared/domain'
 import type { AnswerMode, DatasetSummary } from '@shared/types'
+import { formatCount } from '../format'
 import { languageGlyph, languageName } from '../lang'
+import { reviewBatch } from '../sessionLength'
+import type { SessionLength } from '../sessionLength'
+import { formatSession } from '../timer'
 import type { SessionMinutes } from '../timer'
 import {
   DeckHead,
@@ -11,6 +15,8 @@ import {
   LanguageHeader,
   NowActions,
   ReefHero,
+  ReviewCell,
+  ReviewNote,
   StepBuckets,
 } from './deck'
 import type { BucketSpec } from './deck'
@@ -49,20 +55,21 @@ import {
   Tiles,
 } from './Dashboard.styles'
 
+/**
+ * `sessionLimitOf` returns undefined for no limit; `customLengthOf` is a deck's own length, if any.
+ */
 interface DashboardProps {
   datasets: DatasetSummary[] | null
   onPractice: (id: string) => void
   onLesson: (id: string) => void
   onReview: (id: string) => void
   onEditStages: (id: string) => void
-  /** How a deck is answered now, for the chip on its card. */
   answerModeOf: (deck: DatasetSummary) => AnswerMode
-  /** The session timer, in minutes; 0 is off. With a timer the Review button says how long it runs. */
   sessionMinutes: SessionMinutes
+  sessionLimitOf: (deckId: string) => number | undefined
+  customLengthOf: (deckId: string) => SessionLength | undefined
   onDeckSettings: (id: string) => void
 }
-
-const countFormat = new Intl.NumberFormat('en')
 
 function itemNoun(dataset: DatasetSummary): string {
   return dataset.type === 'vocabulary' ? 'words' : 'characters'
@@ -109,20 +116,27 @@ function bucketsOf(dataset: DatasetSummary): BucketSpec[] {
 
 /** "~3 min" as a guess, or "up to 5 min" when a session timer will end it. */
 function reviewLength(due: number, sessionMinutes: SessionMinutes): string {
-  return sessionMinutes > 0 ? `up to ${sessionMinutes} min` : `~${estimateMinutes(due)} min`
+  return sessionMinutes > 0
+    ? `up to ${formatSession(sessionMinutes)}`
+    : `~${estimateMinutes(due)} min`
 }
 
 /** The one clear next step: review first, otherwise learn, otherwise rest. */
 function DeckActions({
   dataset,
   sessionMinutes,
+  reviewLimit,
   onLesson,
   onReview,
-}: Pick<DashboardProps, 'onLesson' | 'onReview' | 'sessionMinutes'> & { dataset: DatasetSummary }) {
+}: Pick<DashboardProps, 'onLesson' | 'onReview' | 'sessionMinutes'> & {
+  dataset: DatasetSummary
+  reviewLimit: number | undefined
+}) {
   const due = dataset.due ?? 0
   const newCount = dataset.new ?? 0
   const learnCount = Math.min(dataset.srs?.lessonSize ?? DEFAULT_LESSON_SIZE, newCount)
 
+  const batch = reviewBatch(due, reviewLimit)
   const hasDue = due > 0
   const hasNew = newCount > 0
 
@@ -131,13 +145,13 @@ function DeckActions({
       variant="primary"
       size="lg"
       icon={<IconReview size={26} />}
-      meta={hasDue ? reviewLength(due, sessionMinutes) : undefined}
+      meta={hasDue ? reviewLength(batch, sessionMinutes) : undefined}
       onClick={() => onReview(dataset.id)}
       disabled={!hasDue}
     >
       {hasDue ? (
         <>
-          Review <Count>{countFormat.format(due)}</Count>
+          Review <Count>{formatCount(batch)}</Count>
         </>
       ) : (
         'All caught up'
@@ -166,7 +180,18 @@ function DeckActions({
 
   return (
     <NowActions>
-      {hasDue || !hasNew ? review : learn}
+      {hasDue || !hasNew ? (
+        <ReviewCell>
+          {review}
+          {batch < due && (
+            <ReviewNote>
+              {formatCount(batch)} of {formatCount(due)} due. The rest are next.
+            </ReviewNote>
+          )}
+        </ReviewCell>
+      ) : (
+        learn
+      )}
       {hasDue ? learn : nothingDue}
     </NowActions>
   )
@@ -178,10 +203,18 @@ interface DeckDetailsProps {
   onClose: () => void
   onReview: (id: string) => void
   onEditStages: (id: string) => void
+  reviewLimit: number | undefined
 }
 
 /** The full deck numbers that moved off the dashboard card. */
-function DeckDetails({ dataset, open, onClose, onReview, onEditStages }: DeckDetailsProps) {
+function DeckDetails({
+  dataset,
+  open,
+  onClose,
+  onReview,
+  onEditStages,
+  reviewLimit,
+}: DeckDetailsProps) {
   const reef = dataset.burned ?? 0
   const learning = dataset.learning ?? 0
   const due = dataset.due ?? 0
@@ -204,15 +237,15 @@ function DeckDetails({ dataset, open, onClose, onReview, onEditStages }: DeckDet
       </Spaced>
       <Legend
         items={[
-          { color: 'var(--paint-sun)', label: `Reef ${countFormat.format(reef)}` },
-          { color: 'var(--paint-coral)', label: `Learning ${countFormat.format(learning)}` },
-          { color: 'var(--color-border)', label: `New ${countFormat.format(newCount)}` },
+          { color: 'var(--paint-sun)', label: `Reef ${formatCount(reef)}` },
+          { color: 'var(--paint-coral)', label: `Learning ${formatCount(learning)}` },
+          { color: 'var(--color-border)', label: `New ${formatCount(newCount)}` },
         ]}
       />
       <Tiles>
-        <StatTile value={countFormat.format(newCount)} label="New" />
-        <StatTile value={countFormat.format(learning)} label="Learning" />
-        <StatTile value={countFormat.format(due)} label="Due now" tone="due" />
+        <StatTile value={newCount} label="New" />
+        <StatTile value={learning} label="Learning" />
+        <StatTile value={due} label="Due now" tone="due" />
       </Tiles>
       <ModalFooter>
         <Button
@@ -226,7 +259,7 @@ function DeckDetails({ dataset, open, onClose, onReview, onEditStages }: DeckDet
           Review steps
         </Button>
         <Button variant="primary" onClick={() => onReview(dataset.id)} disabled={due === 0}>
-          {due > 0 ? `Review ${countFormat.format(due)}` : 'Nothing due'}
+          {due > 0 ? `Review ${formatCount(reviewBatch(due, reviewLimit))}` : 'Nothing due'}
         </Button>
       </ModalFooter>
     </Modal>
@@ -251,6 +284,7 @@ interface SrsDeckProps extends Pick<
   'onLesson' | 'onReview' | 'onEditStages' | 'onDeckSettings' | 'sessionMinutes'
 > {
   dataset: DatasetSummary
+  reviewLimit: number | undefined
   mode: AnswerMode
   onOpenDetails: () => void
 }
@@ -259,6 +293,7 @@ function SrsDeck({
   dataset,
   mode,
   sessionMinutes,
+  reviewLimit,
   onLesson,
   onReview,
   onEditStages,
@@ -275,7 +310,7 @@ function SrsDeck({
           <>
             <Chip tone="hot">Smart review</Chip>
             <AnswerChip mode={mode} />
-            {countFormat.format(dataset.total)} {itemNoun(dataset)}
+            {formatCount(dataset.total)} {itemNoun(dataset)}
           </>
         }
         actions={<SettingsButton onClick={() => onDeckSettings(dataset.id)} />}
@@ -284,6 +319,7 @@ function SrsDeck({
       <DeckActions
         dataset={dataset}
         sessionMinutes={sessionMinutes}
+        reviewLimit={reviewLimit}
         onLesson={onLesson}
         onReview={onReview}
       />
@@ -309,12 +345,15 @@ function SrsDeck({
 function PracticeDeck({
   dataset,
   mode,
+  length,
   compact,
   onPractice,
   onDeckSettings,
 }: {
   dataset: DatasetSummary
   mode: AnswerMode
+  /** The deck's own session length, shown only when it has one. */
+  length: SessionLength | undefined
   compact: boolean
   onPractice: (id: string) => void
   onDeckSettings: (id: string) => void
@@ -330,7 +369,8 @@ function PracticeDeck({
           <>
             <Chip>Practice</Chip>
             <AnswerChip mode={mode} />
-            {countFormat.format(dataset.total)} {itemNoun(dataset)}
+            {length && <Chip>{length.on ? `Round of ${length.amount}` : 'Endless'}</Chip>}
+            {formatCount(dataset.total)} {itemNoun(dataset)}
           </>
         }
         actions={
@@ -359,6 +399,8 @@ export default function Dashboard({
   onEditStages,
   answerModeOf,
   sessionMinutes,
+  sessionLimitOf,
+  customLengthOf,
   onDeckSettings,
 }: DashboardProps) {
   // The details modal keeps its deck while it plays its exit, so closing never flashes empty.
@@ -397,7 +439,13 @@ export default function Dashboard({
 
   const totalDue = datasets.reduce((sum, dataset) => sum + (dataset.due ?? 0), 0)
   const totalNew = datasets.reduce((sum, dataset) => sum + (dataset.new ?? 0), 0)
-  const totalMinutes = estimateMinutes(totalDue)
+  // The estimate is for what you would review now: each deck's next batch.
+  const totalMinutes = estimateMinutes(
+    datasets.reduce(
+      (sum, dataset) => sum + reviewBatch(dataset.due ?? 0, sessionLimitOf(dataset.id)),
+      0
+    )
+  )
   const detailsDataset = datasets.find(dataset => dataset.id === detailsId)
 
   return (
@@ -407,7 +455,7 @@ export default function Dashboard({
           <h1>{greeting(new Date())}</h1>
           {totalDue > 0 ? (
             <p>
-              {countFormat.format(totalDue)} review{totalDue === 1 ? '' : 's'} waiting. That’s about{' '}
+              {formatCount(totalDue)} review{totalDue === 1 ? '' : 's'} waiting. That’s about{' '}
               {totalMinutes} minute{totalMinutes === 1 ? '' : 's'}.
             </p>
           ) : totalNew > 0 ? (
@@ -437,6 +485,7 @@ export default function Dashboard({
             key={dataset.id}
             dataset={dataset}
             mode={answerModeOf(dataset)}
+            length={customLengthOf(dataset.id)}
             compact={beside}
             onPractice={onPractice}
             onDeckSettings={onDeckSettings}
@@ -448,6 +497,7 @@ export default function Dashboard({
             dataset={dataset}
             mode={answerModeOf(dataset)}
             sessionMinutes={sessionMinutes}
+            reviewLimit={sessionLimitOf(dataset.id)}
             onLesson={onLesson}
             onReview={onReview}
             onEditStages={onEditStages}
@@ -488,6 +538,7 @@ export default function Dashboard({
           onClose={() => setDetailsOpen(false)}
           onReview={onReview}
           onEditStages={onEditStages}
+          reviewLimit={sessionLimitOf(detailsDataset.id)}
         />
       )}
     </Dash>

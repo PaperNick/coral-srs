@@ -3,18 +3,21 @@ import ReviewSession from './ReviewSession'
 import type { SessionMinutes } from '../timer'
 import type { AnswerMode, SessionMode } from '@shared/types'
 
+/**
+ * `reviewLimit` undefined takes every due item; `onMore` offers another review.
+ */
 interface SessionProps {
   mode: SessionMode
   dataset: string
   language: string
   answerMode: AnswerMode
   sessionMinutes: SessionMinutes
+  reviewLimit: number | undefined
   autoplayLesson: boolean
   autoplayReview: boolean
   markCorrect: boolean
   onDone: () => void
   onReview: () => void
-  /** "Five more minutes" after a review's time is up. */
   onMore: () => void
 }
 
@@ -25,6 +28,7 @@ export default function Session({
   language,
   answerMode,
   sessionMinutes,
+  reviewLimit,
   autoplayLesson,
   autoplayReview,
   markCorrect,
@@ -50,6 +54,7 @@ export default function Session({
       language={language}
       answerMode={answerMode}
       sessionMinutes={sessionMinutes}
+      reviewLimit={reviewLimit}
       autoplay={autoplayReview}
       markCorrect={markCorrect}
       onDone={onDone}
