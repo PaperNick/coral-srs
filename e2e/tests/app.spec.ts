@@ -1117,7 +1117,10 @@ async function startTimed(
     ({ minutes, decks }) => {
       localStorage.setItem(
         'coralsrs-prefs',
-        JSON.stringify({ global: { sessionMinutes: minutes }, decks })
+        JSON.stringify({
+          global: { sessionTimer: { on: true, amount: minutes, unit: 'minutes' } },
+          decks,
+        })
       )
     },
     { minutes, decks }
@@ -1142,30 +1145,52 @@ test('settings: the session timer is chosen globally, saved, and the Review butt
   await expect(wordsCard(page).getByRole('button', { name: /Review 12/ })).toContainText('~')
 
   await page.getByRole('button', { name: 'Open settings' }).click()
-  const timer = page.getByRole('radiogroup', { name: 'Session timer' })
-  await expect(timer.getByRole('radio', { name: 'Off' })).toBeChecked()
-  await timer.getByRole('radio', { name: /^5/ }).click()
-  await expect(timer.getByRole('radio', { name: /^5/ })).toBeChecked()
+  const timer = page.getByRole('switch', { name: 'End after a set time' })
+  await expect(timer).not.toBeChecked()
+  await expect(page.getByRole('group', { name: 'Length' })).toBeHidden()
+  await timer.click()
+  await expect(timer).toBeChecked()
+
+  // It starts at 5 minutes. Minutes move in fives, hours one at a time, and the unit
+  // switch never changes the number.
+  const length = page.getByRole('group', { name: 'Length' })
+  const amount = length.getByRole('status')
+  await expect(amount).toHaveText('5')
+  await length.getByRole('button', { name: 'More' }).click()
+  await length.getByRole('button', { name: 'More' }).click()
+  await expect(amount).toHaveText('15')
+  await page.getByRole('radio', { name: 'hours' }).click()
+  await expect(amount).toHaveText('15')
+  await length.getByRole('button', { name: 'More' }).click()
+  await expect(amount).toHaveText('16')
+  await page.getByRole('radio', { name: 'min' }).click()
+  await expect(amount).toHaveText('16')
+  await length.getByRole('button', { name: 'More' }).click() // on to the next five
+  await expect(amount).toHaveText('20')
+  await length.getByRole('button', { name: 'Less' }).click()
+  await expect(amount).toHaveText('15')
   await page.keyboard.press('Escape')
 
   await expect(wordsCard(page).getByRole('button', { name: /Review 12/ })).toContainText(
-    'up to 5 min'
+    'up to 15 min'
   )
 
   // It is a device preference: it survives a reload.
   await page.reload()
   await expect(wordsCard(page).getByRole('button', { name: /Review 12/ })).toContainText(
-    'up to 5 min'
+    'up to 15 min'
   )
 
   // And back to off.
   await page.getByRole('button', { name: 'Open settings' }).click()
-  await page
-    .getByRole('radiogroup', { name: 'Session timer' })
-    .getByRole('radio', { name: 'Off' })
-    .click()
+  await page.getByRole('switch', { name: 'End after a set time' }).click()
   await page.keyboard.press('Escape')
   await expect(wordsCard(page).getByRole('button', { name: /Review 12/ })).toContainText('~')
+
+  // Turning it on again brings the last length back.
+  await page.getByRole('button', { name: 'Open settings' }).click()
+  await page.getByRole('switch', { name: 'End after a set time' }).click()
+  await expect(page.getByRole('group', { name: 'Length' }).getByRole('status')).toHaveText('15')
 })
 
 test('timed review: the clock runs, pauses and hides the card, and time up ends it after this card', async ({

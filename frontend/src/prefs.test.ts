@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import {
-  chosenAnswerMode,
-  readPrefs,
-  withAnswerMode,
-  withSessionMinutes,
-  writePrefs,
-} from './prefs'
+import { chosenAnswerMode, readPrefs, withAnswerMode, withSessionTimer, writePrefs } from './prefs'
+import { DEFAULT_SESSION } from './timer'
+
+const DEFAULT_GLOBAL = { sessionTimer: DEFAULT_SESSION }
 
 const storageWith = (value: string | null) => ({ getItem: () => value })
 
 describe('readPrefs', () => {
   it('is empty when nothing is saved', () => {
-    expect(readPrefs(storageWith(null))).toEqual({ global: { sessionMinutes: 0 }, decks: {} })
+    expect(readPrefs(storageWith(null))).toEqual({
+      global: DEFAULT_GLOBAL,
+      decks: {},
+    })
   })
 
   it('reads a saved answer mode per deck', () => {
@@ -27,13 +27,13 @@ describe('readPrefs', () => {
     })
 
     expect(readPrefs(storageWith(saved))).toEqual({
-      global: { sessionMinutes: 0 },
+      global: DEFAULT_GLOBAL,
       decks: { kana: { answer: 'type' } },
     })
   })
 
   it('survives a damaged value', () => {
-    const empty = { global: { sessionMinutes: 0 }, decks: {} }
+    const empty = { global: DEFAULT_GLOBAL, decks: {} }
     expect(readPrefs(storageWith('{nope'))).toEqual(empty)
     expect(readPrefs(storageWith('null'))).toEqual(empty)
   })
@@ -42,7 +42,7 @@ describe('readPrefs', () => {
 describe('withAnswerMode', () => {
   it('sets a deck without touching the others', () => {
     const prefs = withAnswerMode(
-      { global: { sessionMinutes: 0 }, decks: { kana: { answer: 'type' } } },
+      { global: DEFAULT_GLOBAL, decks: { kana: { answer: 'type' } } },
       'words',
       'check'
     )
@@ -52,7 +52,7 @@ describe('withAnswerMode', () => {
 
   it('clears a deck so its default applies', () => {
     const prefs = withAnswerMode(
-      { global: { sessionMinutes: 0 }, decks: { words: { answer: 'check' } } },
+      { global: DEFAULT_GLOBAL, decks: { words: { answer: 'check' } } },
       'words',
       null
     )
@@ -65,7 +65,7 @@ describe('writePrefs', () => {
   it('saves what readPrefs reads back', () => {
     let saved = ''
     const prefs = {
-      global: { sessionMinutes: 5 as const },
+      global: { sessionTimer: { on: true, amount: 5, unit: 'minutes' as const } },
       decks: { words: { answer: 'check' as const } },
     }
     writePrefs(prefs, { setItem: (_key, value) => (saved = value) })
@@ -75,30 +75,32 @@ describe('writePrefs', () => {
 })
 
 describe('session timer pref', () => {
-  it('reads a saved length and keeps the deck choices', () => {
+  it('reads a saved timer and keeps the deck choices', () => {
     const saved = JSON.stringify({
-      global: { sessionMinutes: 10 },
+      global: { sessionTimer: { on: true, amount: 2, unit: 'hours' } },
       decks: { words: { answer: 'check' } },
     })
     const prefs = readPrefs(storageWith(saved))
 
-    expect(prefs.global.sessionMinutes).toBe(10)
+    expect(prefs.global.sessionTimer).toEqual({ on: true, amount: 2, unit: 'hours' })
     expect(chosenAnswerMode(prefs, 'words')).toBe('check')
   })
 
-  it('ignores a length that is not one of the offered ones', () => {
-    const saved = JSON.stringify({ global: { sessionMinutes: 7 } })
+  it('ignores a timer the stepper cannot make', () => {
+    const saved = JSON.stringify({
+      global: { sessionTimer: { on: true, amount: 0, unit: 'minutes' } },
+    })
 
-    expect(readPrefs(storageWith(saved)).global.sessionMinutes).toBe(0)
+    expect(readPrefs(storageWith(saved)).global.sessionTimer).toEqual(DEFAULT_SESSION)
   })
 
-  it('sets the length without touching decks', () => {
-    const prefs = withSessionMinutes(
-      { global: { sessionMinutes: 0 }, decks: { words: { answer: 'check' } } },
-      5
+  it('sets the timer without touching decks', () => {
+    const prefs = withSessionTimer(
+      { global: DEFAULT_GLOBAL, decks: { words: { answer: 'check' } } },
+      { on: true, amount: 25, unit: 'minutes' }
     )
 
-    expect(prefs.global.sessionMinutes).toBe(5)
+    expect(prefs.global.sessionTimer).toEqual({ on: true, amount: 25, unit: 'minutes' })
     expect(chosenAnswerMode(prefs, 'words')).toBe('check')
   })
 })

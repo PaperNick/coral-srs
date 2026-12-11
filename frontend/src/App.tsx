@@ -8,14 +8,9 @@ import { ReviewStepsDialog } from './components/steps/ReviewStepsDialog'
 import { AppBar, Main, Shell, ViewFade } from './components/layout'
 import { Button, EmptyState, Loading, Toast } from './components/ui'
 import { useMotionPreference } from './hooks/useMotionPreference'
-import {
-  chosenAnswerMode,
-  readPrefs,
-  withAnswerMode,
-  withSessionMinutes,
-  writePrefs,
-} from './prefs'
-import type { SessionMinutes } from './timer'
+import { chosenAnswerMode, readPrefs, withAnswerMode, withSessionTimer, writePrefs } from './prefs'
+import { sessionMinutesOf } from './timer'
+import type { SessionSetting } from './timer'
 import { leave, navigate, replaceRoute, routeTitle, routeToHash, useRoute } from './route'
 import { store } from './store'
 import { resolveAnswerMode } from '@shared/domain'
@@ -116,12 +111,14 @@ export default function App() {
       resolveAnswerMode(deck.answer, chosenAnswerMode(prefs, deck.id)),
     [prefs]
   )
-  const sessionMinutes = prefs.global.sessionMinutes
-  const chooseSessionMinutes = (minutes: SessionMinutes) => {
-    const next = withSessionMinutes(prefs, minutes)
-    writePrefs(next)
-    setPrefs(next)
-  }
+  const sessionMinutes = sessionMinutesOf(prefs.global.sessionTimer)
+  const chooseSessionTimer = useCallback((setting: SessionSetting) => {
+    setPrefs(previous => {
+      const next = withSessionTimer(previous, setting)
+      writePrefs(next)
+      return next
+    })
+  }, [])
   const settingsDeck = datasets?.find(dataset => dataset.id === settingsDeckId) ?? null
   const chooseAnswerMode = useCallback((deckId: string, mode: AnswerMode) => {
     setPrefs(previous => {
@@ -256,13 +253,13 @@ export default function App() {
         autoplayReview={autoplayReview}
         markCorrect={markCorrect}
         reduceMotion={reduceMotion}
-        sessionMinutes={sessionMinutes}
+        sessionTimer={prefs.global.sessionTimer}
         onSelectTheme={selectTheme}
         onSetAutoplayLesson={setAutoplayLesson}
         onSetAutoplayReview={setAutoplayReview}
         onSetMarkCorrect={setMarkCorrect}
         onSetReduceMotion={setReduceMotion}
-        onSelectSessionMinutes={chooseSessionMinutes}
+        onChangeSessionTimer={chooseSessionTimer}
         onClose={() => setSettingsOpen(false)}
       />
 
