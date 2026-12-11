@@ -10,8 +10,13 @@ import { Button, EmptyState, Loading, Toast } from './components/ui'
 import { useMotionPreference } from './hooks/useMotionPreference'
 import {
   chosenAnswerMode,
+  chosenFocus,
+  chosenSessionLength,
+  effectiveSessionLength,
   readPrefs,
   withAnswerMode,
+  withDeckFocus,
+  withDeckSessionLength,
   withSessionLength,
   withSessionTimer,
   writePrefs,
@@ -21,8 +26,8 @@ import { sessionMinutesOf } from './timer'
 import type { SessionSetting } from './timer'
 import { leave, navigate, replaceRoute, routeTitle, routeToHash, useRoute } from './route'
 import { store } from './store'
-import { resolveAnswerMode } from '@shared/domain'
-import type { AnswerMode, DatasetSummary, Theme } from '@shared/types'
+import { resolveAnswerMode, resolveFocus } from '@shared/domain'
+import type { AnswerMode, DatasetSummary, PracticeFocus, Theme } from '@shared/types'
 
 /** Browser chrome (mobile address bar) follows the page background in the current theme. */
 const readThemeColor = (): string =>
@@ -138,6 +143,25 @@ export default function App() {
   const chooseAnswerMode = useCallback((deckId: string, mode: AnswerMode) => {
     setPrefs(previous => {
       const next = withAnswerMode(previous, deckId, mode)
+      writePrefs(next)
+      return next
+    })
+  }, [])
+  /** What practice asks of a deck: the person's choice if the deck offers one, else what it asks. */
+  const focusOf = useCallback(
+    (deck: DatasetSummary): PracticeFocus => resolveFocus(deck.ask, chosenFocus(prefs, deck.id)),
+    [prefs]
+  )
+  const chooseFocus = useCallback((deckId: string, focus: PracticeFocus) => {
+    setPrefs(previous => {
+      const next = withDeckFocus(previous, deckId, focus)
+      writePrefs(next)
+      return next
+    })
+  }, [])
+  const chooseDeckSessionLength = useCallback((deckId: string, length: SessionLength | null) => {
+    setPrefs(previous => {
+      const next = withDeckSessionLength(previous, deckId, length)
       writePrefs(next)
       return next
     })
@@ -284,6 +308,17 @@ export default function App() {
         deck={settingsDeck}
         mode={settingsDeck ? answerModeOf(settingsDeck) : 'type'}
         onSelectMode={chooseAnswerMode}
+        focus={settingsDeck ? focusOf(settingsDeck) : 'both'}
+        onSelectFocus={chooseFocus}
+        sessionLength={
+          settingsDeck ? effectiveSessionLength(prefs, settingsDeck.id) : prefs.global.sessionLength
+        }
+        sessionLengthCustom={
+          settingsDeck ? chosenSessionLength(prefs, settingsDeck.id) !== undefined : false
+        }
+        settingsLength={prefs.global.sessionLength}
+        onChangeSessionLength={chooseDeckSessionLength}
+        onResetSessionLength={deckId => chooseDeckSessionLength(deckId, null)}
         onEditSteps={setStageEditorDataset}
         onClose={() => setSettingsDeckId(null)}
       />

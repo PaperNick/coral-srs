@@ -14,7 +14,6 @@ import {
   Plus,
   RotateCcw,
   Settings,
-  SlidersHorizontal,
   Trash2,
   Undo2,
   Volume2,
@@ -25,8 +24,8 @@ import type { LucideIcon, LucideProps } from 'lucide-react'
 
 /**
  * Semantic names: screens say what an icon means (IconNotYet), so one idea always looks the
- * same and a glyph changes in one place. All lucide, except the Aa bubble.
- * Stroke is 2.2.
+ * same and a glyph changes in one place. All lucide, except the Aa bubble, the wave crest
+ * and the two sliders. Stroke is 2.2.
  */
 const STROKE = 2.2
 const brand = (props: LucideProps) => ({ strokeWidth: STROKE, 'aria-hidden': true, ...props })
@@ -75,6 +74,28 @@ export function IconRun(props: LucideProps) {
   )
 }
 
+/** Deck settings: two sliders, as in the mockups (a lighter mark than Lucide's three). */
+export function IconDeckSettings(props: LucideProps) {
+  const { size = 24, color = 'currentColor', ...rest } = brand(props)
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={rest.strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+      <circle cx="15" cy="7" r="2" />
+      <circle cx="9" cy="17" r="2" />
+    </svg>
+  )
+}
+
 const wrap = (Glyph: LucideIcon) =>
   function Wrapped(props: LucideProps) {
     return <Glyph {...brand(props)} />
@@ -89,7 +110,6 @@ export const IconMute = wrap(VolumeX)
 export const IconEnter = wrap(CornerDownLeft)
 export const IconSettings = wrap(Settings)
 export const IconEdit = wrap(Pencil)
-export const IconDeckSettings = wrap(SlidersHorizontal)
 export const IconType = wrap(Keyboard)
 export const IconLearn = wrap(BookOpen)
 export const IconReview = wrap(Waves)
