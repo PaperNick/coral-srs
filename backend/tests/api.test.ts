@@ -587,6 +587,29 @@ describe('API - decks added from a link', () => {
     assert.equal((await get('/api/datasets')).body.datasets.length, before)
   })
 
+  it('POST /api/decks/:id/update previews, then applies, a newer copy', async () => {
+    const next = [
+      items[0],
+      { characters: 'gracias', meanings: ['thanks'], readings: [], level: 1, audio: null },
+    ]
+
+    const preview = await post('/api/decks/link-deck/update', { items: next, dryRun: true })
+    assert.equal(preview.status, 200)
+    assert.equal(preview.body.applied, false)
+    assert.deepEqual([preview.body.summary.added, preview.body.summary.dropped], [1, 1])
+
+    const applied = await post('/api/decks/link-deck/update', { items: next, version: 2 })
+    assert.equal(applied.body.applied, true)
+    const list = await get('/api/datasets')
+    const deck = list.body.datasets.find((d: DatasetSummary) => d.id === 'link-deck')
+    assert.equal(deck.total, 3)
+    assert.equal(deck.version, 2)
+
+    assert.equal((await post('/api/decks/nope/update', { items: next })).status, 404)
+    assert.equal((await post(`/api/decks/${srsDataset.id}/update`, { items: next })).status, 400)
+    assert.equal((await post('/api/decks/link-deck/update', { items: [] })).status, 400)
+  })
+
   it('DELETE /api/decks/:id removes an added deck and refuses the others', async () => {
     const builtIn = await send('DELETE', `/api/decks/${srsDataset.id}`, undefined)
     assert.equal(builtIn.status, 400)

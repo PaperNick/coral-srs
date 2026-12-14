@@ -526,6 +526,107 @@ describe('IndexedDbStorage', () => {
     expect(await storage.getSrsConfig('mandarin')).toBeNull()
   })
 
+  it('updates an added deck: edits cards in place, adds new ones, and removes dropped ones with their reviews', async () => {
+    const entry = { id: 'u', name: 'U', language: 'zh', file: 'x', mode: 'practice' as const }
+    const deck = {
+      id: 'u',
+      entry,
+      origin: 'https://example.org/u.json',
+      declaredId: null,
+      source: 'custom' as const,
+      installedAt: 1,
+    }
+    await storage.installDeck(deck, [
+      { ...item('u', 'a'), key: 'a' },
+      { ...item('u', 'b'), key: 'b' },
+      { ...item('u', 'c'), key: 'c' },
+    ])
+    const [a, b, c] = await storage.listItems('u')
+    await storage.updateItem(b.id, { srs_state: 'reef' })
+    for (const row of [a, b]) {
+      await storage.insertReview({
+        item_id: row.id,
+        dataset: 'u',
+        question_type: 'meaning',
+        input: 'x',
+        correct: true,
+        srs_state_after: 'new',
+        srs_stage_id: null,
+        srs_stage_name: null,
+        answered_at: 1,
+      })
+    }
+
+    await storage.updateInstalledDeck(
+      { ...deck, entry: { ...entry, version: 2 } },
+      {
+        add: [{ ...item('u', 'd'), key: 'd' }],
+        change: [
+          {
+            id: b.id,
+            content: {
+              type: 'vocabulary',
+              level: 1,
+              characters: 'B2',
+              readings: ['bee'],
+              meanings: ['two'],
+              audio: null,
+              key: 'b',
+            },
+          },
+        ],
+        remove: [a.id],
+      }
+    )
+
+    const rows = await storage.listItems('u')
+    expect(rows.map(row => [row.key, row.characters, row.srs_state])).toEqual([
+      ['b', 'B2', 'reef'],
+      ['c', c.characters, 'new'],
+      ['d', 'd', 'new'],
+    ])
+    expect((await storage.listReviews()).map(review => review.item_id)).toEqual([b.id])
+    expect((await storage.listInstalledDecks())[0].entry.version).toBe(2)
+  })
+
+  it('leaves another deck cards and reviews alone when an update names their ids', async () => {
+    const makeDeck = (id: string, origin: string) => ({
+      id,
+      entry: { id, name: id, language: 'zh', file: 'x', mode: 'practice' as const },
+      origin,
+      declaredId: null,
+      source: 'custom' as const,
+      installedAt: 1,
+    })
+    await storage.installDeck(makeDeck('u', 'https://example.org/u.json'), [
+      { ...item('u', 'a'), key: 'a' },
+    ])
+    await storage.installDeck(makeDeck('v', 'https://example.org/v.json'), [
+      { ...item('v', 'b'), key: 'b' },
+    ])
+    const [other] = await storage.listItems('v')
+    await storage.insertReview({
+      item_id: other.id,
+      dataset: 'v',
+      question_type: 'meaning',
+      input: 'x',
+      correct: true,
+      srs_state_after: 'new',
+      srs_stage_id: null,
+      srs_stage_name: null,
+      answered_at: 1,
+    })
+
+    await storage.updateInstalledDeck(makeDeck('u', 'https://example.org/u.json'), {
+      add: [],
+      change: [],
+      remove: [other.id],
+    })
+
+    expect(await storage.countItems('v')).toBe(1)
+    expect((await storage.listReviews()).map(review => review.item_id)).toEqual([other.id])
+  })
+
   it('adds nothing when a deck with that link is already there', async () => {
     const entry = { id: 'a', name: 'A', language: 'zh', file: 'x', mode: 'practice' as const }
     const base = {

@@ -4,6 +4,8 @@ import type {
   DatasetsResponse,
   InstallDeckRequest,
   InstallDeckResponse,
+  UpdateDeckRequest,
+  UpdateDeckResponse,
   ItemsResponse,
   LessonCompleteResponse,
   PracticeAnswerResponse,
@@ -137,6 +139,13 @@ export class HttpStore implements Store {
 
   installDeck(deck: InstallDeckRequest): Promise<InstallDeckResponse> {
     return request<InstallDeckResponse>('/api/decks', jsonRequest('POST', deck))
+  }
+
+  updateDeck(id: string, deck: UpdateDeckRequest): Promise<UpdateDeckResponse> {
+    return request<UpdateDeckResponse>(
+      `/api/decks/${encodeURIComponent(id)}/update`,
+      jsonRequest('POST', deck)
+    )
   }
 
   async removeDeck(id: string): Promise<void> {

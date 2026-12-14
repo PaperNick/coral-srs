@@ -9,9 +9,10 @@ import { Dash, Greet, LanguageSection } from './Dashboard.styles'
 import { AddDeckDialog } from './decks/AddDeckDialog'
 import { DeckRow } from './decks/DeckRow'
 import { RemoveDeckDialog } from './decks/RemoveDeckDialog'
+import { UpdateDeckDialog } from './decks/UpdateDeckDialog'
 import { Button, IconLink, Loading } from './ui'
 
-/** `onChanged` refreshes after an add; `onRemoved` drops a deck with all its progress. */
+/** `onChanged` refreshes after an add or an update; `onRemoved` drops a deck with all its progress. */
 interface DecksProps {
   datasets: DatasetSummary[] | null
   isHidden: (deckId: string) => boolean
@@ -88,6 +89,24 @@ export default function Decks({
 }: DecksProps) {
   const [adding, setAdding] = useState(false)
   const [removing, setRemoving] = useState<DatasetSummary | null>(null)
+  const [updating, setUpdating] = useState<DatasetSummary | null>(null)
+  // Decks a check found a newer version for (and which version), until the update is applied.
+  // Not remembered: a check only runs when asked.
+  const [outdated, setOutdated] = useState<ReadonlyMap<string, number | undefined>>(new Map())
+
+  const markOutdated = (deckId: string, available: boolean, version?: number) =>
+    setOutdated(previous => {
+      if (!available && !previous.has(deckId)) {
+        return previous
+      }
+      const next = new Map(previous)
+      if (available) {
+        next.set(deckId, version)
+      } else {
+        next.delete(deckId)
+      }
+      return next
+    })
 
   if (!datasets) {
     return <Loading label="Loading your decks…" />
@@ -122,7 +141,10 @@ export default function Decks({
                   key={deck.id}
                   deck={deck}
                   shown={!isHidden(deck.id)}
+                  hasUpdate={outdated.has(deck.id)}
+                  updateVersion={outdated.get(deck.id)}
                   onSetHidden={onSetHidden}
+                  onCheckUpdate={setUpdating}
                   onRemove={setRemoving}
                 />
               ))}
@@ -149,13 +171,33 @@ export default function Decks({
         decks={datasets}
         onClose={() => setAdding(false)}
         onAdded={onChanged}
+        onCheckUpdates={deck => {
+          setAdding(false)
+          setUpdating(deck)
+        }}
         onLesson={onLesson}
         onPractice={onPractice}
+      />
+      <UpdateDeckDialog
+        key={updating?.id ?? 'closed'}
+        deck={updating}
+        onClose={() => setUpdating(null)}
+        onChecked={markOutdated}
+        onApplied={onChanged}
+        onLesson={deckId => {
+          setUpdating(null)
+          onLesson(deckId)
+        }}
+        onPractice={deckId => {
+          setUpdating(null)
+          onPractice(deckId)
+        }}
       />
       <RemoveDeckDialog
         deck={removing}
         onClose={() => setRemoving(null)}
         onRemoved={deck => {
+          markOutdated(deck.id, false)
           setRemoving(null)
           onRemoved(deck)
         }}

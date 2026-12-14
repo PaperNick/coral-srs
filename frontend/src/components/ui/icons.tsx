@@ -17,6 +17,7 @@ import {
   Pencil,
   PenLine,
   Plus,
+  RefreshCw,
   RotateCcw,
   Settings,
   Trash2,
@@ -111,6 +112,7 @@ export const IconRecall = wrap(Eye)
 export const IconHidden = wrap(EyeOff)
 export const IconDecks = wrap(Layers)
 export const IconInstall = wrap(Download)
+export const IconRefresh = wrap(RefreshCw)
 export const IconLink = wrap(Link2)
 export const IconRight = wrap(Check)
 export const IconNotYet = wrap(RotateCcw)

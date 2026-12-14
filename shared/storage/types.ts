@@ -62,6 +62,19 @@ export interface ItemUpdate {
   patch: ItemPatch
 }
 
+/** The fields of a card that an update can rewrite; its progress is never part of it. */
+export type ItemContent = Pick<
+  StoredItem,
+  'type' | 'level' | 'characters' | 'readings' | 'meanings' | 'audio'
+> & { key: string | null }
+
+/** What an update to an added deck does to its cards; progress stays on the cards that remain. */
+export interface DeckChange {
+  add: NewItem[]
+  change: Array<{ id: number; content: ItemContent }>
+  remove: number[]
+}
+
 /** Aggregate item counts for one dataset, used by the dashboard. */
 export interface DatasetStatistics {
   dataset: string
@@ -74,8 +87,8 @@ export interface DatasetStatistics {
 
 /**
  * Persistence port for items and reviews. Methods are async so callers do not depend on how an
- * adapter executes; installing or removing a deck is all-or-nothing across its items, reviews and
- * review steps.
+ * adapter executes; installing, updating or removing a deck is all-or-nothing across its items,
+ * reviews and review steps, and removed cards take their reviews with them.
  */
 export interface Storage {
   init(): Promise<void>
@@ -96,6 +109,7 @@ export interface Storage {
 
   listInstalledDecks(): Promise<InstalledDeck[]>
   installDeck(deck: InstalledDeck, items: NewItem[]): Promise<void>
+  updateInstalledDeck(deck: InstalledDeck, change: DeckChange): Promise<void>
   removeInstalledDeck(id: string): Promise<void>
 
   getSrsConfig(dataset: string): Promise<ResolvedSrsConfig | null>

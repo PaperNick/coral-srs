@@ -245,3 +245,201 @@ describe('an added deck whose id a built-in deck now uses', () => {
     assert.match((warnings ?? []).join(' '), /built-in deck already uses that id/)
   })
 })
+
+describe('updating an added deck', () => {
+  let storage: SqliteStorage
+  let service: SrsService
+  const card = (key: string, characters: string, meanings: string[]): DatasetItem => ({
+    key,
+    characters,
+    meanings,
+    readings: [],
+    level: 1,
+    audio: null,
+  })
+  const V1 = [card('a', 'A', ['one']), card('b', 'B', ['two']), card('c', 'C', ['three'])]
+  const entry = { ...ENTRY, version: 1, ask: ['meaning' as const] }
+
+  /** Card `b` is mastered and has a review; card `c` is only started. */
+  async function setUp(): Promise<void> {
+    await service.installDeck({ entry, items: V1, origin: 'https://example.org/u.json' })
+    const [, b, c] = await storage.listItems('mandarin')
+    await storage.updateItem(b.id, { srs_state: 'reef' })
+    await storage.updateItem(c.id, { srs_state: 'learning', srs_stage_id: null })
+    await storage.insertReview({
+      item_id: c.id,
+      dataset: 'mandarin',
+      question_type: 'meaning',
+      input: 'x',
+      correct: true,
+      srs_state_after: 'learning',
+      srs_stage_id: null,
+      srs_stage_name: null,
+      answered_at: 1,
+    })
+  }
+
+  beforeEach(async () => {
+    storage = new SqliteStorage(':memory:')
+    service = new SrsService(storage, new FakeSource())
+    await service.init()
+    await setUp()
+  })
+
+  const V2 = [card('b', 'B', ['two']), card('c', 'C', ['3']), card('d', 'D', ['four'])]
+
+  it('previews the delta without changing anything', async () => {
+    const { summary, applied } = await service.updateDeck('mandarin', {
+      items: V2,
+      version: 2,
+      dryRun: true,
+    })
+
+    assert.equal(applied, false)
+    assert.deepEqual(
+      [summary.added, summary.changed, summary.dropped, summary.unchanged],
+      [1, 1, 1, 1]
+    )
+    assert.deepEqual([summary.fromVersion, summary.toVersion, summary.available], [1, 2, true])
+    assert.equal(summary.droppedWithProgress, 0)
+    const cards = summary.cards!
+    assert.deepEqual(
+      cards.added.map(card => card.characters),
+      ['D']
+    )
+    assert.deepEqual(
+      cards.changed.map(card => [card.characters, card.changes]),
+      [['C', [{ field: 'meanings', before: ['three'], after: ['3'] }]]]
+    )
+    assert.deepEqual(
+      cards.dropped.map(card => [card.characters, card.progress]),
+      [['A', 'new']]
+    )
+    assert.equal((await storage.listItems('mandarin')).length, 3)
+  })
+
+  it('only lists the cards when previewing', async () => {
+    const applied = await service.updateDeck('mandarin', { items: V2, version: 2 })
+
+    assert.equal(applied.summary.cards, undefined)
+  })
+
+  it('adds and changes cards, keeps progress, and keeps dropped cards by default', async () => {
+    const { applied, dataset } = await service.updateDeck('mandarin', { items: V2, version: 2 })
+
+    assert.equal(applied, true)
+    assert.equal(dataset.version, 2)
+    const items = await storage.listItems('mandarin')
+    assert.deepEqual(
+      items.map(item => [item.key, item.srs_state, item.meanings[0]]),
+      [
+        ['a', 'new', 'one'],
+        ['b', 'reef', 'two'],
+        ['c', 'learning', '3'],
+        ['d', 'new', 'four'],
+      ]
+    )
+    assert.equal((await storage.listReviews()).length, 1)
+    assert.equal((await service.stats()).datasets.find(d => d.id === 'mandarin')?.total, 4)
+  })
+
+  it('removes the dropped cards, and their reviews, only when asked', async () => {
+    const [a] = await storage.listItems('mandarin')
+    await storage.insertReview({
+      item_id: a.id,
+      dataset: 'mandarin',
+      question_type: 'meaning',
+      input: 'x',
+      correct: false,
+      srs_state_after: 'new',
+      srs_stage_id: null,
+      srs_stage_name: null,
+      answered_at: 2,
+    })
+
+    const { summary } = await service.updateDeck('mandarin', {
+      items: V2,
+      version: 2,
+      dropped: 'remove',
+    })
+
+    assert.equal(summary.dropped, 1)
+    assert.deepEqual(
+      (await storage.listItems('mandarin')).map(item => item.key),
+      ['b', 'c', 'd']
+    )
+    assert.equal((await storage.listReviews()).length, 1)
+  })
+
+  it('reports an up to date deck, and does nothing', async () => {
+    const { summary, applied } = await service.updateDeck('mandarin', { items: V1 })
+
+    assert.equal(summary.available, false)
+    assert.equal(applied, false)
+  })
+
+  it('never moves a deck to a lower version, even when the cards change', async () => {
+    await service.updateDeck('mandarin', { items: V1, version: 3 })
+    const { dataset, summary, applied } = await service.updateDeck('mandarin', {
+      items: V2,
+      version: 2,
+    })
+
+    assert.equal(dataset.version, 3)
+    assert.equal(summary.toVersion, 3)
+    assert.equal(summary.changed, 1)
+    assert.equal(applied, true)
+  })
+
+  it('leaves dropped-only files alone unless asked to remove the cards', async () => {
+    const droppedOnly = [card('a', 'A', ['one']), card('b', 'B', ['two'])]
+    const preview = await service.updateDeck('mandarin', { items: droppedOnly, dryRun: true })
+
+    assert.equal(preview.summary.dropped, 1)
+    assert.equal(preview.summary.available, false)
+    assert.equal((await service.updateDeck('mandarin', { items: droppedOnly })).applied, false)
+
+    const removed = await service.updateDeck('mandarin', {
+      items: droppedOnly,
+      dropped: 'remove',
+    })
+    assert.equal(removed.summary.available, true)
+    assert.equal(removed.applied, true)
+    assert.equal((await storage.listItems('mandarin')).length, 2)
+  })
+
+  it('applies a version bump on its own, and keeps the choices made for the deck', async () => {
+    const { dataset, applied } = await service.updateDeck('mandarin', {
+      items: V1,
+      version: 3,
+      description: 'Newer',
+      glyph: '你',
+    })
+
+    assert.equal(applied, true)
+    assert.equal(dataset.version, 3)
+    assert.equal(dataset.description, 'Newer')
+    assert.deepEqual(dataset.display, { glyph: '你' })
+    assert.deepEqual(
+      [dataset.name, dataset.mode, dataset.ask],
+      ['Mandarin Starter', 'srs', ['meaning']]
+    )
+  })
+
+  it('refuses a version that cannot answer what the deck asks, and changes nothing', async () => {
+    const noMeaning: DatasetItem[] = [{ ...card('b', 'B', []), readings: ['bee'] }]
+
+    await assert.rejects(service.updateDeck('mandarin', { items: noMeaning }), /needs a meaning/)
+    await assert.rejects(service.updateDeck('mandarin', { items: [] }), /no cards/)
+    await assert.rejects(
+      service.updateDeck('mandarin', { items: V2, dropped: 'maybe' as never }),
+      /keep' or 'remove/
+    )
+    assert.equal((await storage.listItems('mandarin')).length, 3)
+  })
+
+  it('only updates decks that were added', async () => {
+    await assert.rejects(service.updateDeck('hangul', { items: V2 }), /updated with the app/)
+    await assert.rejects(service.updateDeck('nope', { items: V2 }), NotFoundError)
+  })
+})

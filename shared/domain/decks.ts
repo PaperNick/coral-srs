@@ -1,4 +1,11 @@
-import type { AnswerMode, AskKind, DatasetConfig, DatasetItem, DatasetMode } from '../types'
+import type {
+  AnswerMode,
+  AskKind,
+  CardChange,
+  DatasetConfig,
+  DatasetItem,
+  DatasetMode,
+} from '../types'
 import { DEFAULT_LESSON_SIZE, DEFAULT_UNIT, isValidDeckId } from './datasets'
 
 /** A deck bigger than this is refused: it would not fit comfortably in the browser's storage. */
@@ -143,7 +150,177 @@ export function readItems(raw: unknown, resolveAudio: (path: string) => string):
     }
     items.push(item)
   }
+  // Every card ends up with a key, so a newer version of the deck can find it again.
+  const filled = cardKeys(items)
+  for (const [index, item] of items.entries()) {
+    item.key = filled[index]
+  }
   return { items, problem: null }
+}
+
+/**
+ * One stable key per card: its own `key`, or else its characters, with `#2`, `#3` for repeats.
+ * Keyless decks can still be updated, though a card whose characters change counts as a new card.
+ */
+export function cardKeys(
+  cards: ReadonlyArray<{ key?: string | null; characters: string }>
+): string[] {
+  const taken = new Set(cards.flatMap(card => (card.key ? [card.key] : [])))
+  return cards.map(card => {
+    if (card.key) {
+      return card.key
+    }
+    let key = card.characters
+    for (let n = 2; taken.has(key); n++) {
+      key = `${card.characters}#${n}`
+    }
+    taken.add(key)
+    return key
+  })
+}
+
+/** The part of a stored card that an update compares and can change. */
+export interface StoredCard {
+  id: number
+  key: string | null
+  type: string
+  level: number
+  characters: string
+  readings: readonly string[]
+  meanings: readonly string[]
+  audio: string | null
+}
+
+/** What a newer version of a deck changes: cards are matched by key, never by position. */
+export interface DeckUpdatePlan {
+  add: DatasetItem[]
+  change: Array<{ id: number; item: DatasetItem }>
+  remove: number[]
+  unchanged: number
+}
+
+/** What a newer file changes about a stored card, field by field; empty when nothing differs. */
+export function describeChanges(stored: StoredCard, item: DatasetItem): CardChange[] {
+  const changes: CardChange[] = []
+  if (stored.characters !== item.characters) {
+    changes.push({ field: 'characters', before: [stored.characters], after: [item.characters] })
+  }
+  const type = item.type ?? 'vocabulary'
+  if (stored.type !== type) {
+    changes.push({ field: 'type', before: [stored.type], after: [type] })
+  }
+  if (!sameList(stored.meanings, item.meanings || [])) {
+    changes.push({ field: 'meanings', before: [...stored.meanings], after: item.meanings || [] })
+  }
+  if (!sameList(stored.readings, item.readings || [])) {
+    changes.push({ field: 'readings', before: [...stored.readings], after: item.readings || [] })
+  }
+  if (stored.level !== (item.level || 1)) {
+    changes.push({
+      field: 'level',
+      before: [String(stored.level)],
+      after: [String(item.level || 1)],
+    })
+  }
+  if (stored.audio !== (item.audio || null)) {
+    changes.push({
+      field: 'audio',
+      before: stored.audio ? [stored.audio] : [],
+      after: item.audio ? [item.audio] : [],
+    })
+  }
+  return changes
+}
+
+const sameList = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((value, index) => value === b[index])
+
+function sameCard(stored: StoredCard, item: DatasetItem): boolean {
+  return (
+    stored.characters === item.characters &&
+    stored.level === (item.level || 1) &&
+    stored.type === (item.type ?? 'vocabulary') &&
+    stored.audio === (item.audio || null) &&
+    sameList(stored.readings, item.readings || []) &&
+    sameList(stored.meanings, item.meanings || [])
+  )
+}
+
+export function planDeckUpdate(
+  stored: readonly StoredCard[],
+  incoming: readonly DatasetItem[]
+): DeckUpdatePlan {
+  const storedKeys = cardKeys(stored)
+  const byKey = new Map(stored.map((card, index) => [storedKeys[index], card]))
+  const incomingKeys = cardKeys(incoming)
+  const matched = new Set<string>()
+  const plan: DeckUpdatePlan = { add: [], change: [], remove: [], unchanged: 0 }
+
+  for (const [index, item] of incoming.entries()) {
+    const key = incomingKeys[index]
+    const card = byKey.get(key)
+    if (!card) {
+      plan.add.push({ ...item, key })
+    } else {
+      matched.add(key)
+      if (sameCard(card, item)) {
+        plan.unchanged += 1
+      } else {
+        plan.change.push({ id: card.id, item: { ...item, key } })
+      }
+    }
+  }
+  const leftover = stored.filter((_, index) => !matched.has(storedKeys[index]))
+  pairEditedCards(plan, leftover)
+  return plan
+}
+
+/** True when `key` is only the card's characters (`#2`, `#3` for repeats), so it was never chosen. */
+function isDerivedKey(key: string | null, characters: string): boolean {
+  if (key === null || key === characters) {
+    return true
+  }
+  return key.startsWith(`${characters}#`) && /^\d+$/.test(key.slice(characters.length + 1))
+}
+
+const signature = (card: { readings?: readonly string[]; meanings?: readonly string[] }) =>
+  (card.readings?.length ?? 0) + (card.meanings?.length ?? 0) === 0
+    ? null
+    : JSON.stringify([card.meanings ?? [], card.readings ?? []])
+
+/**
+ * A card with no key of its own is found by its characters, so fixing a typo in them would look
+ * like one new card and one dropped card. Among the leftovers, pair a new and a dropped card when
+ * both have only derived keys and the same meanings and readings, and exactly one of each does.
+ * Cards with a chosen `key` are never paired: their key is the answer.
+ */
+function pairEditedCards(plan: DeckUpdatePlan, leftover: readonly StoredCard[]): void {
+  const dropped = new Map<string, StoredCard[]>()
+  for (const card of leftover) {
+    const key = signature(card)
+    if (key !== null && isDerivedKey(card.key, card.characters)) {
+      dropped.set(key, [...(dropped.get(key) ?? []), card])
+    }
+  }
+  const added = new Map<string, DatasetItem[]>()
+  for (const item of plan.add) {
+    const key = signature(item)
+    if (key !== null && isDerivedKey(item.key ?? null, item.characters)) {
+      added.set(key, [...(added.get(key) ?? []), item])
+    }
+  }
+  const paired = new Set<DatasetItem>()
+  const gone = new Set<number>()
+  for (const [key, cards] of dropped) {
+    const items = added.get(key)
+    if (cards.length === 1 && items?.length === 1) {
+      plan.change.push({ id: cards[0].id, item: items[0] })
+      paired.add(items[0])
+      gone.add(cards[0].id)
+    }
+  }
+  plan.add = plan.add.filter(item => !paired.has(item))
+  plan.remove = leftover.filter(card => !gone.has(card.id)).map(card => card.id)
 }
 
 /** What the cards of a deck have, which decides what can be asked. */

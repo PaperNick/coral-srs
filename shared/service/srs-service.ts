@@ -11,6 +11,10 @@ import type {
   SrsStageImpactResponse,
   SrsStepsSaveRequest,
   StageSummary,
+  UpdateDeckRequest,
+  UpdateDeckResponse,
+  DeckUpdateSummary,
+  CardPreview,
 } from '../types'
 import type { DatasetSource } from '../datasets/types'
 import type {
@@ -22,7 +26,14 @@ import type {
   Storage,
 } from '../storage/types'
 import { DEFAULT_LESSON_SIZE, normalizeDataset, normalizeRegistry } from '../domain/datasets'
-import { normalizeDeckUrl, readItems } from '../domain/decks'
+import {
+  askableKinds,
+  describeChanges,
+  describeItems,
+  normalizeDeckUrl,
+  planDeckUpdate,
+  readItems,
+} from '../domain/decks'
 import { ConflictError, NotFoundError } from '../domain/errors'
 import { defaultSrsConfig, nextSchedule, resolveSeedConfig, stageName } from '../domain/srs'
 import { planStepsSave } from '../domain/steps'
@@ -406,6 +417,121 @@ export class SrsService {
     )
     this.registryCache = null
     return { ...dataset, source, origin }
+  }
+
+  /**
+   * Bring an added deck up to date with a newer copy of its file. Cards are matched by `key`:
+   * cards that stay keep their progress and new ones start as new. Cards the file dropped are
+   * kept unless `dropped: 'remove'` says otherwise, because removing deletes their progress and
+   * review history. The person's choices for the deck are kept.
+   */
+  async updateDeck(id: string, request: UpdateDeckRequest): Promise<UpdateDeckResponse> {
+    const installed = (await this.storage.listInstalledDecks()).find(deck => deck.id === id)
+    if (!installed) {
+      const known = (await this.registry()).byId.get(id)
+      if (known) {
+        throw new Error('Built-in decks are updated with the app.')
+      }
+      throw new NotFoundError(`Deck '${id}' not found`)
+    }
+    const { items, problem } = readItems(request?.items ?? [], path => path)
+    if (problem) {
+      throw new Error(problem)
+    }
+    const possible = askableKinds(describeItems(items))
+    const lost = (installed.entry.ask ?? []).filter(kind => !possible.includes(kind))
+    if (lost.length > 0) {
+      throw new Error(
+        `Every card in the new version needs a ${lost.join(' and a ')} to keep asking for it.`
+      )
+    }
+
+    const fromVersion = installed.entry.version ?? 1
+    const declared = Number.isInteger(request.version) && (request.version ?? 0) > 0
+    const toVersion = declared ? Math.max(fromVersion, request.version as number) : fromVersion
+    const dropped = request.dropped ?? 'keep'
+    if (dropped !== 'keep' && dropped !== 'remove') {
+      throw new Error("dropped must be 'keep' or 'remove'.")
+    }
+    const stored = await this.storage.listItems(id)
+    const plan = planDeckUpdate(stored, items)
+    const gone = new Set(plan.remove)
+    const goneCards = stored.filter(card => gone.has(card.id))
+    const available =
+      toVersion > fromVersion ||
+      plan.add.length + plan.change.length > 0 ||
+      (dropped === 'remove' && plan.remove.length > 0)
+    const summary: DeckUpdateSummary = {
+      added: plan.add.length,
+      changed: plan.change.length,
+      dropped: plan.remove.length,
+      droppedWithProgress: goneCards.filter(card => card.srs_state !== 'new').length,
+      unchanged: plan.unchanged,
+      fromVersion,
+      toVersion,
+      available,
+    }
+    if (request.dryRun) {
+      const byId = new Map(stored.map(card => [card.id, card]))
+      const preview = (item: DatasetItem): CardPreview => ({
+        characters: item.characters,
+        meanings: item.meanings || [],
+        readings: item.readings || [],
+        audio: item.audio || null,
+      })
+      summary.cards = {
+        added: plan.add.map(preview),
+        changed: plan.change.map(({ id: cardId, item }) => ({
+          ...preview(item),
+          changes: describeChanges(byId.get(cardId)!, item),
+        })),
+        dropped: goneCards.map(card => ({
+          characters: card.characters,
+          meanings: card.meanings,
+          readings: card.readings,
+          audio: card.audio,
+          progress: card.srs_state,
+        })),
+      }
+    }
+
+    const glyph =
+      typeof request.glyph === 'string' && request.glyph.trim() ? request.glyph.trim() : null
+    const description =
+      typeof request.description === 'string' && request.description.trim()
+        ? request.description.trim()
+        : null
+    const entry: DatasetConfig = {
+      ...installed.entry,
+      version: toVersion,
+      ...(description ? { description } : {}),
+      ...(glyph ? { display: { ...installed.entry.display, glyph } } : {}),
+    }
+    const dataset = { ...entry, source: installed.source, origin: installed.origin }
+    if (request.dryRun || !available) {
+      return { dataset, summary, applied: false }
+    }
+
+    const now = this.now()
+    const content = (item: DatasetItem) => ({
+      type: item.type ?? 'vocabulary',
+      level: item.level || 1,
+      characters: item.characters,
+      readings: item.readings || [],
+      meanings: item.meanings || [],
+      audio: item.audio || null,
+      key: item.key ?? null,
+    })
+    await this.storage.updateInstalledDeck(
+      { ...installed, entry },
+      {
+        add: plan.add.map(item => this.toNewItem(entry, item, now)),
+        change: plan.change.map(({ id: itemId, item }) => ({ id: itemId, content: content(item) })),
+        remove: dropped === 'remove' ? plan.remove : [],
+      }
+    )
+    this.registryCache = null
+    return { dataset, summary, applied: true }
   }
 
   /** Remove a deck the person added, with all its progress. Built-in decks can only be hidden. */

@@ -16,12 +16,13 @@ const TITLES: Record<AddDeckStep, string> = {
 }
 const STEP_NUMBER: Record<AddDeckStep, number> = { link: 1, study: 2, confirm: 3, done: 3 }
 
-/** `decks` are the existing decks, used for taken ids and links already added. */
+/** `decks` finds taken ids and links already added; `onCheckUpdates` opens an added deck to check it. */
 interface AddDeckDialogProps {
   open: boolean
   decks: DatasetSummary[]
   onClose: () => void
   onAdded: () => void
+  onCheckUpdates: (deck: DatasetSummary) => void
   onLesson: (deckId: string) => void
   onPractice: (deckId: string) => void
 }
@@ -35,6 +36,7 @@ export function AddDeckDialog({
   decks,
   onClose,
   onAdded,
+  onCheckUpdates,
   onLesson,
   onPractice,
 }: AddDeckDialogProps) {
@@ -61,6 +63,7 @@ export function AddDeckDialog({
           renamed={renamed}
           onLinkChange={addDeck.editLink}
           onSubmit={addDeck.submitLink}
+          onCheckUpdates={onCheckUpdates}
           onClose={onClose}
         />
       )}

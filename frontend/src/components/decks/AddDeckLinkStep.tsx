@@ -4,7 +4,7 @@ import type { IdChange } from '../../decks/addDeck'
 import { DeckLinkError } from '../../decks/loadDeck'
 import type { LoadedDeck } from '../../decks/loadDeck'
 import { formatCount } from '../../format'
-import { Button, IconLink, Input, ModalFooter, Notice, Overline } from '../ui'
+import { Button, IconLink, IconRefresh, Input, ModalFooter, Notice, Overline } from '../ui'
 import { AddDeckCheck } from './AddDeckCheck'
 import { Block, Checks, Lead, Problem } from './AddDeckDialog.styles'
 
@@ -17,6 +17,7 @@ interface AddDeckLinkStepProps {
   renamed: IdChange | null
   onLinkChange: (value: string) => void
   onSubmit: () => void
+  onCheckUpdates: (deck: DatasetSummary) => void
   onClose: () => void
 }
 
@@ -29,13 +30,18 @@ export function AddDeckLinkStep({
   renamed,
   onLinkChange,
   onSubmit,
+  onCheckUpdates,
   onClose,
 }: AddDeckLinkStepProps) {
   return (
     <form
       onSubmit={event => {
         event.preventDefault()
-        onSubmit()
+        if (already) {
+          onCheckUpdates(already)
+        } else {
+          onSubmit()
+        }
       }}
     >
       <Lead>
@@ -78,7 +84,7 @@ export function AddDeckLinkStep({
           </AddDeckCheck>
           {already ? (
             <AddDeckCheck warn>
-              You already added this deck: <b>{already.name}</b>.
+              You already added this deck: <b>{already.name}</b>, version {already.version ?? 1}.
             </AddDeckCheck>
           ) : (
             renamed && (
@@ -94,7 +100,11 @@ export function AddDeckLinkStep({
         <Button type="button" variant="quiet" onClick={onClose}>
           Cancel
         </Button>
-        {loaded && !already ? (
+        {already ? (
+          <Button type="submit" variant="primary" icon={<IconRefresh size={20} />}>
+            Check for updates
+          </Button>
+        ) : loaded ? (
           <Button type="submit" variant="primary">
             Next
           </Button>

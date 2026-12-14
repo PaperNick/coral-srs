@@ -13,13 +13,16 @@ import type {
   SrsConfigResponse,
   SrsStageImpactResponse,
   SrsStepsSaveRequest,
+  UpdateDeckRequest,
+  UpdateDeckResponse,
 } from '../types'
 
 /**
  * The contract the UI depends on: server mode uses `HttpStore` (REST), web mode uses `LocalStore`
  * (SrsService + IndexedDB). `startReview` takes the oldest due cards up to `limit`;
  * `practiceAnswer` grades the reading unless told otherwise; `installDeck` rejects taken ids or
- * links; `removeDeck` deletes an added deck with its progress and never a built-in.
+ * links; `updateDeck` applies a newer copy of an added deck, keeping progress on the cards that
+ * stay; `removeDeck` deletes an added deck with its progress and never a built-in.
  */
 export interface Store {
   getDatasets(): Promise<DatasetsResponse>
@@ -49,5 +52,6 @@ export interface Store {
   getSrsStageImpact(dataset: string, stageId: number): Promise<SrsStageImpactResponse>
 
   installDeck(request: InstallDeckRequest): Promise<InstallDeckResponse>
+  updateDeck(id: string, request: UpdateDeckRequest): Promise<UpdateDeckResponse>
   removeDeck(id: string): Promise<void>
 }

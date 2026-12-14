@@ -3,14 +3,17 @@ import assert from 'node:assert/strict'
 import type { DatasetItem } from '@shared/types'
 import {
   askableKinds,
+  cardKeys,
   deckEntry,
   deckIdProblem,
+  describeChanges,
   describeItems,
   firstGlyph,
   MAX_DECK_ITEMS,
   normalizeDataset,
   normalizeDeckUrl,
   parseDeckDocument,
+  planDeckUpdate,
   readItems,
   slugifyDeckId,
   uniqueDeckId,
@@ -118,6 +121,7 @@ describe('readItems', () => {
       readings: [],
       level: 1,
       audio: null,
+      key: '猫',
     })
   })
 
@@ -229,5 +233,180 @@ describe('deckEntry', () => {
     assert.equal(entry.version, 3)
     assert.equal(entry.description, 'Hello')
     assert.deepEqual(entry.display, { glyph: '你' })
+  })
+})
+
+describe('card keys', () => {
+  it('uses the key a card names, else its characters, and numbers repeats', () => {
+    assert.deepEqual(
+      cardKeys([
+        { key: 'hello', characters: '你好' },
+        { characters: '谢谢' },
+        { characters: '谢谢' },
+        { key: '谢谢#2', characters: 'x' },
+      ]),
+      ['hello', '谢谢', '谢谢#3', '谢谢#2']
+    )
+  })
+
+  it('gives every card read from a file a key', () => {
+    const { items } = readItems(
+      [
+        { characters: 'a', meanings: ['x'] },
+        { characters: 'b', key: 'bee', meanings: ['y'] },
+      ],
+      same
+    )
+    assert.deepEqual(
+      items.map(item => item.key),
+      ['a', 'bee']
+    )
+  })
+})
+
+describe('planning an update', () => {
+  const stored = (id: number, key: string | null, characters: string, meanings: string[]) => ({
+    id,
+    key,
+    type: 'vocabulary',
+    level: 1,
+    characters,
+    readings: [],
+    meanings,
+    audio: null,
+  })
+  const card = (key: string, characters: string, meanings: string[]): DatasetItem => ({
+    key,
+    characters,
+    meanings,
+    readings: [],
+    level: 1,
+    audio: null,
+  })
+
+  it('matches cards by key: new ones are added, edited ones changed, missing ones dropped', () => {
+    const plan = planDeckUpdate(
+      [stored(1, 'a', 'A', ['one']), stored(2, 'b', 'B', ['two']), stored(3, 'c', 'C', ['three'])],
+      [card('b', 'B', ['two']), card('c', 'C', ['3']), card('d', 'D', ['four'])]
+    )
+
+    assert.deepEqual(
+      plan.add.map(item => item.key),
+      ['d']
+    )
+    assert.deepEqual(
+      plan.change.map(entry => [entry.id, entry.item.meanings]),
+      [[3, ['3']]]
+    )
+    assert.deepEqual(plan.remove, [1])
+    assert.equal(plan.unchanged, 1)
+  })
+
+  it('finds a card again when the deck is reordered', () => {
+    const plan = planDeckUpdate(
+      [stored(1, 'a', 'A', ['one']), stored(2, 'b', 'B', ['two'])],
+      [card('b', 'B', ['two']), card('a', 'A', ['one'])]
+    )
+
+    assert.deepEqual([plan.add, plan.change, plan.remove], [[], [], []])
+    assert.equal(plan.unchanged, 2)
+  })
+
+  it('matches keyless stored cards by their characters', () => {
+    const plan = planDeckUpdate([stored(1, null, 'A', ['one'])], [card('A', 'A', ['one'])])
+
+    assert.deepEqual([plan.add, plan.change, plan.remove], [[], [], []])
+  })
+
+  it('treats a fixed typo in the characters as the same card when its meanings are unchanged', () => {
+    const plan = planDeckUpdate(
+      [stored(1, null, 'colour', ['color']), stored(2, null, 'B', ['two'])],
+      [card('colur', 'colur', ['color']), card('B', 'B', ['two'])]
+    )
+
+    assert.deepEqual(plan.add, [])
+    assert.deepEqual(plan.remove, [])
+    assert.deepEqual(
+      plan.change.map(entry => [entry.id, entry.item.characters, entry.item.key]),
+      [[1, 'colur', 'colur']]
+    )
+    assert.equal(plan.unchanged, 1)
+  })
+
+  it('does not guess when it is ambiguous, or when both the characters and the meaning changed', () => {
+    const ambiguous = planDeckUpdate(
+      [stored(1, null, 'a', ['same']), stored(2, null, 'b', ['same'])],
+      [card('c', 'c', ['same']), card('d', 'd', ['same'])]
+    )
+    assert.deepEqual(
+      [ambiguous.add.length, ambiguous.change.length, ambiguous.remove],
+      [2, 0, [1, 2]]
+    )
+
+    const both = planDeckUpdate([stored(1, null, 'a', ['one'])], [card('z', 'z', ['other'])])
+    assert.deepEqual([both.add.length, both.change.length, both.remove], [1, 0, [1]])
+  })
+
+  it('never pairs cards that have a key of their own', () => {
+    const plan = planDeckUpdate([stored(1, 'old', 'A', ['one'])], [card('new', 'A', ['one'])])
+
+    assert.deepEqual([plan.add.length, plan.change.length, plan.remove], [1, 0, [1]])
+  })
+})
+
+describe('describing what changed on a card', () => {
+  const stored = {
+    id: 1,
+    key: 'a',
+    type: 'vocabulary',
+    level: 1,
+    characters: '日',
+    readings: ['hi'],
+    meanings: ['day'],
+    audio: null,
+  }
+
+  it('lists each field that differs, old and new', () => {
+    const changes = describeChanges(stored, {
+      characters: '日',
+      readings: ['hi', 'ka'],
+      meanings: ['sun', 'day'],
+      level: 2,
+      audio: 'https://example.org/a.mp3',
+    })
+
+    assert.deepEqual(changes, [
+      { field: 'meanings', before: ['day'], after: ['sun', 'day'] },
+      { field: 'readings', before: ['hi'], after: ['hi', 'ka'] },
+      { field: 'level', before: ['1'], after: ['2'] },
+      { field: 'audio', before: [], after: ['https://example.org/a.mp3'] },
+    ])
+  })
+
+  it('is empty for an identical card', () => {
+    assert.deepEqual(
+      describeChanges(stored, {
+        characters: '日',
+        readings: ['hi'],
+        meanings: ['day'],
+        level: 1,
+        audio: null,
+      }),
+      []
+    )
+  })
+
+  it('includes a change of type', () => {
+    assert.deepEqual(
+      describeChanges(stored, {
+        type: 'character',
+        characters: '日',
+        readings: ['hi'],
+        meanings: ['day'],
+        level: 1,
+        audio: null,
+      }),
+      [{ field: 'type', before: ['vocabulary'], after: ['character'] }]
+    )
   })
 })

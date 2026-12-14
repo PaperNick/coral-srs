@@ -2,6 +2,7 @@ import { normalizeAfterId, normalizeLimit, normalizeOffset } from '@shared/stora
 import { NotFoundError } from '@shared/domain'
 import type {
   DatasetStatistics,
+  DeckChange,
   ItemPatch,
   ItemUpdate,
   ListOptions,
@@ -568,6 +569,43 @@ export class IndexedDbStorage implements Storage {
       const store = transaction.objectStore(ITEMS)
       for (const item of items) {
         store.add(newItemRow(item))
+      }
+    })
+  }
+
+  async updateInstalledDeck(deck: InstalledDeck, change: DeckChange): Promise<void> {
+    await this.withTransaction('readwrite', [DECKS, ITEMS, REVIEWS], async transaction => {
+      transaction.objectStore(DECKS).put(deck)
+      const items = transaction.objectStore(ITEMS)
+      for (const { id, content } of change.change) {
+        const row = (await requestDone(items.get(id))) as StoredItem | undefined
+        if (row && row.dataset === deck.id) {
+          items.put({
+            ...row,
+            type: content.type,
+            level: content.level || 1,
+            characters: content.characters,
+            readings: [...(content.readings ?? [])],
+            meanings: [...(content.meanings ?? [])],
+            audio: content.audio ?? null,
+            key: content.key ?? null,
+          })
+        }
+      }
+      const reviews = transaction.objectStore(REVIEWS)
+      const reviewIndex = reviews.index(REVIEW_ITEM_INDEX)
+      for (const id of change.remove) {
+        const row = (await requestDone(items.get(id))) as StoredItem | undefined
+        if (!row || row.dataset !== deck.id) {
+          continue
+        }
+        for (const reviewKey of await requestDone(reviewIndex.getAllKeys(id))) {
+          reviews.delete(reviewKey)
+        }
+        items.delete(id)
+      }
+      for (const item of change.add) {
+        items.add(newItemRow(item))
       }
     })
   }

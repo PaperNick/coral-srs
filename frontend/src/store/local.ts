@@ -8,6 +8,8 @@ import type {
   DatasetsResponse,
   InstallDeckRequest,
   InstallDeckResponse,
+  UpdateDeckRequest,
+  UpdateDeckResponse,
   ItemsResponse,
   LessonCompleteResponse,
   PracticeAnswerResponse,
@@ -120,6 +122,10 @@ export class LocalStore implements Store {
 
   getSrsStageImpact(dataset: string, stageId: number): Promise<SrsStageImpactResponse> {
     return this.withService(service => service.srsStageImpact(dataset, stageId))
+  }
+
+  updateDeck(id: string, request: UpdateDeckRequest): Promise<UpdateDeckResponse> {
+    return this.withService(service => service.updateDeck(id, request))
   }
 
   installDeck(request: InstallDeckRequest): Promise<InstallDeckResponse> {

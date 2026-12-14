@@ -15,6 +15,7 @@ import { normalizeAfterId, normalizeLimit, normalizeOffset } from '@shared/stora
 import { NotFoundError } from '@shared/domain'
 import type {
   DatasetStatistics,
+  DeckChange,
   ItemPatch,
   ItemUpdate,
   ListOptions,
@@ -373,6 +374,40 @@ export class SqliteStorage implements Storage {
       this.insertItemsSync(items)
     })
     install()
+  }
+
+  async updateInstalledDeck(deck: InstalledDeck, change: DeckChange): Promise<void> {
+    const update = this.db.transaction(() => {
+      this.statement('UPDATE installed_decks SET entry = ? WHERE id = ?').run(
+        JSON.stringify(deck.entry),
+        deck.id
+      )
+      const edit = this.statement(
+        `UPDATE items
+         SET type = ?, level = ?, characters = ?, readings = ?, meanings = ?, audio = ?, item_key = ?
+         WHERE id = ? AND dataset = ?`
+      )
+      for (const { id, content } of change.change) {
+        edit.run(
+          content.type,
+          content.level || 1,
+          content.characters,
+          JSON.stringify(content.readings || []),
+          JSON.stringify(content.meanings || []),
+          content.audio || null,
+          content.key ?? null,
+          id,
+          deck.id
+        )
+      }
+      // The reviews of a removed card go with it (ON DELETE CASCADE).
+      const drop = this.statement('DELETE FROM items WHERE id = ? AND dataset = ?')
+      for (const id of change.remove) {
+        drop.run(id, deck.id)
+      }
+      this.insertItemsSync(change.add)
+    })
+    update()
   }
 
   async removeInstalledDeck(id: string): Promise<void> {

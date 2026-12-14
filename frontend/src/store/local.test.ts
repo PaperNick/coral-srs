@@ -320,4 +320,43 @@ describe('LocalStore decks added from a link', () => {
     await store.installDeck(REQUEST)
     expect((await store.startLesson('mandarin')).items).toHaveLength(2)
   })
+
+  it('updates a deck in the browser: new cards come in, progress stays, dropped cards wait for a choice', async () => {
+    storage = newStorage()
+    const store = new LocalStore(storage, new MemorySource(), () => NOW)
+    await store.installDeck(REQUEST)
+    const lesson = await store.startLesson('mandarin')
+    await store.completeLesson(lesson.items.map(item => item.id))
+    const next: DatasetItem[] = [
+      {
+        characters: '你好',
+        meanings: ['hi'],
+        readings: ['nihao'],
+        level: 1,
+        audio: null,
+        key: 'hello',
+      },
+      { characters: '欢迎', meanings: ['welcome'], readings: [], level: 1, audio: null },
+    ]
+
+    const preview = await store.updateDeck('mandarin', { items: next, version: 2, dryRun: true })
+    expect(preview.applied).toBe(false)
+    expect(preview.summary).toMatchObject({
+      added: 1,
+      changed: 1,
+      dropped: 1,
+      droppedWithProgress: 1,
+    })
+
+    await store.updateDeck('mandarin', { items: next, version: 2 })
+    const kept = (await store.getDatasets()).datasets.find(deck => deck.id === 'mandarin')
+    expect(kept).toMatchObject({ total: 3, version: 2, new: 1, learning: 2 })
+
+    await store.updateDeck('mandarin', { items: next, dropped: 'remove' })
+    const removed = (await store.getDatasets()).datasets.find(deck => deck.id === 'mandarin')
+    expect(removed).toMatchObject({ total: 2, learning: 1 })
+    await expect(store.updateDeck('hangul', { items: next })).rejects.toThrow(
+      /updated with the app/
+    )
+  })
 })

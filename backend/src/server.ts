@@ -15,6 +15,7 @@ import type {
   GradeResult,
   InstallDeckRequest,
   InstallDeckResponse,
+  UpdateDeckRequest,
   ItemsResponse,
   LessonCompleteResponse,
   PracticeAnswerResponse,
@@ -300,6 +301,16 @@ app.post('/api/decks', async (req, res) => {
     const dataset = await service.installDeck((req.body as InstallDeckRequest) || {})
     const body: InstallDeckResponse = { dataset }
     res.status(201).json(body)
+  } catch (error) {
+    sendError(res, error)
+  }
+})
+
+/** Apply a newer copy of an added deck (or preview it with `dryRun`); progress on kept cards stays. */
+app.post('/api/decks/:id/update', async (req, res) => {
+  try {
+    const id = String(req.params.id ?? '')
+    res.json(await service.updateDeck(id, (req.body as UpdateDeckRequest) || { items: [] }))
   } catch (error) {
     sendError(res, error)
   }
