@@ -23,6 +23,8 @@ export interface DeckPrefs {
   answer?: AnswerMode
   sessionLength?: SessionLength
   focus?: PracticeFocus
+  /** Kept off the dashboard. Its progress stays; the Decks page brings it back. */
+  hidden?: true
 }
 
 type Reader = Pick<Storage, 'getItem'>
@@ -43,7 +45,10 @@ export function readPrefs(storage: Reader = window.localStorage): Prefs {
     const saved: unknown = JSON.parse(storage.getItem(KEY) ?? '{}')
     const read = saved as {
       global?: { sessionTimer?: unknown; sessionLength?: unknown }
-      decks?: Record<string, { answer?: unknown; sessionLength?: unknown; focus?: unknown }>
+      decks?: Record<
+        string,
+        { answer?: unknown; sessionLength?: unknown; focus?: unknown; hidden?: unknown }
+      >
     } | null
     if (isSessionSetting(read?.global?.sessionTimer)) {
       const { on, amount, unit } = read.global.sessionTimer
@@ -65,6 +70,9 @@ export function readPrefs(storage: Reader = window.localStorage): Prefs {
       }
       if (isFocus(deck?.focus)) {
         entry.focus = deck.focus
+      }
+      if (deck?.hidden === true) {
+        entry.hidden = true
       }
       if (Object.keys(entry).length > 0) {
         prefs.decks[id] = entry
@@ -141,4 +149,12 @@ export function chosenFocus(prefs: Prefs, deckId: string): PracticeFocus | undef
 /** The prefs with one deck's practice focus set; `null` clears it, so practice asks both. */
 export function withDeckFocus(prefs: Prefs, deckId: string, focus: PracticeFocus | null): Prefs {
   return withDeckPrefs(prefs, deckId, { focus: focus ?? undefined })
+}
+
+export function isDeckHidden(prefs: Prefs, deckId: string): boolean {
+  return prefs.decks[deckId]?.hidden === true
+}
+
+export function withDeckHidden(prefs: Prefs, deckId: string, hidden: boolean): Prefs {
+  return withDeckPrefs(prefs, deckId, { hidden: hidden ? true : undefined })
 }

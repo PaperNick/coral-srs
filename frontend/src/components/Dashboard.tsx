@@ -3,7 +3,7 @@ import type { CSSProperties } from 'react'
 import { DEFAULT_LESSON_SIZE, formatDuration as formatInterval } from '@shared/domain'
 import type { AnswerMode, DatasetSummary } from '@shared/types'
 import { formatCount } from '../format'
-import { languageGlyph, languageName } from '../lang'
+import { deckGlyph, groupByLanguage, languageGlyph, languageName } from '../lang'
 import { reviewBatch } from '../sessionLength'
 import type { SessionLength } from '../sessionLength'
 import { formatSession } from '../timer'
@@ -29,6 +29,7 @@ import {
   IconButton,
   IconDeckSettings,
   IconEdit,
+  IconHidden,
   IconRecall,
   IconLearn,
   IconPractice,
@@ -70,6 +71,9 @@ interface DashboardProps {
   sessionLimitOf: (deckId: string) => number | undefined
   customLengthOf: (deckId: string) => SessionLength | undefined
   onDeckSettings: (id: string) => void
+  /** Decks hidden from the home screen (filtered out of `datasets`). */
+  hiddenCount: number
+  onShowDecks: () => void
 }
 
 function itemNoun(dataset: DatasetSummary): string {
@@ -99,10 +103,6 @@ function greetingPose(due: number, newCount: number): PippyPose {
 
 function reefPercent(dataset: DatasetSummary): number {
   return dataset.total ? Math.round(((dataset.reef ?? 0) / dataset.total) * 100) : 0
-}
-
-function deckGlyph(dataset: DatasetSummary): string {
-  return dataset.display?.glyph ?? languageGlyph(dataset.language)
 }
 
 function bucketsOf(dataset: DatasetSummary): BucketSpec[] {
@@ -408,6 +408,8 @@ export default function Dashboard({
   sessionLimitOf,
   customLengthOf,
   onDeckSettings,
+  hiddenCount,
+  onShowDecks,
 }: DashboardProps) {
   // The details modal keeps its deck while it plays its exit, so closing never flashes empty.
   const [detailsId, setDetailsId] = useState<string | null>(null)
@@ -417,24 +419,27 @@ export default function Dashboard({
     setDetailsOpen(true)
   }
 
-  const groups = useMemo(() => {
-    const byLanguage = new Map<string, DatasetSummary[]>()
-    for (const dataset of datasets ?? []) {
-      const key = dataset.language || 'other'
-      const group = byLanguage.get(key)
-      if (group) {
-        group.push(dataset)
-      } else {
-        byLanguage.set(key, [dataset])
-      }
-    }
-    return [...byLanguage.entries()]
-  }, [datasets])
+  const groups = useMemo(() => groupByLanguage(datasets ?? []), [datasets])
 
   if (!datasets) {
     return <Loading label="Loading your reef…" />
   }
 
+  if (!datasets.length && hiddenCount > 0) {
+    return (
+      <EmptyState
+        pose="sleepy"
+        title="The shore is quiet."
+        action={
+          <Button variant="primary" icon={<IconHidden size={20} />} onClick={onShowDecks}>
+            Show a deck
+          </Button>
+        }
+      >
+        All your decks are hidden. Your progress is safe.
+      </EmptyState>
+    )
+  }
   if (!datasets.length) {
     return (
       <EmptyState pose="curious" title="Your reef is quiet.">

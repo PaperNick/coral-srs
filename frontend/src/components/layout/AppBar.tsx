@@ -4,7 +4,7 @@ import lockupDark from '../../assets/brand/lockup-dark.svg'
 import { focusRing } from '../../styles/mixins'
 import { color, dur, ease, radius } from '../../styles/tokens'
 import { IconButton } from '../ui/IconButton'
-import { IconSettings } from '../ui/icons'
+import { IconDecks, IconSettings } from '../ui/icons'
 
 const Bar = styled.header<{ $stuck: boolean }>`
   position: sticky;
@@ -20,6 +20,12 @@ const Bar = styled.header<{ $stuck: boolean }>`
   transition:
     background-color ${dur.base} ${ease.out},
     border-color ${dur.base} ${ease.out};
+`
+
+const Tools = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 8px;
 `
 
 const Brand = styled.button`
@@ -63,10 +69,12 @@ const Brand = styled.button`
 export interface AppBarProps {
   stuck: boolean
   onHome: () => void
+  onDecks: () => void
+  decksActive: boolean
   onSettings: () => void
 }
 
-export function AppBar({ stuck, onHome, onSettings }: AppBarProps) {
+export function AppBar({ stuck, onHome, onDecks, decksActive, onSettings }: AppBarProps) {
   return (
     <Bar $stuck={stuck}>
       <Brand
@@ -78,9 +86,14 @@ export function AppBar({ stuck, onHome, onSettings }: AppBarProps) {
         <img className="on-light" src={lockup} alt="Coral SRS" />
         <img className="on-dark" src={lockupDark} alt="" aria-hidden="true" />
       </Brand>
-      <IconButton label="Open settings" turn onClick={onSettings}>
-        <IconSettings size={20} />
-      </IconButton>
+      <Tools>
+        <IconButton label="Decks" aria-current={decksActive ? 'page' : undefined} onClick={onDecks}>
+          <IconDecks size={20} />
+        </IconButton>
+        <IconButton label="Open settings" turn onClick={onSettings}>
+          <IconSettings size={20} />
+        </IconButton>
+      </Tools>
     </Bar>
   )
 }

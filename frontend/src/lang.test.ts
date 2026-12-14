@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { languageGlyph, languageName, textDirection } from './lang'
+import { deckGlyph, groupByLanguage, languageGlyph, languageName, textDirection } from './lang'
 
 describe('textDirection', () => {
   it('is right to left for Arabic and Hebrew scripts, including regional tags', () => {
@@ -43,10 +43,38 @@ describe('languageGlyph', () => {
   })
 })
 
+describe('deckGlyph', () => {
+  it('uses the deck glyph and falls back to the language sample', () => {
+    expect(deckGlyph({ language: 'ko', display: { glyph: '봄' } })).toBe('봄')
+    expect(deckGlyph({ language: 'ja' })).toBe('あ')
+  })
+})
+
 describe('languageName', () => {
   it('names a language in English, with a safe fallback', () => {
     expect(languageName('ko')).toBe('Korean')
     expect(languageName('bg')).toBe('Bulgarian')
     expect(languageName(undefined)).toBe('Other')
+  })
+})
+
+describe('groupByLanguage', () => {
+  it('groups in first-seen order and keeps each deck order', () => {
+    const decks = [
+      { id: 'a', language: 'ko' },
+      { id: 'b', language: 'ja' },
+      { id: 'c', language: 'ko' },
+    ]
+
+    expect(groupByLanguage(decks)).toEqual([
+      ['ko', [decks[0], decks[2]]],
+      ['ja', [decks[1]]],
+    ])
+  })
+
+  it('puts decks without a language together', () => {
+    expect(groupByLanguage([{ id: 'x' }, { id: 'y', language: '' }]).map(([code]) => code)).toEqual(
+      ['other']
+    )
   })
 })

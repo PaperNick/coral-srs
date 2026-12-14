@@ -4,10 +4,12 @@ import type { SessionMode } from '@shared/types'
 /** Hash routes: Back and refresh work on any static host. */
 export type Route =
   | { name: 'dashboard' }
+  | { name: 'decks' }
   | { name: 'session'; mode: SessionMode; dataset: string }
   | { name: 'practice'; dataset: string }
 
 export const DASHBOARD: Route = { name: 'dashboard' }
+export const DECKS: Route = { name: 'decks' }
 
 const safeDecode = (value: string): string => {
   try {
@@ -23,6 +25,9 @@ export function parseRoute(hash: string): Route {
   if ((kind === 'lesson' || kind === 'review') && dataset) {
     return { name: 'session', mode: kind, dataset }
   }
+  if (kind === 'decks' && !dataset) {
+    return DECKS
+  }
   if (kind === 'practice' && dataset) {
     return { name: 'practice', dataset }
   }
@@ -35,6 +40,8 @@ export function routeToHash(route: Route): string {
       return `#/${route.mode}/${encodeURIComponent(route.dataset)}`
     case 'practice':
       return `#/practice/${encodeURIComponent(route.dataset)}`
+    case 'decks':
+      return '#/decks'
     default:
       return '#/'
   }
@@ -90,6 +97,8 @@ export function routeTitle(route: Route, deckName?: string, deckMissing = false)
       return `${route.mode === 'review' ? 'Review' : 'Lesson'}${deck} · ${base}`
     case 'practice':
       return `Practice${deck} · ${base}`
+    case 'decks':
+      return `Decks · ${base}`
     default:
       return base
   }

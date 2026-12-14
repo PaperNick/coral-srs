@@ -6,7 +6,9 @@ import {
   chosenFocus,
   chosenSessionLength,
   effectiveSessionLength,
+  isDeckHidden,
   withDeckFocus,
+  withDeckHidden,
   withDeckSessionLength,
   withSessionLength,
   withSessionTimer,
@@ -226,5 +228,47 @@ describe('a deck practice focus', () => {
 
     expect(chosenFocus(prefs, 'kanji')).toBe('reading')
     expect(prefs.decks.kana).toBeUndefined()
+  })
+})
+
+describe('hidden decks', () => {
+  it('reads a hidden deck and ignores anything else', () => {
+    const saved = JSON.stringify({ decks: { a: { hidden: true }, b: { hidden: 'yes' }, c: {} } })
+    const prefs = readPrefs(storageWith(saved))
+
+    expect(isDeckHidden(prefs, 'a')).toBe(true)
+    expect(isDeckHidden(prefs, 'b')).toBe(false)
+    expect(isDeckHidden(prefs, 'missing')).toBe(false)
+  })
+
+  it('hides and shows a deck without touching its other choices', () => {
+    const start = withAnswerMode(readPrefs(storageWith(null)), 'words', 'check')
+    const hidden = withDeckHidden(start, 'words', true)
+
+    expect(isDeckHidden(hidden, 'words')).toBe(true)
+    expect(chosenAnswerMode(hidden, 'words')).toBe('check')
+    expect(isDeckHidden(withDeckHidden(hidden, 'words', false), 'words')).toBe(false)
+    expect(chosenAnswerMode(withDeckHidden(hidden, 'words', false), 'words')).toBe('check')
+  })
+
+  it('leaves no empty entry behind once a deck is shown again', () => {
+    const shown = withDeckHidden(
+      withDeckHidden(readPrefs(storageWith(null)), 'x', true),
+      'x',
+      false
+    )
+
+    expect(shown.decks).toEqual({})
+  })
+
+  it('survives a save and a read', () => {
+    let saved = ''
+    writePrefs(withDeckHidden(readPrefs(storageWith(null)), 'x', true), {
+      setItem: (_key, value) => {
+        saved = value
+      },
+    })
+
+    expect(isDeckHidden(readPrefs(storageWith(saved)), 'x')).toBe(true)
   })
 })

@@ -1,31 +1,35 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Dashboard from './components/Dashboard'
+import Decks from './components/Decks'
 import { DeckSettingsModal } from './components/deck'
 import Session from './components/Session'
 import Practice from './components/Practice'
 import SettingsModal from './components/SettingsModal'
 import { ReviewStepsDialog } from './components/steps/ReviewStepsDialog'
 import { AppBar, Main, Shell, ViewFade } from './components/layout'
-import { Button, EmptyState, Loading, Toast } from './components/ui'
+import { Button, EmptyState, IconHidden, Loading, Toast, UndoToast } from './components/ui'
 import { useMotionPreference } from './hooks/useMotionPreference'
 import {
   chosenAnswerMode,
   chosenFocus,
   chosenSessionLength,
   effectiveSessionLength,
+  isDeckHidden,
   readPrefs,
   withAnswerMode,
   withDeckFocus,
+  withDeckHidden,
   withDeckSessionLength,
   withSessionLength,
   withSessionTimer,
   writePrefs,
 } from './prefs'
+import type { Prefs } from './prefs'
 import { limitOf } from './sessionLength'
 import type { SessionLength } from './sessionLength'
 import { sessionMinutesOf } from './timer'
 import type { SessionSetting } from './timer'
-import { leave, navigate, replaceRoute, routeTitle, routeToHash, useRoute } from './route'
+import { DECKS, leave, navigate, replaceRoute, routeTitle, routeToHash, useRoute } from './route'
 import { store } from './store'
 import { resolveAnswerMode, resolveFocus } from '@shared/domain'
 import type { AnswerMode, DatasetSummary, PracticeFocus, Theme } from '@shared/types'
@@ -65,9 +69,8 @@ function useStoredFlag(key: string, defaultValue = false): [boolean, (next: bool
 }
 
 /**
- * Root component: reads the current route (dashboard / session / practice, kept in
- * the URL hash so Back and refresh work), the theme, and the app-level state shared
- * across the screens.
+ * Root component: the current route (dashboard, decks, sessions; kept in the URL hash
+ * so Back and refresh work), the theme, and the app-level state shared across screens.
  */
 export default function App() {
   const [datasets, setDatasets] = useState<DatasetSummary[] | null>(null)
@@ -78,6 +81,7 @@ export default function App() {
   /** Bumped for "Keep going": the session starts over, with a fresh timer. */
   const [sessionRuns, setSessionRuns] = useState(0)
   const [settingsDeckId, setSettingsDeckId] = useState<string | null>(null)
+  const [justHidden, setJustHidden] = useState<{ id: string; name: string } | null>(null)
   const [prefs, setPrefs] = useState(readPrefs)
   const [systemDark, setSystemDark] = useState<boolean>(prefersDark)
   const [navStuck, setNavStuck] = useState(false)
@@ -119,6 +123,14 @@ export default function App() {
     setTheme(next)
   }
 
+  const updatePrefs = useCallback((update: (current: Prefs) => Prefs) => {
+    setPrefs(previous => {
+      const next = update(previous)
+      writePrefs(next)
+      return next
+    })
+  }, [])
+
   // How a deck is answered: the person's choice, else the deck's default, else typing.
   const answerModeOf = useCallback(
     (deck: DatasetSummary): AnswerMode =>
@@ -126,13 +138,10 @@ export default function App() {
     [prefs]
   )
   const sessionMinutes = sessionMinutesOf(prefs.global.sessionTimer)
-  const chooseSessionTimer = useCallback((setting: SessionSetting) => {
-    setPrefs(previous => {
-      const next = withSessionTimer(previous, setting)
-      writePrefs(next)
-      return next
-    })
-  }, [])
+  const chooseSessionTimer = useCallback(
+    (setting: SessionSetting) => updatePrefs(previous => withSessionTimer(previous, setting)),
+    [updatePrefs]
+  )
   /** How many cards a session of this deck takes: its own choice, else Settings; undefined is no limit. */
   const sessionLimitOf = useCallback(
     (deckId: string) => limitOf(effectiveSessionLength(prefs, deckId)),
@@ -142,40 +151,39 @@ export default function App() {
     (deckId: string) => chosenSessionLength(prefs, deckId),
     [prefs]
   )
-  const chooseSessionLength = useCallback((length: SessionLength) => {
-    setPrefs(previous => {
-      const next = withSessionLength(previous, length)
-      writePrefs(next)
-      return next
-    })
-  }, [])
+  const chooseSessionLength = useCallback(
+    (length: SessionLength) => updatePrefs(previous => withSessionLength(previous, length)),
+    [updatePrefs]
+  )
   /** What practice asks of a deck: the person's choice if the deck offers one, else what it asks. */
   const focusOf = useCallback(
     (deck: DatasetSummary): PracticeFocus => resolveFocus(deck.ask, chosenFocus(prefs, deck.id)),
     [prefs]
   )
-  const chooseFocus = useCallback((deckId: string, focus: PracticeFocus) => {
-    setPrefs(previous => {
-      const next = withDeckFocus(previous, deckId, focus)
-      writePrefs(next)
-      return next
-    })
-  }, [])
-  const chooseDeckSessionLength = useCallback((deckId: string, length: SessionLength | null) => {
-    setPrefs(previous => {
-      const next = withDeckSessionLength(previous, deckId, length)
-      writePrefs(next)
-      return next
-    })
-  }, [])
+  const chooseFocus = useCallback(
+    (deckId: string, focus: PracticeFocus) =>
+      updatePrefs(previous => withDeckFocus(previous, deckId, focus)),
+    [updatePrefs]
+  )
+  const chooseDeckSessionLength = useCallback(
+    (deckId: string, length: SessionLength | null) =>
+      updatePrefs(previous => withDeckSessionLength(previous, deckId, length)),
+    [updatePrefs]
+  )
+  const isHidden = useCallback((deckId: string) => isDeckHidden(prefs, deckId), [prefs])
+  const setHidden = useCallback(
+    (deck: Pick<DatasetSummary, 'id' | 'name'>, hidden: boolean) => {
+      updatePrefs(previous => withDeckHidden(previous, deck.id, hidden))
+      setJustHidden(hidden ? { id: deck.id, name: deck.name } : null)
+    },
+    [updatePrefs]
+  )
   const settingsDeck = datasets?.find(dataset => dataset.id === settingsDeckId) ?? null
-  const chooseAnswerMode = useCallback((deckId: string, mode: AnswerMode) => {
-    setPrefs(previous => {
-      const next = withAnswerMode(previous, deckId, mode)
-      writePrefs(next)
-      return next
-    })
-  }, [])
+  const chooseAnswerMode = useCallback(
+    (deckId: string, mode: AnswerMode) =>
+      updatePrefs(previous => withAnswerMode(previous, deckId, mode)),
+    [updatePrefs]
+  )
 
   const warnedAboutDecks = useRef(false)
   const refresh = useCallback(async () => {
@@ -191,16 +199,34 @@ export default function App() {
     }
   }, [])
 
-  // Fresh numbers whenever the dashboard shows; the deck list is also needed
-  // (for titles and link checks) when the app opens straight into a session.
   const onDashboard = route.name === 'dashboard'
+  const onDecks = route.name === 'decks'
+  const { visibleDatasets, hiddenCount } = useMemo(() => {
+    if (!datasets) {
+      return { visibleDatasets: null, hiddenCount: 0 }
+    }
+    const visible = datasets.filter(dataset => !isHidden(dataset.id))
+    return { visibleDatasets: visible, hiddenCount: datasets.length - visible.length }
+  }, [datasets, isHidden])
+
+  // Fresh numbers whenever a list screen shows; the deck list is also needed
+  // (for titles and link checks) when the app opens straight into a session.
   const bootstrapped = useRef(false)
   useEffect(() => {
-    if (onDashboard || !bootstrapped.current) {
-      bootstrapped.current = true
-      refresh()
+    if (!onDashboard && !onDecks && bootstrapped.current) {
+      return
     }
-  }, [onDashboard, refresh])
+    bootstrapped.current = true
+    refresh()
+  }, [onDashboard, onDecks, refresh])
+
+  // The Undo only makes sense on the page where it was offered.
+  useEffect(() => {
+    if (onDecks) {
+      return
+    }
+    setJustHidden(null)
+  }, [onDecks])
 
   const routeDataset = 'dataset' in route ? route.dataset : null
   const routeDeck = datasets?.find(dataset => dataset.id === routeDataset)
@@ -224,20 +250,43 @@ export default function App() {
   const goHome = useCallback(() => {
     if (onDashboard) {
       refresh()
-    } else {
-      leave()
+      return
     }
+    leave()
   }, [onDashboard, refresh])
+
+  const goToDecks = useCallback(() => navigate(DECKS), [])
+  const toggleDecks = useCallback(() => {
+    if (onDecks) {
+      return leave()
+    }
+    goToDecks()
+  }, [goToDecks, onDecks])
+  const dismissUndo = useCallback(() => setJustHidden(null), [])
+  const undoHidden = useCallback(() => {
+    if (!justHidden) {
+      return
+    }
+    setHidden(justHidden, false)
+  }, [justHidden, setHidden])
 
   return (
     <Shell>
-      <AppBar stuck={navStuck} onHome={goHome} onSettings={() => setSettingsOpen(true)} />
+      <AppBar
+        stuck={navStuck}
+        onHome={goHome}
+        onDecks={toggleDecks}
+        decksActive={onDecks}
+        onSettings={() => setSettingsOpen(true)}
+      />
 
       <Main>
         <ViewFade key={routeToHash(route)}>
           {route.name === 'dashboard' && (
             <Dashboard
-              datasets={datasets}
+              datasets={visibleDatasets}
+              hiddenCount={hiddenCount}
+              onShowDecks={goToDecks}
               onPractice={dataset => navigate({ name: 'practice', dataset })}
               onLesson={dataset => navigate({ name: 'session', mode: 'lesson', dataset })}
               onReview={dataset => navigate({ name: 'session', mode: 'review', dataset })}
@@ -248,6 +297,9 @@ export default function App() {
               customLengthOf={customLengthOf}
               onDeckSettings={setSettingsDeckId}
             />
+          )}
+          {route.name === 'decks' && (
+            <Decks datasets={datasets} isHidden={isHidden} onSetHidden={setHidden} />
           )}
           {deckPending && <Loading label="Opening your deck…" />}
           {deckMissing && (
@@ -300,6 +352,16 @@ export default function App() {
       </Main>
 
       {error && <Toast onDismiss={() => setError('')}>{error}</Toast>}
+      {justHidden && !error && onDecks && (
+        <UndoToast
+          key={justHidden.id}
+          icon={<IconHidden size={18} />}
+          onUndo={undoHidden}
+          onDismiss={dismissUndo}
+        >
+          {justHidden.name} hidden. Progress is kept.
+        </UndoToast>
+      )}
 
       <SettingsModal
         open={settingsOpen}

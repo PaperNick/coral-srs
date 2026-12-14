@@ -45,6 +45,10 @@ const Root = styled.button<{ $size: 'md' | 'sm'; $turn: boolean }>`
         }
       `}
   }
+  &[aria-current='page'] {
+    background: ${color.inverse};
+    color: ${color.textInverse};
+  }
   &:active {
     transform: scale(0.94);
   }

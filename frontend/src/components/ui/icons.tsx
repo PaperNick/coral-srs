@@ -7,8 +7,10 @@ import {
   Clock,
   CornerDownLeft,
   Eye,
+  EyeOff,
   Flag,
   Keyboard,
+  Layers,
   Pause,
   Pencil,
   PenLine,
@@ -104,6 +106,8 @@ const wrap = (Glyph: LucideIcon) =>
 
 export const IconReading = wrap(AudioLines)
 export const IconRecall = wrap(Eye)
+export const IconHidden = wrap(EyeOff)
+export const IconDecks = wrap(Layers)
 export const IconRight = wrap(Check)
 export const IconNotYet = wrap(RotateCcw)
 export const IconListen = wrap(Volume2)

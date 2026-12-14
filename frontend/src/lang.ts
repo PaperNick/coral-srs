@@ -43,6 +43,13 @@ export function languageGlyph(language: string | null | undefined, name?: string
   return SCRIPT_SAMPLES[base] ?? (name || language || '?').charAt(0).toUpperCase()
 }
 
+export function deckGlyph(deck: {
+  language?: string | null
+  display?: { glyph?: string }
+}): string {
+  return deck.display?.glyph ?? languageGlyph(deck.language)
+}
+
 const displayNames = (() => {
   try {
     return new Intl.DisplayNames(['en'], { type: 'language' })
@@ -60,4 +67,21 @@ export function languageName(language: string | null | undefined): string {
   } catch {
     return language.toUpperCase()
   }
+}
+
+/** Items grouped by language, in the order the languages first appear. Unknown languages share `other`. */
+export function groupByLanguage<T extends { language?: string | null }>(
+  items: readonly T[]
+): Array<[string, T[]]> {
+  const groups = new Map<string, T[]>()
+  for (const item of items) {
+    const key = item.language || 'other'
+    const group = groups.get(key)
+    if (group) {
+      group.push(item)
+    } else {
+      groups.set(key, [item])
+    }
+  }
+  return [...groups.entries()]
 }
