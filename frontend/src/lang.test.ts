@@ -55,6 +55,7 @@ describe('languageName', () => {
     expect(languageName('ko')).toBe('Korean')
     expect(languageName('bg')).toBe('Bulgarian')
     expect(languageName(undefined)).toBe('Other')
+    expect(languageName('und')).toBe('Other')
   })
 })
 

@@ -5,7 +5,7 @@
     "language": "ko",
     "file": "hangul.json",
     "mode": "practice",
-    "type": "character",
+    "unit": "characters",
     "description": "Learn to read the Korean Hangul alphabet.",
     "ask": ["reading"]
   },
@@ -15,7 +15,7 @@
     "language": "ko",
     "file": "words.json",
     "mode": "srs",
-    "type": "vocabulary",
+    "unit": "words",
     "description": "The most common Korean words, reviewed on a schedule that grows with you."
   },
   {
@@ -24,7 +24,7 @@
     "language": "ko",
     "file": "hangul-seen.json",
     "mode": "practice",
-    "type": "character",
+    "unit": "characters",
     "description": "Cards that only need to be seen, with nothing to type.",
     "ask": ["reading"]
   },
@@ -34,7 +34,7 @@
     "language": "ko",
     "file": "steps-demo.json",
     "mode": "srs",
-    "type": "vocabulary",
+    "unit": "words",
     "version": 1,
     "description": "Six words for the review steps tests, which reset this deck after each test.",
     "srs": {
@@ -76,7 +76,7 @@
     "language": "ja",
     "file": "kanji-demo.json",
     "mode": "practice",
-    "type": "character",
+    "unit": "characters",
     "description": "Four characters with a meaning and a reading, for the what-to-practice tests."
   }
 ]

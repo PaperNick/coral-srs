@@ -26,7 +26,7 @@ const FIXTURE_DATASETS: DatasetConfig[] = [
     language: 'ko',
     file: 'hangul.json',
     mode: 'practice',
-    type: 'character',
+    unit: 'characters',
     description: 'Endless practice.',
   },
   {
@@ -35,7 +35,7 @@ const FIXTURE_DATASETS: DatasetConfig[] = [
     language: 'ko',
     file: 'words.json',
     mode: 'srs',
-    type: 'vocabulary',
+    unit: 'words',
     description: 'Spaced repetition.',
   },
   {
@@ -44,7 +44,7 @@ const FIXTURE_DATASETS: DatasetConfig[] = [
     language: 'ko',
     file: 'seen.json',
     mode: 'srs',
-    type: 'vocabulary',
+    unit: 'words',
     description: 'Cards that only need to be seen.',
   },
 ]
@@ -517,5 +517,92 @@ describe('API - saving review steps', () => {
     const response = await send('PUT', stepsUrl(), { steps: ladder.slice(1) })
     assert.equal(response.status, 400)
     assert.match(response.body.error, /Say what happens to the words/)
+  })
+})
+
+describe('API - decks added from a link', () => {
+  const entry = {
+    id: 'link-deck',
+    name: 'Link Deck',
+    language: 'es',
+    file: 'https://example.org/link-deck.json',
+    mode: 'srs',
+    unit: 'words',
+    ask: ['meaning'],
+  }
+  const items = [
+    { characters: 'hola', meanings: ['hello'], readings: [], level: 1, audio: null, key: 'hola' },
+    { characters: 'adiós', meanings: ['goodbye'], readings: [], level: 1, audio: null },
+  ]
+  const request = { entry, items, origin: 'https://example.org/link-deck.json' }
+
+  it('POST /api/decks adds the deck, and it shows in the list with its cards', async () => {
+    const { status, body } = await post('/api/decks', request)
+    assert.equal(status, 201)
+    assert.equal(body.dataset.id, 'link-deck')
+    assert.equal(body.dataset.source, 'custom')
+
+    const list = await get('/api/datasets')
+    const deck = list.body.datasets.find((d: DatasetSummary) => d.id === 'link-deck')
+    assert.equal(deck.total, 2)
+    assert.equal(deck.unit, 'words')
+    assert.equal(deck.origin, 'https://example.org/link-deck.json')
+    const builtIn = list.body.datasets.find((d: DatasetSummary) => d.id === srsDataset.id)
+    assert.equal(builtIn.source, 'builtin')
+
+    const cards = await get('/api/practice/items?dataset=link-deck')
+    assert.deepEqual(
+      cards.body.items.map((card: Card) => card.characters),
+      ['hola', 'adiós']
+    )
+  })
+
+  it('answers 409 for an id or a link that is already in use', async () => {
+    const sameId = await post('/api/decks', { ...request, origin: 'https://example.org/b.json' })
+    assert.equal(sameId.status, 409)
+    assert.match(sameId.body.error, /already uses the id/)
+
+    const builtInId = await post('/api/decks', {
+      ...request,
+      entry: { ...entry, id: srsDataset.id },
+      origin: 'https://example.org/c.json',
+    })
+    assert.equal(builtInId.status, 409)
+
+    const sameLink = await post('/api/decks', { ...request, entry: { ...entry, id: 'other' } })
+    assert.equal(sameLink.status, 409)
+    assert.match(sameLink.body.error, /already added/)
+  })
+
+  it('answers 400 for cards or a link that cannot be used, and adds nothing', async () => {
+    const before = (await get('/api/datasets')).body.datasets.length
+    for (const bad of [
+      { ...request, entry: { ...entry, id: 'a' }, origin: 'https://example.org/a', items: [] },
+      { ...request, entry: { ...entry, id: 'b' }, origin: 'https://example.org/b', items: [{}] },
+      { ...request, entry: { ...entry, id: 'c' }, origin: 'ftp://example.org/c' },
+      { ...request, entry: { ...entry, id: 'Not Valid' }, origin: 'https://example.org/d' },
+    ]) {
+      assert.equal((await post('/api/decks', bad)).status, 400)
+    }
+    assert.equal((await get('/api/datasets')).body.datasets.length, before)
+  })
+
+  it('DELETE /api/decks/:id removes an added deck and refuses the others', async () => {
+    const builtIn = await send('DELETE', `/api/decks/${srsDataset.id}`, undefined)
+    assert.equal(builtIn.status, 400)
+    assert.match(builtIn.body.error, /Built-in/)
+
+    const missing = await send('DELETE', '/api/decks/nope', undefined)
+    assert.equal(missing.status, 404)
+
+    const removed = await send('DELETE', '/api/decks/link-deck', undefined)
+    assert.equal(removed.status, 200)
+    assert.equal(removed.body.removed, 'link-deck')
+
+    const list = await get('/api/datasets')
+    assert.equal(
+      list.body.datasets.some((d: DatasetSummary) => d.id === 'link-deck'),
+      false
+    )
   })
 })

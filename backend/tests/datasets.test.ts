@@ -16,9 +16,9 @@ const PRACTICE = {
   language: 'ko',
   file: 'hangul.json',
   mode: 'practice',
-  type: 'character',
+  unit: 'characters',
 }
-const SRS = { ...PRACTICE, id: 'words', name: 'Words', mode: 'srs', type: 'vocabulary' }
+const SRS = { ...PRACTICE, id: 'words', name: 'Words', mode: 'srs', unit: 'words' }
 
 const normalize = (entry: unknown) => normalizeDataset(entry)
 
@@ -73,16 +73,23 @@ describe('normalizeDataset required fields', () => {
     }
   })
 
-  it('skips a deck without a name, file, mode or type', () => {
-    for (const patch of [
-      { name: ' ' },
-      { file: undefined },
-      { mode: 'endless' },
-      { type: 'word' },
-    ]) {
+  it('skips a deck without a name, file or a known mode', () => {
+    for (const patch of [{ name: ' ' }, { file: undefined }, { mode: 'endless' }]) {
       const { dataset, warnings } = normalize({ ...PRACTICE, ...patch })
       assert.equal(dataset, null)
       assert.equal(warnings.length, 1)
+    }
+  })
+})
+
+describe('normalizeDataset unit', () => {
+  it('keeps what the deck calls its items, lowercased', () => {
+    assert.equal(normalize({ ...PRACTICE, unit: 'Kanji' }).dataset?.unit, 'kanji')
+  })
+
+  it('calls the items "cards" when the deck does not say, or says something unusable', () => {
+    for (const unit of [undefined, '', '   ', 7, 'x'.repeat(40)]) {
+      assert.equal(normalize({ ...PRACTICE, unit }).dataset?.unit, 'cards')
     }
   })
 })

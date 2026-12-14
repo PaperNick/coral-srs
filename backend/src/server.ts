@@ -2,7 +2,7 @@ import path from 'node:path'
 import express from 'express'
 import type { NextFunction, Request, Response } from 'express'
 import { open } from './db'
-import { gradeCard, NotFoundError, toCard, toReviewItem } from '../../shared/domain'
+import { ConflictError, gradeCard, NotFoundError, toCard, toReviewItem } from '../../shared/domain'
 import {
   ALL_DUE_LIMIT,
   normalizeAfterId,
@@ -13,6 +13,8 @@ import type { StoredItem } from '../../shared/storage/types'
 import type {
   Card,
   GradeResult,
+  InstallDeckRequest,
+  InstallDeckResponse,
   ItemsResponse,
   LessonCompleteResponse,
   PracticeAnswerResponse,
@@ -29,13 +31,13 @@ const BACKEND_PORT = process.env.BACKEND_PORT || 3000
 const app = express()
 const QUESTION_TYPES: readonly QuestionType[] = ['reading', 'meaning', 'self-grade']
 
-app.use(express.json())
+// A deck added from a link arrives as one request with all its cards.
+app.use(express.json({ limit: '50mb' }))
 
 // In production (after `npm run build`) serve the bundled React frontend.
 const CLIENT_DIST = path.join(import.meta.dirname, '..', '..', 'frontend', 'dist')
 app.use(express.static(CLIENT_DIST))
 
-// Serve static files and media referenced by the datasets
 const DATA_DIR = process.env.DATA_DIR || path.join(import.meta.dirname, '..', '..', 'data')
 app.use('/static', express.static(path.join(DATA_DIR, 'static')))
 
@@ -182,7 +184,6 @@ app.get('/api/review/start', async (req, res) => {
   res.json(body)
 })
 
-/** Grade a single review answer for feedback. */
 app.post('/api/review/answer', async (req, res) => {
   const item = await findItemOr404(req, res)
   if (!item) {
@@ -233,16 +234,15 @@ function datasetParam(req: Request): string {
   return String(req.params.dataset ?? '')
 }
 
-/** Parse a positive integer stage id from the URL. */
 function stageIdParam(req: Request): number | null {
   const stageId = Number(req.params.stageId)
   return Number.isInteger(stageId) && stageId > 0 ? stageId : null
 }
 
-/** Respond with a typed status for a domain error. */
 function sendError(res: Response, error: unknown): void {
   const message = error instanceof Error ? error.message : String(error)
-  res.status(error instanceof NotFoundError ? 404 : 400).json({ error: message })
+  const status = error instanceof NotFoundError ? 404 : error instanceof ConflictError ? 409 : 400
+  res.status(status).json({ error: message })
 }
 
 /** Read the dataset/stage ids shared by the stage routes, or respond with 400. */
@@ -289,6 +289,28 @@ app.get('/api/datasets/:dataset/srs/stages/:stageId/impact', async (req, res) =>
   }
   try {
     res.json(await service.srsStageImpact(params.dataset, params.stageId))
+  } catch (error) {
+    sendError(res, error)
+  }
+})
+
+/** Add a deck from a link. The cards come in the body; the id and the link must both be new. */
+app.post('/api/decks', async (req, res) => {
+  try {
+    const dataset = await service.installDeck((req.body as InstallDeckRequest) || {})
+    const body: InstallDeckResponse = { dataset }
+    res.status(201).json(body)
+  } catch (error) {
+    sendError(res, error)
+  }
+})
+
+/** Remove a deck that was added, with its progress. Built-in decks answer 400. */
+app.delete('/api/decks/:id', async (req, res) => {
+  try {
+    const id = String(req.params.id ?? '')
+    await service.removeDeck(id)
+    res.json({ removed: id })
   } catch (error) {
     sendError(res, error)
   }

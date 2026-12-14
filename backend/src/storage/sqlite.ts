@@ -1,5 +1,6 @@
 import Database from 'better-sqlite3'
 import type {
+  InstalledDeck,
   ItemType,
   QuestionType,
   ResolvedSrsConfig,
@@ -36,10 +37,20 @@ interface ItemRow {
   readings: string
   meanings: string | null
   audio: string | null
+  item_key: string | null
   srs_state: string
   srs_stage_id: number | null
   available_at: number | null
   created_at: number
+}
+
+interface DeckRow {
+  id: string
+  entry: string
+  origin: string
+  declared_id: string | null
+  source: string
+  installed_at: number
 }
 
 interface ReviewRow {
@@ -85,9 +96,9 @@ interface SrsSettingsRow {
 const BULK_INSERT_CHUNK = 500
 
 const ITEM_COLUMNS =
-  'dataset, type, level, characters, readings, meanings, audio, srs_state, srs_stage_id, available_at, created_at'
+  'dataset, type, level, characters, readings, meanings, audio, item_key, srs_state, srs_stage_id, available_at, created_at'
 
-const ITEM_PLACEHOLDERS = '(?,?,?,?,?,?,?,?,?,?,?)'
+const ITEM_PLACEHOLDERS = '(?,?,?,?,?,?,?,?,?,?,?,?)'
 
 /**
  * SQLite implementation of the Storage port.
@@ -137,10 +148,20 @@ export class SqliteStorage implements Storage {
         readings     TEXT    NOT NULL,
         meanings     TEXT,
         audio        TEXT,
+        item_key     TEXT,
         srs_state    TEXT    NOT NULL DEFAULT 'new',
         srs_stage_id INTEGER REFERENCES srs_stages(id) ON DELETE SET NULL,
         available_at INTEGER,
         created_at   INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS installed_decks (
+        id          TEXT    PRIMARY KEY,
+        entry       TEXT    NOT NULL,
+        origin      TEXT    NOT NULL UNIQUE,
+        declared_id TEXT,
+        source      TEXT    NOT NULL,
+        installed_at INTEGER NOT NULL
       );
 
       CREATE TABLE IF NOT EXISTS reviews (
@@ -168,6 +189,11 @@ export class SqliteStorage implements Storage {
       CREATE INDEX IF NOT EXISTS idx_reviews_item ON reviews (item_id);
       CREATE INDEX IF NOT EXISTS idx_reviews_dataset ON reviews (dataset);
     `)
+    // Existing dev databases predate item keys; CREATE TABLE IF NOT EXISTS does not add columns.
+    const columns = this.db.prepare('PRAGMA table_info(items)').all() as Array<{ name: string }>
+    if (!columns.some(column => column.name === 'item_key')) {
+      this.db.exec('ALTER TABLE items ADD COLUMN item_key TEXT')
+    }
   }
 
   async close(): Promise<void> {
@@ -324,6 +350,39 @@ export class SqliteStorage implements Storage {
     remove(dataset)
   }
 
+  async listInstalledDecks(): Promise<InstalledDeck[]> {
+    const rows = this.statement(
+      'SELECT * FROM installed_decks ORDER BY installed_at ASC'
+    ).all() as DeckRow[]
+    return rows.map(toInstalledDeck)
+  }
+
+  async installDeck(deck: InstalledDeck, items: NewItem[]): Promise<void> {
+    const install = this.db.transaction(() => {
+      this.statement(
+        `INSERT INTO installed_decks (id, entry, origin, declared_id, source, installed_at)
+         VALUES (?, ?, ?, ?, ?, ?)`
+      ).run(
+        deck.id,
+        JSON.stringify(deck.entry),
+        deck.origin,
+        deck.declaredId,
+        deck.source,
+        deck.installedAt
+      )
+      this.insertItemsSync(items)
+    })
+    install()
+  }
+
+  async removeInstalledDeck(id: string): Promise<void> {
+    const remove = this.db.transaction(() => {
+      this.deleteDatasetSync(id)
+      this.statement('DELETE FROM installed_decks WHERE id = ?').run(id)
+    })
+    remove()
+  }
+
   async getSrsConfig(dataset: string): Promise<ResolvedSrsConfig | null> {
     return this.getSrsConfigSync(dataset)
   }
@@ -455,6 +514,7 @@ export class SqliteStorage implements Storage {
       this.statement('DELETE FROM items').run()
       this.statement('DELETE FROM dataset_srs').run()
       this.statement('DELETE FROM srs_stages').run()
+      this.statement('DELETE FROM installed_decks').run()
     })
     clear()
   }
@@ -685,6 +745,7 @@ function itemParams(item: NewItem): unknown[] {
     JSON.stringify(item.readings || []),
     JSON.stringify(item.meanings || []),
     item.audio || null,
+    item.key ?? null,
     item.srs_state ?? 'new',
     item.srs_stage_id ?? null,
     item.available_at ?? null,
@@ -702,10 +763,22 @@ function toStoredItem(row: ItemRow): StoredItem {
     readings: parseJsonArray(row.readings),
     meanings: parseJsonArray(row.meanings),
     audio: row.audio,
+    key: row.item_key,
     srs_state: row.srs_state as SrsState,
     srs_stage_id: row.srs_stage_id,
     available_at: row.available_at,
     created_at: row.created_at,
+  }
+}
+
+function toInstalledDeck(row: DeckRow): InstalledDeck {
+  return {
+    id: row.id,
+    entry: JSON.parse(row.entry) as InstalledDeck['entry'],
+    origin: row.origin,
+    declaredId: row.declared_id,
+    source: row.source as InstalledDeck['source'],
+    installedAt: row.installed_at,
   }
 }
 

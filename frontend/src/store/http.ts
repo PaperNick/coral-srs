@@ -2,6 +2,8 @@ import type { Store } from '@shared/store'
 import type { ListOptions } from '@shared/storage/types'
 import type {
   DatasetsResponse,
+  InstallDeckRequest,
+  InstallDeckResponse,
   ItemsResponse,
   LessonCompleteResponse,
   PracticeAnswerResponse,
@@ -131,6 +133,16 @@ export class HttpStore implements Store {
 
   getSrsStageImpact(dataset: string, stageId: number): Promise<SrsStageImpactResponse> {
     return request<SrsStageImpactResponse>(`${stagePath(dataset, stageId)}/impact`)
+  }
+
+  installDeck(deck: InstallDeckRequest): Promise<InstallDeckResponse> {
+    return request<InstallDeckResponse>('/api/decks', jsonRequest('POST', deck))
+  }
+
+  async removeDeck(id: string): Promise<void> {
+    await request<{ removed: string }>(`/api/decks/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    })
   }
 }
 

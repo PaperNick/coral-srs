@@ -7,6 +7,7 @@
 export * from './answerMode'
 export * from './cards'
 export * from './datasets'
+export * from './decks'
 export * from './errors'
 export * from './focus'
 export * from './grading'

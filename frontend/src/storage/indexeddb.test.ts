@@ -493,4 +493,55 @@ describe('IndexedDbStorage', () => {
     expect(await storage.getSrsConfig('korean')).toBeNull()
     expect(await storage.getSrsConfig('japanese')).toBeDefined()
   })
+
+  it('stores an added deck with its items, and removes it with everything about it', async () => {
+    const deck = {
+      id: 'mandarin',
+      entry: {
+        id: 'mandarin',
+        name: 'Mandarin',
+        language: 'zh',
+        file: 'https://example.org/m.json',
+        mode: 'srs' as const,
+      },
+      origin: 'https://example.org/m.json',
+      declaredId: 'zh-mandarin',
+      source: 'custom' as const,
+      installedAt: 5,
+    }
+    await storage.seedSrsConfig('mandarin', SEED)
+    await storage.installDeck(deck, [
+      { ...item('mandarin', '你'), key: 'ni' },
+      { ...item('mandarin', '好'), key: null },
+    ])
+
+    expect(await storage.listInstalledDecks()).toEqual([deck])
+    const items = await storage.listItems('mandarin')
+    expect(items.map(row => row.key)).toEqual(['ni', null])
+
+    await storage.removeInstalledDeck('mandarin')
+
+    expect(await storage.listInstalledDecks()).toEqual([])
+    expect(await storage.countItems('mandarin')).toBe(0)
+    expect(await storage.getSrsConfig('mandarin')).toBeNull()
+  })
+
+  it('adds nothing when a deck with that link is already there', async () => {
+    const entry = { id: 'a', name: 'A', language: 'zh', file: 'x', mode: 'practice' as const }
+    const base = {
+      entry,
+      origin: 'https://example.org/a.json',
+      declaredId: null,
+      source: 'custom' as const,
+      installedAt: 1,
+    }
+    await storage.installDeck({ ...base, id: 'a' }, [item('a', 'x')])
+
+    await expect(
+      storage.installDeck({ ...base, id: 'b', entry: { ...entry, id: 'b' } }, [item('b', 'y')])
+    ).rejects.toBeTruthy()
+
+    expect(await storage.countItems('b')).toBe(0)
+    expect((await storage.listInstalledDecks()).map(deck => deck.id)).toEqual(['a'])
+  })
 })

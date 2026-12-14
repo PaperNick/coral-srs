@@ -16,14 +16,13 @@ export interface Prefs {
 }
 
 /**
- * Per-deck overrides. A deck without `sessionLength` follows the global one; `focus`
- * is only offered for practice decks that ask both meaning and reading.
+ * Per-deck overrides: missing `sessionLength` follows Settings, `focus` applies only to practice
+ * decks that ask both, and `hidden` removes the deck from the dashboard while keeping progress.
  */
 export interface DeckPrefs {
   answer?: AnswerMode
   sessionLength?: SessionLength
   focus?: PracticeFocus
-  /** Kept off the dashboard. Its progress stays; the Decks page brings it back. */
   hidden?: true
 }
 
@@ -122,7 +121,6 @@ export function withSessionLength(prefs: Prefs, sessionLength: SessionLength): P
   return { ...prefs, global: { ...prefs.global, sessionLength } }
 }
 
-/** A deck's own session length, if it has one. */
 export function chosenSessionLength(prefs: Prefs, deckId: string): SessionLength | undefined {
   return prefs.decks[deckId]?.sessionLength
 }
@@ -141,7 +139,6 @@ export function effectiveSessionLength(prefs: Prefs, deckId: string): SessionLen
   return chosenSessionLength(prefs, deckId) ?? prefs.global.sessionLength
 }
 
-/** What a deck's practice asks, if the person chose. */
 export function chosenFocus(prefs: Prefs, deckId: string): PracticeFocus | undefined {
   return prefs.decks[deckId]?.focus
 }
@@ -157,4 +154,13 @@ export function isDeckHidden(prefs: Prefs, deckId: string): boolean {
 
 export function withDeckHidden(prefs: Prefs, deckId: string, hidden: boolean): Prefs {
   return withDeckPrefs(prefs, deckId, { hidden: hidden ? true : undefined })
+}
+
+export function withoutDeck(prefs: Prefs, deckId: string): Prefs {
+  if (!(deckId in prefs.decks)) {
+    return prefs
+  }
+  const decks = { ...prefs.decks }
+  delete decks[deckId]
+  return { ...prefs, decks }
 }

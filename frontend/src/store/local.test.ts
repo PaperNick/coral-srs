@@ -13,7 +13,7 @@ const PRACTICE: DatasetConfig = {
   language: 'ko',
   file: 'korean/hangul.json',
   mode: 'practice',
-  type: 'character',
+  unit: 'characters',
 }
 
 const SRS: DatasetConfig = {
@@ -22,7 +22,7 @@ const SRS: DatasetConfig = {
   language: 'ko',
   file: 'korean/words.json',
   mode: 'srs',
-  type: 'vocabulary',
+  unit: 'words',
 }
 
 const CUSTOM: DatasetConfig = {
@@ -31,7 +31,7 @@ const CUSTOM: DatasetConfig = {
   language: 'ko',
   file: 'korean/custom.json',
   mode: 'srs',
-  type: 'vocabulary',
+  unit: 'words',
   srs: {
     stages: [
       { name: 'Hangul 1', interval: '1h', color: 'ink' },
@@ -211,5 +211,113 @@ describe('LocalStore', () => {
       total: 2,
       learning: 2,
     })
+  })
+})
+
+describe('LocalStore decks added from a link', () => {
+  const ENTRY: DatasetConfig = {
+    id: 'mandarin',
+    name: 'Mandarin Starter',
+    language: 'zh',
+    file: 'https://example.org/mandarin.json',
+    mode: 'srs',
+    unit: 'words',
+    ask: ['meaning'],
+  }
+  const ITEMS: DatasetItem[] = [
+    {
+      characters: '你好',
+      meanings: ['hello'],
+      readings: ['nihao'],
+      level: 1,
+      audio: null,
+      key: 'hello',
+    },
+    { characters: '谢谢', meanings: ['thanks'], readings: ['xiexie'], level: 1, audio: null },
+  ]
+  const REQUEST = { entry: ENTRY, items: ITEMS, origin: 'https://example.org/mandarin.json' }
+
+  it('adds a deck with its cards, and it survives a restart', async () => {
+    const name = `coral-srs-local-test-${databaseCounter++}`
+    storage = newStorage(name)
+    const store = new LocalStore(storage, new MemorySource(), () => NOW)
+
+    const { dataset } = await store.installDeck(REQUEST)
+    expect(dataset).toMatchObject({ id: 'mandarin', source: 'custom', unit: 'words' })
+
+    const { datasets } = await store.getDatasets()
+    expect(datasets.find(deck => deck.id === 'mandarin')).toMatchObject({
+      total: 2,
+      new: 2,
+      origin: 'https://example.org/mandarin.json',
+    })
+    expect(datasets.find(deck => deck.id === 'hangul')?.source).toBe('builtin')
+    expect((await store.startLesson('mandarin')).items.map(item => item.characters)).toEqual([
+      '你好',
+      '谢谢',
+    ])
+
+    await storage.close()
+    storage = newStorage(name)
+    const reopened = new LocalStore(storage, new MemorySource(), () => NOW)
+    expect((await reopened.getDatasets()).datasets.map(deck => deck.id)).toContain('mandarin')
+  })
+
+  it('refuses an id or a link that is already in use, and a bad deck', async () => {
+    storage = newStorage()
+    const store = new LocalStore(storage, new MemorySource(), () => NOW)
+    await store.installDeck(REQUEST)
+
+    await expect(
+      store.installDeck({ ...REQUEST, origin: 'https://example.org/other.json' })
+    ).rejects.toThrow(/already uses the id/)
+    await expect(
+      store.installDeck({
+        ...REQUEST,
+        entry: { ...ENTRY, id: 'hangul' },
+        origin: 'https://example.org/x',
+      })
+    ).rejects.toThrow(/already uses the id/)
+    await expect(
+      store.installDeck({ ...REQUEST, entry: { ...ENTRY, id: 'again' } })
+    ).rejects.toThrow(/already added/)
+    await expect(
+      store.installDeck({
+        ...REQUEST,
+        entry: { ...ENTRY, id: 'empty' },
+        origin: 'https://example.org/e',
+        items: [],
+      })
+    ).rejects.toThrow(/no cards/)
+
+    const { datasets } = await store.getDatasets()
+    expect(datasets.map(deck => deck.id)).toEqual([
+      'hangul',
+      'korean-words',
+      'custom-srs',
+      'mandarin',
+    ])
+  })
+
+  it('removes a deck with its progress, and never a built-in one', async () => {
+    storage = newStorage()
+    const store = new LocalStore(storage, new MemorySource(), () => NOW)
+    await store.installDeck(REQUEST)
+    const lesson = await store.startLesson('mandarin')
+    await store.completeLesson(lesson.items.map(item => item.id))
+    await store.reviewAnswer(lesson.items[0].id, 'hello', 'meaning')
+
+    await store.removeDeck('mandarin')
+
+    expect((await store.getDatasets()).datasets.map(deck => deck.id)).not.toContain('mandarin')
+    expect(await storage.countItems('mandarin')).toBe(0)
+    expect(await storage.getSrsConfig('mandarin')).toBeNull()
+    expect(await storage.listInstalledDecks()).toEqual([])
+    await expect(store.removeDeck('hangul')).rejects.toThrow(/Built-in decks/)
+    await expect(store.removeDeck('nope')).rejects.toThrow(/not found/)
+
+    // The same deck can be added again, starting fresh.
+    await store.installDeck(REQUEST)
+    expect((await store.startLesson('mandarin')).items).toHaveLength(2)
   })
 })

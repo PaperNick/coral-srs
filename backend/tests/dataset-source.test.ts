@@ -10,7 +10,7 @@ const DATASET: DatasetConfig = {
   id: 'test',
   name: 'Test',
   file: 'test.json',
-  type: 'vocabulary',
+  unit: 'words',
   mode: 'srs',
   language: 'ko',
 }

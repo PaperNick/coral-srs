@@ -240,7 +240,7 @@ test('renders a card purely from datasets.json metadata', async ({ page }) => {
             name: 'Mystery Deck',
             language: 'ko',
             mode: 'practice',
-            type: 'character',
+            unit: 'characters',
             description: 'A made-up dataset.',
             total: 7,
           },

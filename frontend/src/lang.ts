@@ -59,7 +59,8 @@ const displayNames = (() => {
 })()
 
 export function languageName(language: string | null | undefined): string {
-  if (!language) {
+  // "und" is BCP-47 for "no language", which is how a deck that is not about one is filed.
+  if (!language || language.toLowerCase() === 'und') {
     return 'Other'
   }
   try {

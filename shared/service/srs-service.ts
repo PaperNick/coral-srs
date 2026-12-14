@@ -3,6 +3,8 @@ import type {
   DatasetItem,
   DatasetSummary,
   DatasetsResponse,
+  InstallDeckRequest,
+  InstalledDeck,
   QuestionType,
   ResolvedSrsConfig,
   ScheduleResult,
@@ -19,8 +21,9 @@ import type {
   StoredItem,
   Storage,
 } from '../storage/types'
-import { DEFAULT_LESSON_SIZE, normalizeRegistry } from '../domain/datasets'
-import { NotFoundError } from '../domain/errors'
+import { DEFAULT_LESSON_SIZE, normalizeDataset, normalizeRegistry } from '../domain/datasets'
+import { normalizeDeckUrl, readItems } from '../domain/decks'
+import { ConflictError, NotFoundError } from '../domain/errors'
 import { defaultSrsConfig, nextSchedule, resolveSeedConfig, stageName } from '../domain/srs'
 import { planStepsSave } from '../domain/steps'
 
@@ -40,6 +43,20 @@ interface Registry {
   datasets: DatasetConfig[]
   byId: Map<string, DatasetConfig>
   warnings: string[]
+}
+
+function installedSource(value: unknown): InstalledDeck['source'] {
+  if (value === undefined) {
+    return 'custom'
+  }
+  if (value === 'community' || value === 'custom') {
+    return value
+  }
+  throw new Error("source must be 'community' or 'custom'.")
+}
+
+function declaredIdOf(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value.trim() : null
 }
 
 /**
@@ -70,12 +87,16 @@ export class SrsService {
     await this.storage.close()
   }
 
-  /** Import the registered decks that are not in storage yet. */
+  /** Import built-in decks that have no stored items yet. */
   async seed(): Promise<number> {
     const now = this.now()
     let inserted = 0
 
     for (const dataset of (await this.registry()).datasets) {
+      // Installed decks already have their items stored.
+      if (dataset.source !== 'builtin') {
+        continue
+      }
       // Check for any existing item without scanning the whole dataset.
       const existing = await this.storage.listItems(dataset.id, { limit: 1 })
       if (existing.length > 0) {
@@ -91,7 +112,6 @@ export class SrsService {
     return inserted
   }
 
-  /** Per-dataset summaries for the dashboard. */
   async datasets(): Promise<DatasetSummary[]> {
     const registered = (await this.registry()).datasets
     if (registered.length === 0) {
@@ -135,7 +155,6 @@ export class SrsService {
     return this.storage.saveSrsStages(datasetId, plan)
   }
 
-  /** Count the items that a stage deletion would affect. */
   async srsStageImpact(datasetId: string, stageId: number): Promise<SrsStageImpactResponse> {
     const config = await this.ensureSrsConfig(datasetId)
     const stage = config.stages.find(candidate => candidate.id === stageId)
@@ -166,7 +185,6 @@ export class SrsService {
     return this.storage.getItem(id)
   }
 
-  /** Update an item's stage and schedule. */
   async scheduleAfterAnswer(
     item: Pick<StoredItem, 'id' | 'dataset' | 'srs_state' | 'srs_stage_id'>,
     correct: boolean
@@ -217,7 +235,6 @@ export class SrsService {
     return updates.length
   }
 
-  /** Record a graded answer against an item. */
   async recordReview(
     item: Pick<StoredItem, 'id' | 'dataset' | 'srs_state' | 'srs_stage_id'>,
     questionType: QuestionType,
@@ -238,7 +255,6 @@ export class SrsService {
     })
   }
 
-  /** Insert one vocabulary item and return its id. */
   async addVocab({
     characters,
     meanings,
@@ -289,12 +305,13 @@ export class SrsService {
   private toNewItem(dataset: DatasetConfig, item: DatasetItem, now: number): NewItem {
     return {
       dataset: dataset.id,
-      type: item.type || dataset.type,
+      type: item.type ?? 'vocabulary',
       level: item.level || 1,
       characters: item.characters,
       readings: item.readings || [],
       meanings: item.meanings || [],
       audio: item.audio || null,
+      key: item.key ?? null,
       srs_state: 'new',
       srs_stage_id: null,
       available_at: null,
@@ -347,12 +364,88 @@ export class SrsService {
     return this.storage.seedSrsConfig(datasetId, resolveSeedConfig(dataset?.srs))
   }
 
+  /**
+   * Add a deck from a link: its entry, items and where it came from go in together or not at all.
+   * The id must be free and the link new; the caller suggests ids (`uniqueDeckId`), this only checks.
+   */
+  async installDeck(request: InstallDeckRequest): Promise<DatasetConfig> {
+    const origin = normalizeDeckUrl(typeof request?.origin === 'string' ? request.origin : '')
+    if (!origin) {
+      throw new Error('The link must start with http:// or https://.')
+    }
+    const source = installedSource(request?.source)
+    const { dataset, warnings } = normalizeDataset(request?.entry, 'deck')
+    if (!dataset) {
+      throw new Error(warnings.join(' '))
+    }
+    const { items, problem } = readItems(request?.items ?? [], path => path)
+    if (problem) {
+      throw new Error(problem)
+    }
+
+    const { datasets } = await this.registry()
+    if (datasets.some(existing => existing.id === dataset.id)) {
+      throw new ConflictError(`Another deck already uses the id '${dataset.id}'.`)
+    }
+    if (datasets.some(existing => existing.origin === origin)) {
+      throw new ConflictError('You already added this deck.')
+    }
+
+    const now = this.now()
+    const installed: InstalledDeck = {
+      id: dataset.id,
+      entry: dataset,
+      origin,
+      declaredId: declaredIdOf(request?.declaredId),
+      source,
+      installedAt: now,
+    }
+    await this.storage.installDeck(
+      installed,
+      items.map(item => this.toNewItem(dataset, item, now))
+    )
+    this.registryCache = null
+    return { ...dataset, source, origin }
+  }
+
+  /** Remove a deck the person added, with all its progress. Built-in decks can only be hidden. */
+  async removeDeck(id: string): Promise<void> {
+    const dataset = (await this.registry()).byId.get(id)
+    if (!dataset) {
+      throw new NotFoundError(`Deck '${id}' not found`)
+    }
+    if (dataset.source === 'builtin') {
+      throw new Error('Built-in decks can’t be removed. You can hide them instead.')
+    }
+    await this.storage.removeInstalledDeck(id)
+    this.registryCache = null
+  }
+
   /** The validated registry, cached so per-answer lookups stay cheap; retried on failure. */
   private registry(): Promise<Registry> {
-    this.registryCache ??= this.source
-      .list()
-      .then(entries => {
-        const { datasets, warnings } = normalizeRegistry(entries)
+    this.registryCache ??= Promise.all([this.source.list(), this.storage.listInstalledDecks()])
+      .then(([entries, installed]) => {
+        const builtIn = normalizeRegistry(entries)
+        const datasets = builtIn.datasets.map((dataset): DatasetConfig => ({
+          ...dataset,
+          source: 'builtin',
+        }))
+        const warnings = [...builtIn.warnings]
+        const taken = new Set(datasets.map(dataset => dataset.id))
+        for (const deck of installed) {
+          const { dataset, warnings: problems } = normalizeDataset(
+            { ...deck.entry, id: deck.id },
+            `deck '${deck.id}'`
+          )
+          if (!dataset) {
+            warnings.push(...problems)
+          } else if (taken.has(dataset.id)) {
+            warnings.push(`Skipped deck '${dataset.id}': a built-in deck already uses that id.`)
+          } else {
+            taken.add(dataset.id)
+            datasets.push({ ...dataset, source: deck.source, origin: deck.origin })
+          }
+        }
         return { datasets, warnings, byId: new Map(datasets.map(dataset => [dataset.id, dataset])) }
       })
       .catch(error => {

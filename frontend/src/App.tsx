@@ -8,6 +8,7 @@ import SettingsModal from './components/SettingsModal'
 import { ReviewStepsDialog } from './components/steps/ReviewStepsDialog'
 import { AppBar, Main, Shell, ViewFade } from './components/layout'
 import { Button, EmptyState, IconHidden, Loading, Toast, UndoToast } from './components/ui'
+import { errorMessage } from './errors'
 import { useMotionPreference } from './hooks/useMotionPreference'
 import {
   chosenAnswerMode,
@@ -19,6 +20,7 @@ import {
   withAnswerMode,
   withDeckFocus,
   withDeckHidden,
+  withoutDeck,
   withDeckSessionLength,
   withSessionLength,
   withSessionTimer,
@@ -195,9 +197,19 @@ export default function App() {
         setError(warnings.join(' '))
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
+      setError(errorMessage(cause))
     }
   }, [])
+
+  /** A removed deck takes everything saved about it with it, hidden or not. */
+  const deckRemoved = useCallback(
+    (deck: Pick<DatasetSummary, 'id'>) => {
+      updatePrefs(previous => withoutDeck(previous, deck.id))
+      setJustHidden(null)
+      void refresh()
+    },
+    [updatePrefs, refresh]
+  )
 
   const onDashboard = route.name === 'dashboard'
   const onDecks = route.name === 'decks'
@@ -299,7 +311,15 @@ export default function App() {
             />
           )}
           {route.name === 'decks' && (
-            <Decks datasets={datasets} isHidden={isHidden} onSetHidden={setHidden} />
+            <Decks
+              datasets={datasets}
+              isHidden={isHidden}
+              onSetHidden={setHidden}
+              onChanged={() => void refresh()}
+              onRemoved={deckRemoved}
+              onLesson={dataset => navigate({ name: 'session', mode: 'lesson', dataset })}
+              onPractice={dataset => navigate({ name: 'practice', dataset })}
+            />
           )}
           {deckPending && <Loading label="Opening your deck…" />}
           {deckMissing && (

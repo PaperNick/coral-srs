@@ -1,6 +1,8 @@
 import type { ListOptions } from '../storage/types'
 import type {
   DatasetsResponse,
+  InstallDeckRequest,
+  InstallDeckResponse,
   ItemsResponse,
   LessonCompleteResponse,
   PracticeAnswerResponse,
@@ -14,12 +16,10 @@ import type {
 } from '../types'
 
 /**
- * The contract the UI depends on.
- *
- * Server mode resolves it to `HttpStore` (REST), web mode to `LocalStore`
- * (SrsService + IndexedDB). The UI cannot tell which mode it is running in.
- * `startReview` takes the oldest due cards up to `limit`; `practiceAnswer` grades the
- * reading unless told otherwise.
+ * The contract the UI depends on: server mode uses `HttpStore` (REST), web mode uses `LocalStore`
+ * (SrsService + IndexedDB). `startReview` takes the oldest due cards up to `limit`;
+ * `practiceAnswer` grades the reading unless told otherwise; `installDeck` rejects taken ids or
+ * links; `removeDeck` deletes an added deck with its progress and never a built-in.
  */
 export interface Store {
   getDatasets(): Promise<DatasetsResponse>
@@ -47,4 +47,7 @@ export interface Store {
   getSrsConfig(dataset: string): Promise<SrsConfigResponse>
   saveSrsSteps(dataset: string, request: SrsStepsSaveRequest): Promise<SrsConfigResponse>
   getSrsStageImpact(dataset: string, stageId: number): Promise<SrsStageImpactResponse>
+
+  installDeck(request: InstallDeckRequest): Promise<InstallDeckResponse>
+  removeDeck(id: string): Promise<void>
 }

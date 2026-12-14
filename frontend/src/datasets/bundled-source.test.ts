@@ -8,7 +8,7 @@ const dataset: DatasetConfig = {
   language: 'ko',
   file: 'korean/hangul.json',
   mode: 'practice',
-  type: 'character',
+  unit: 'characters',
 }
 
 /** A tiny fetch stand-in backed by a URL -> body map. */

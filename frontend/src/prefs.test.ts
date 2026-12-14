@@ -12,6 +12,7 @@ import {
   withDeckSessionLength,
   withSessionLength,
   withSessionTimer,
+  withoutDeck,
   writePrefs,
 } from './prefs'
 import { DEFAULT_SESSION_LENGTH } from './sessionLength'
@@ -270,5 +271,23 @@ describe('hidden decks', () => {
     })
 
     expect(isDeckHidden(readPrefs(storageWith(saved)), 'x')).toBe(true)
+  })
+})
+
+describe('withoutDeck', () => {
+  it('drops one deck and keeps the rest, returning the same prefs when there is nothing to drop', () => {
+    const prefs = {
+      global: DEFAULT_GLOBAL,
+      decks: {
+        words: { answer: 'check' as const },
+        kana: { hidden: true as const },
+      },
+    }
+
+    expect(withoutDeck(prefs, 'words')).toEqual({
+      global: DEFAULT_GLOBAL,
+      decks: { kana: { hidden: true } },
+    })
+    expect(withoutDeck(prefs, 'missing')).toBe(prefs)
   })
 })

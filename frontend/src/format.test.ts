@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatAccuracy, formatClock, formatCount, spelledCount } from './format'
+import { formatAccuracy, formatClock, formatCount, formatItems, spelledCount } from './format'
 
 describe('formatAccuracy', () => {
   it('rounds to the nearest whole percent', () => {
@@ -90,5 +90,19 @@ describe('spelledCount', () => {
 
   it('uses digits past twenty', () => {
     expect(spelledCount(21)).toBe('21')
+  })
+})
+
+describe('formatItems', () => {
+  it("puts the deck's own word after the count", () => {
+    expect(formatItems(46, 'characters')).toBe('46 characters')
+    expect(formatItems(5477, 'words')).toBe('5,477 words')
+    expect(formatItems(103, 'kanji')).toBe('103 kanji')
+  })
+
+  it('says "card" for a deck with no unit, and drops the plural s for one', () => {
+    expect(formatItems(3)).toBe('3 cards')
+    expect(formatItems(1, 'words')).toBe('1 word')
+    expect(formatItems(1, 'kanji')).toBe('1 kanji')
   })
 })

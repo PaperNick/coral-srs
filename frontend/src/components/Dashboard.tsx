@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { DEFAULT_LESSON_SIZE, formatDuration as formatInterval } from '@shared/domain'
 import type { AnswerMode, DatasetSummary } from '@shared/types'
-import { formatCount } from '../format'
+import { formatCount, formatItems } from '../format'
 import { deckGlyph, groupByLanguage, languageGlyph, languageName } from '../lang'
 import { reviewBatch } from '../sessionLength'
 import type { SessionLength } from '../sessionLength'
@@ -58,7 +58,8 @@ import {
 } from './Dashboard.styles'
 
 /**
- * `sessionLimitOf` returns undefined for no limit; `customLengthOf` is a deck's own length, if any.
+ * `datasets` leaves out hidden decks (`hiddenCount` counts them); `sessionLimitOf` returns
+ * undefined for no limit; `customLengthOf` is a deck's own length, if any.
  */
 interface DashboardProps {
   datasets: DatasetSummary[] | null
@@ -71,13 +72,8 @@ interface DashboardProps {
   sessionLimitOf: (deckId: string) => number | undefined
   customLengthOf: (deckId: string) => SessionLength | undefined
   onDeckSettings: (id: string) => void
-  /** Decks hidden from the home screen (filtered out of `datasets`). */
   hiddenCount: number
   onShowDecks: () => void
-}
-
-function itemNoun(dataset: DatasetSummary): string {
-  return dataset.type === 'vocabulary' ? 'words' : 'characters'
 }
 
 function greeting(now: Date): string {
@@ -316,7 +312,7 @@ function SrsDeck({
           <>
             <Chip tone="hot">Smart review</Chip>
             <AnswerChip mode={mode} />
-            {formatCount(dataset.total)} {itemNoun(dataset)}
+            {formatItems(dataset.total, dataset.unit)}
           </>
         }
         actions={<SettingsButton onClick={() => onDeckSettings(dataset.id)} />}
@@ -376,7 +372,7 @@ function PracticeDeck({
             <Chip>Practice</Chip>
             <AnswerChip mode={mode} />
             {length && <Chip>{length.on ? `Round of ${length.amount}` : 'Endless'}</Chip>}
-            {formatCount(dataset.total)} {itemNoun(dataset)}
+            {formatItems(dataset.total, dataset.unit)}
           </>
         }
         actions={

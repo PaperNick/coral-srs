@@ -1,17 +1,25 @@
+import { useState } from 'react'
 import type { CSSProperties } from 'react'
 import styled from 'styled-components'
 import type { DatasetSummary } from '@shared/types'
-import { formatCount } from '../format'
-import { deckGlyph, groupByLanguage, languageGlyph, languageName } from '../lang'
+import { groupByLanguage, languageGlyph, languageName } from '../lang'
 import { bp, color, font, radius, text } from '../styles/tokens'
-import { DeckGlyph, LanguageHeader } from './deck'
+import { LanguageHeader } from './deck'
 import { Dash, Greet, LanguageSection } from './Dashboard.styles'
-import { Chip, Loading, Switch } from './ui'
+import { AddDeckDialog } from './decks/AddDeckDialog'
+import { DeckRow } from './decks/DeckRow'
+import { RemoveDeckDialog } from './decks/RemoveDeckDialog'
+import { Button, IconLink, Loading } from './ui'
 
+/** `onChanged` refreshes after an add; `onRemoved` drops a deck with all its progress. */
 interface DecksProps {
   datasets: DatasetSummary[] | null
   isHidden: (deckId: string) => boolean
   onSetHidden: (deck: DatasetSummary, hidden: boolean) => void
+  onChanged: () => void
+  onRemoved: (deck: DatasetSummary) => void
+  onLesson: (deckId: string) => void
+  onPractice: (deckId: string) => void
 }
 
 const List = styled.ul`
@@ -22,113 +30,65 @@ const List = styled.ul`
   list-style: none;
 `
 
-const Row = styled.li<{ $off: boolean }>`
-  display: grid;
-  grid-template-columns: 56px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 14px;
-  padding: 12px 16px 12px 12px;
-  border-radius: ${radius.lg};
-  background: ${color.surface};
-
-  h3 {
-    margin: 0 0 5px;
-    font: 800 19px/1.15 ${font.display};
-  }
-  /* A hidden deck fades; the switch and chips stay readable. */
-  > :first-child,
-  h3 {
-    opacity: ${p => (p.$off ? 0.55 : 1)};
-  }
-
-  @media ${bp.sm} {
-    grid-template-columns: 48px minmax(0, 1fr) auto;
-    gap: 12px;
-    padding: 12px;
-
-    h3 {
-      font-size: 17px;
-    }
-    > :first-child {
-      width: 48px;
-      height: 48px;
-      font-size: 22px;
-    }
-  }
-`
-
-const Info = styled.div`
-  min-width: 0;
-`
-
-const Meta = styled.div`
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  color: ${color.textSecondary};
-  font-size: ${text.caption};
-`
-
-const Control = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 12px;
-`
-
-/** The word beside the switch; the switch says it all on a phone. */
-const State = styled.span<{ $on: boolean }>`
-  min-width: 54px;
-  text-align: right;
-  color: ${p => (p.$on ? color.text : color.textSecondary)};
-  font: 800 ${text.overline} / 1 ${font.body};
-
-  @media ${bp.sm} {
-    display: none;
-  }
-`
-
 function decksSummary(datasets: DatasetSummary[], isHidden: (id: string) => boolean): string {
   const shown = datasets.filter(dataset => !isHidden(dataset.id)).length
   const verb = datasets.length === 1 ? 'deck is' : 'decks are'
   return `${shown} of ${datasets.length} ${verb} on your home screen. Hiding a deck keeps all its progress.`
 }
 
-function DeckRow({
-  deck,
-  shown,
-  onSetHidden,
-}: {
-  deck: DatasetSummary
-  shown: boolean
-  onSetHidden: (deck: DatasetSummary, hidden: boolean) => void
-}) {
-  return (
-    <Row $off={!shown} data-testid="deck-row">
-      <DeckGlyph glyph={deckGlyph(deck)} lang={deck.language} size={56} />
-      <Info>
-        <h3>{deck.name}</h3>
-        <Meta>
-          <Chip tone={deck.mode === 'srs' ? 'hot' : 'default'}>
-            {deck.mode === 'srs' ? 'Smart review' : 'Practice'}
-          </Chip>
-          {formatCount(deck.total)} {deck.type === 'vocabulary' ? 'words' : 'characters'}
-        </Meta>
-      </Info>
-      <Control>
-        <State $on={shown}>{shown ? 'Shown' : 'Hidden'}</State>
-        <Switch
-          label={`Show ${deck.name} on your home screen`}
-          checked={shown}
-          onChange={checked => onSetHidden(deck, !checked)}
-        />
-      </Control>
-    </Row>
-  )
-}
+const AddRow = styled.div`
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  margin-top: 26px;
+  padding: 14px 16px 14px 12px;
+  border-radius: ${radius.lg};
+  box-shadow: inset 0 0 0 3px ${color.border};
+
+  h3 {
+    margin: 0 0 4px;
+    font: 800 19px/1.15 ${font.display};
+  }
+  p {
+    margin: 0;
+    color: ${color.textSecondary};
+    font-size: ${text.caption};
+  }
+
+  @media ${bp.sm} {
+    grid-template-columns: 48px minmax(0, 1fr);
+    gap: 12px;
+    padding: 12px;
+
+    > :last-child {
+      grid-column: 1 / -1;
+    }
+  }
+`
+
+const AddGlyph = styled.span`
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 16px;
+  background: ${color.panel};
+`
 
 /** Every deck by language. Hiding only changes the home screen; progress is kept. */
-export default function Decks({ datasets, isHidden, onSetHidden }: DecksProps) {
+export default function Decks({
+  datasets,
+  isHidden,
+  onSetHidden,
+  onChanged,
+  onRemoved,
+  onLesson,
+  onPractice,
+}: DecksProps) {
+  const [adding, setAdding] = useState(false)
+  const [removing, setRemoving] = useState<DatasetSummary | null>(null)
+
   if (!datasets) {
     return <Loading label="Loading your decks…" />
   }
@@ -163,12 +123,47 @@ export default function Decks({ datasets, isHidden, onSetHidden }: DecksProps) {
                   deck={deck}
                   shown={!isHidden(deck.id)}
                   onSetHidden={onSetHidden}
+                  onRemove={setRemoving}
                 />
               ))}
             </List>
           </LanguageSection>
         )
       })}
+
+      <AddRow>
+        <AddGlyph>
+          <IconLink size={26} />
+        </AddGlyph>
+        <div>
+          <h3>Add from a link</h3>
+          <p>Got a deck file somewhere else? Paste its link and choose how to study it.</p>
+        </div>
+        <Button variant="secondary" icon={<IconLink size={20} />} onClick={() => setAdding(true)}>
+          Add from link
+        </Button>
+      </AddRow>
+
+      <AddDeckDialog
+        open={adding}
+        decks={datasets}
+        onClose={() => setAdding(false)}
+        onAdded={onChanged}
+        onLesson={onLesson}
+        onPractice={onPractice}
+      />
+      <RemoveDeckDialog
+        deck={removing}
+        onClose={() => setRemoving(null)}
+        onRemoved={deck => {
+          setRemoving(null)
+          onRemoved(deck)
+        }}
+        onHideInstead={deck => {
+          setRemoving(null)
+          onSetHidden(deck, true)
+        }}
+      />
     </Dash>
   )
 }

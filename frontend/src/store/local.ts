@@ -6,6 +6,8 @@ import { ALL_DUE_LIMIT } from '@shared/storage'
 import type { ListOptions, Storage, StoredItem } from '@shared/storage/types'
 import type {
   DatasetsResponse,
+  InstallDeckRequest,
+  InstallDeckResponse,
   ItemsResponse,
   LessonCompleteResponse,
   PracticeAnswerResponse,
@@ -118,6 +120,14 @@ export class LocalStore implements Store {
 
   getSrsStageImpact(dataset: string, stageId: number): Promise<SrsStageImpactResponse> {
     return this.withService(service => service.srsStageImpact(dataset, stageId))
+  }
+
+  installDeck(request: InstallDeckRequest): Promise<InstallDeckResponse> {
+    return this.withService(async service => ({ dataset: await service.installDeck(request) }))
+  }
+
+  removeDeck(id: string): Promise<void> {
+    return this.withService(service => service.removeDeck(id))
   }
 
   /** Open/seeding happens once, on first use, and is shared by all callers. */

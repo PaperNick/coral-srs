@@ -1,4 +1,5 @@
 import type {
+  InstalledDeck,
   ItemType,
   QuestionType,
   ResolvedSrsConfig,
@@ -9,10 +10,8 @@ import type {
 } from '../types'
 
 /**
- * A persisted item with its array fields already decoded.
- *
- * This is the shape storage adapters expose; no storage-specific serialized
- * representation leaks through the port.
+ * A persisted item with its array fields already decoded; `key` is stable within its deck when
+ * the deck file names one. No storage-specific serialized representation leaks through the port.
  */
 export interface StoredItem {
   id: number
@@ -23,6 +22,7 @@ export interface StoredItem {
   readings: string[]
   meanings: string[]
   audio: string | null
+  key: string | null
   srs_state: SrsState
   srs_stage_id: number | null
   available_at: number | null
@@ -30,9 +30,8 @@ export interface StoredItem {
 }
 
 /** An item before it has been assigned an internal id. */
-export type NewItem = Omit<StoredItem, 'id'>
+export type NewItem = Omit<StoredItem, 'id' | 'key'> & { key?: string | null }
 
-/** A persisted review answer. */
 export interface ReviewRecord {
   id: number
   item_id: number
@@ -49,7 +48,6 @@ export interface ReviewRecord {
 /** A review before it has been assigned an internal id. */
 export type NewReview = Omit<ReviewRecord, 'id'>
 
-/** Optional paging for list queries. */
 export interface ListOptions {
   offset?: number
   afterId?: number
@@ -59,7 +57,6 @@ export interface ListOptions {
 /** Fields a caller may change after an item exists. */
 export type ItemPatch = Partial<Pick<StoredItem, 'srs_state' | 'srs_stage_id' | 'available_at'>>
 
-/** One item update for a bulk write. */
 export interface ItemUpdate {
   id: number
   patch: ItemPatch
@@ -76,9 +73,9 @@ export interface DatasetStatistics {
 }
 
 /**
- * Persistence port for items and reviews.
- *
- * Methods are async so callers do not depend on how an adapter executes.
+ * Persistence port for items and reviews. Methods are async so callers do not depend on how an
+ * adapter executes; installing or removing a deck is all-or-nothing across its items, reviews and
+ * review steps.
  */
 export interface Storage {
   init(): Promise<void>
@@ -96,6 +93,10 @@ export interface Storage {
   updateItem(id: number, patch: ItemPatch): Promise<void>
   updateItems(updates: ItemUpdate[]): Promise<void>
   deleteDataset(dataset: string): Promise<void>
+
+  listInstalledDecks(): Promise<InstalledDeck[]>
+  installDeck(deck: InstalledDeck, items: NewItem[]): Promise<void>
+  removeInstalledDeck(id: string): Promise<void>
 
   getSrsConfig(dataset: string): Promise<ResolvedSrsConfig | null>
   seedSrsConfig(dataset: string, seed: SrsSeedConfig): Promise<ResolvedSrsConfig>

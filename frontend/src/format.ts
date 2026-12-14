@@ -21,6 +21,12 @@ export function formatCount(count: number, tight = false): string {
   return `${shown}${suffix}`
 }
 
+/** "1 word", "46 characters", "103 kanji": the count with what the deck calls its items. */
+export function formatItems(count: number, unit = 'cards'): string {
+  const noun = count === 1 && unit.endsWith('s') ? unit.slice(0, -1) : unit
+  return `${formatCount(count)} ${noun}`
+}
+
 function splitSeconds(totalSeconds: number) {
   const total = Math.max(0, Math.round(totalSeconds))
   return {

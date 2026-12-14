@@ -1,11 +1,4 @@
-import type {
-  AnswerMode,
-  AskKind,
-  DatasetConfig,
-  DatasetMode,
-  DatasetSrsConfig,
-  ItemType,
-} from '../types'
+import type { AnswerMode, AskKind, DatasetConfig, DatasetMode, DatasetSrsConfig } from '../types'
 import { parseDuration, stepOrderProblem } from './srs'
 
 /** New words per lesson when a deck does not say. */
@@ -14,10 +7,11 @@ const MAX_LESSON_SIZE = 20
 
 /** Deck ids appear in URLs and storage keys: lowercase words joined by hyphens. */
 const ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+export const isValidDeckId = (id: string): boolean => ID_PATTERN.test(id)
+
 const LANGUAGE_PATTERN = /^[a-z]{2,3}(?:-[a-z]{4})?(?:-(?:[a-z]{2}|\d{3}))?$/i
 
 const MODES: readonly DatasetMode[] = ['practice', 'srs']
-const TYPES: readonly ItemType[] = ['character', 'vocabulary']
 const ANSWER_MODES: readonly AnswerMode[] = ['type', 'check']
 const ASK_KINDS: readonly AskKind[] = ['meaning', 'reading']
 
@@ -79,6 +73,15 @@ function normalizeLanguage(value: unknown, warn: Warn): string {
   }
   warn('language must be a BCP-47 tag such as "ko" or "zh-Hans"; using "und".')
   return 'und'
+}
+
+/** What the items are called after a count. Anything else is just "cards". */
+export const DEFAULT_UNIT = 'cards'
+const MAX_UNIT_LENGTH = 24
+
+function normalizeUnit(value: unknown): string {
+  const unit = text(value).toLowerCase()
+  return unit && unit.length <= MAX_UNIT_LENGTH ? unit : DEFAULT_UNIT
 }
 
 function normalizeVersion(value: unknown, warn: Warn): number {
@@ -184,9 +187,8 @@ export function normalizeDataset(raw: unknown, fallbackLabel = 'deck'): Normaliz
     return skip(`'${id}' needs a name and a file.`)
   }
   const mode = raw.mode
-  const type = raw.type
-  if (!oneOf(mode, MODES) || !oneOf(type, TYPES)) {
-    return skip(`'${id}' needs a mode (practice or srs) and a type (character or vocabulary).`)
+  if (!oneOf(mode, MODES)) {
+    return skip(`'${id}' needs a mode (practice or srs).`)
   }
   const problem = mode === 'srs' ? stepsProblem(raw.srs) : null
   if (problem) {
@@ -205,7 +207,7 @@ export function normalizeDataset(raw: unknown, fallbackLabel = 'deck'): Normaliz
     name,
     file,
     mode,
-    type,
+    unit: normalizeUnit(raw.unit),
     language: normalizeLanguage(raw.language, warn),
     version: normalizeVersion(raw.version, warn),
     description: text(raw.description) || undefined,

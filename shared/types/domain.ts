@@ -10,44 +10,33 @@
  * free in both the backend and the frontend.
  */
 
-/** The kind of content an item represents. */
 export type ItemType = 'character' | 'vocabulary'
 
-/** How a deck behaves: practice rounds, or stage-based spaced repetition. */
 export type DatasetMode = 'practice' | 'srs'
 
-/** How an answer is given: typed in, or checked by the person themselves. */
 export type AnswerMode = 'type' | 'check'
 
-/** What a deck asks about an item. */
 export type AskKind = 'meaning' | 'reading'
 
-/** What a practice session asks: both questions of an item, or only one of them. */
 export type PracticeFocus = 'both' | AskKind
 
-/** The question forms a review can ask. 'self-grade' cards are graded by the user (accept/reject). */
+/** 'self-grade' cards are graded directly by the person. */
 export type QuestionType = 'reading' | 'meaning' | 'self-grade'
 
-/** A session mode selected from the dashboard. */
 export type SessionMode = 'lesson' | 'review'
 
-/** The UI color theme. */
 export type Theme = 'dark' | 'light' | 'system'
 
-/** A brand paint used for an SRS stage in the dashboard and editor. */
 export type SrsStageColor = 'ink' | 'sea' | 'foam' | 'sun' | 'coral' | 'clay'
 
-/** Lifecycle state of an item in an SRS dataset. */
 export type SrsState = 'new' | 'learning' | 'reef'
 
-/** One stage as declared in a dataset's `srs.stages` array. */
 export interface SrsStageConfig {
   name: string
   interval: string
   color?: SrsStageColor
 }
 
-/** Optional per-dataset SRS configuration used to seed the database. */
 export interface DatasetSrsConfig {
   lessonSize?: number
   stages?: SrsStageConfig[]
@@ -62,8 +51,10 @@ export interface DatasetSrsConfig {
 }
 
 /**
- * A single entry in `data/datasets.json` (one deck). `language` is BCP-47;
- * `version` bumps when items change; `srs` is for smart-review decks only.
+ * A single entry in `data/datasets.json` (one deck). `language` is BCP-47; `version` bumps when
+ * items change; `unit` labels counts ("words", "characters", "cards"); `srs` is for smart-review
+ * decks only; `source` says where the deck came from (registry entries are built in); `origin`
+ * is the link an installed deck was added from.
  */
 export interface DatasetConfig {
   id: string
@@ -71,7 +62,7 @@ export interface DatasetConfig {
   language: string
   file: string
   mode: DatasetMode
-  type: ItemType
+  unit?: string
   version?: number
   description?: string
   display?: {
@@ -83,11 +74,33 @@ export interface DatasetConfig {
   }
   ask?: AskKind[]
   srs?: DatasetSrsConfig
+  source?: DeckSource
+  origin?: string
 }
 
-/** A single item as declared in a dataset JSON file (`data/<file>.json`). */
+/** Where a deck came from: shipped with the app, the community catalog, or a link the person gave. */
+export type DeckSource = 'builtin' | 'community' | 'custom'
+
+/**
+ * A deck the person added. `entry` is the registry entry as stored; `id` is its local identity on
+ * this device, `origin` the link it came from, `declaredId` the id the file itself named.
+ */
+export interface InstalledDeck {
+  id: string
+  entry: DatasetConfig
+  origin: string
+  declaredId: string | null
+  source: Exclude<DeckSource, 'builtin'>
+  installedAt: number
+}
+
+/**
+ * A single item as declared in a dataset JSON file (`data/<file>.json`). `key` is stable within the
+ * deck so a newer version can find the item again.
+ */
 export interface DatasetItem {
-  type: ItemType
+  type?: ItemType
+  key?: string
   characters: string
   meanings?: string[]
   readings: string[]
@@ -104,14 +117,12 @@ export interface SrsStage {
   color?: SrsStageColor
 }
 
-/** One resolved stage used when seeding a dataset's SRS config. */
 export interface SrsSeedStage {
   name: string
   interval: number
   color?: SrsStageColor
 }
 
-/** Seed data used the first time a dataset's SRS config is persisted. */
 export interface SrsSeedConfig {
   stages: readonly SrsSeedStage[]
   lapseResetPosition: number
@@ -127,7 +138,6 @@ export interface SrsStagePatch {
   color?: SrsStageColor | null
 }
 
-/** Input for a new stage appended to the end of a dataset's ladder. */
 export interface SrsStageInput {
   name: string
   interval: number
@@ -141,7 +151,6 @@ export interface SrsStageChanges {
   remove: Array<{ id: number; removal: SrsStageRemoval }>
 }
 
-/** A resolved dataset SRS configuration read from storage. */
 export interface ResolvedSrsConfig {
   dataset: string
   stages: SrsStage[]
@@ -160,7 +169,6 @@ export interface ResolvedSrsConfig {
 export type SrsStageRemoval =
   { action: 'move'; targetStageId: number } | { action: 'reef' } | { action: 'reset-new' }
 
-/** Counts shown before deleting a stage. */
 export interface SrsStageImpact {
   learning: number
   due: number
@@ -197,19 +205,16 @@ export interface Card {
   audio: string | null
 }
 
-/** A review card: a card plus the question to ask for it. */
 export interface ReviewCard extends Card {
   question_type: QuestionType
 }
 
-/** The result of grading a reading/meaning answer. */
 export interface GradeResult {
   correct: boolean
   accepted: string[]
   expectedDisplay: string
 }
 
-/** The SRS scheduling result produced after a review answer. */
 export interface ScheduleResult {
   state: SrsState
   stageId: number | null

@@ -7,6 +7,8 @@
  */
 import type {
   Card,
+  DatasetConfig,
+  DatasetItem,
   DatasetSummary,
   ResolvedSrsConfig,
   SrsStageColor,
@@ -82,4 +84,20 @@ export interface ReviewScheduleResponse {
 export interface PracticeAnswerResponse {
   correct: boolean
   accepted: string[]
+}
+
+/**
+ * Add a deck from a link. `entry` is the registry entry with the local id the person chose;
+ * `origin` is the link it came from and `declaredId` the id the file itself named.
+ */
+export interface InstallDeckRequest {
+  entry: DatasetConfig
+  items: DatasetItem[]
+  origin: string
+  declaredId?: string | null
+  source?: 'community' | 'custom'
+}
+
+export interface InstallDeckResponse {
+  dataset: DatasetConfig
 }

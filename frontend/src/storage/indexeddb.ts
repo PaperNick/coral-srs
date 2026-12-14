@@ -12,6 +12,7 @@ import type {
   Storage,
 } from '@shared/storage/types'
 import type {
+  InstalledDeck,
   QuestionType,
   ResolvedSrsConfig,
   SrsSeedConfig,
@@ -21,11 +22,12 @@ import type {
   SrsStageRemoval,
 } from '@shared/types'
 
-const DB_VERSION = 1
+const DB_VERSION = 2
 const ITEMS = 'items'
 const REVIEWS = 'reviews'
 const SRS_STAGES = 'srs_stages'
 const DATASET_SRS = 'dataset_srs'
+const DECKS = 'decks'
 
 const DATASET_INDEX = 'dataset'
 const DATASET_ID_INDEX = 'dataset_id'
@@ -34,6 +36,7 @@ const DATASET_STATE_LEVEL_INDEX = 'dataset_state_level'
 const DATASET_STAGE_AVAILABLE_INDEX = 'dataset_stage_available'
 const DATASET_STAGE_INDEX = 'dataset_stage'
 const DATASET_POSITION_INDEX = 'dataset_position'
+const DECK_ORIGIN_INDEX = 'origin'
 const REVIEW_ITEM_INDEX = 'item_id'
 const REVIEW_STAGE_INDEX = 'srs_stage_id'
 
@@ -58,7 +61,6 @@ interface SrsSettingsRow {
   version: number
 }
 
-/** Resolve a single IndexedDB request. */
 function requestDone<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result)
@@ -123,7 +125,6 @@ function mutateCursor<T>(
   })
 }
 
-/** Resolve when a transaction commits, or reject when it aborts/fails. */
 function transactionDone(transaction: IDBTransaction): Promise<void> {
   return new Promise((resolve, reject) => {
     transaction.oncomplete = () => resolve()
@@ -153,6 +154,7 @@ function newItemRow(item: NewItem): Omit<StoredItem, 'id'> {
     readings: Array.isArray(item.readings) ? [...item.readings] : [],
     meanings: Array.isArray(item.meanings) ? [...item.meanings] : [],
     audio: item.audio ?? null,
+    key: item.key ?? null,
     srs_state: item.srs_state ?? 'new',
     srs_stage_id: item.srs_stage_id ?? null,
     available_at: item.available_at ?? null,
@@ -170,7 +172,6 @@ function clearItemSchedule(item: StoredItem, state: 'new' | 'reef'): StoredItem 
   }
 }
 
-/** Apply only the fields present in an item patch. */
 function applyPatch(item: StoredItem, patch: ItemPatch): StoredItem {
   const next = { ...item }
   if (patch.srs_state !== undefined) {
@@ -382,7 +383,6 @@ export class IndexedDbStorage implements Storage {
     })
   }
 
-  /** Count one dataset's state buckets and stage totals. */
   private async readDatasetStats(
     store: IDBObjectStore,
     dataset: string,
@@ -550,6 +550,36 @@ export class IndexedDbStorage implements Storage {
       async transaction => {
         await this.deleteItemsAndReviewsInTransaction(transaction, dataset)
         await this.deleteSrsConfigInTransaction(transaction, dataset)
+      }
+    )
+  }
+
+  async listInstalledDecks(): Promise<InstalledDeck[]> {
+    const decks = await this.withTransaction('readonly', DECKS, transaction =>
+      requestDone(transaction.objectStore(DECKS).getAll())
+    )
+    return (decks as InstalledDeck[]).sort((a, b) => a.installedAt - b.installedAt)
+  }
+
+  async installDeck(deck: InstalledDeck, items: NewItem[]): Promise<void> {
+    await this.withTransaction('readwrite', [DECKS, ITEMS], async transaction => {
+      // `add`, not `put`: a deck with this id or link already there is a conflict, not an overwrite.
+      await requestDone(transaction.objectStore(DECKS).add(deck))
+      const store = transaction.objectStore(ITEMS)
+      for (const item of items) {
+        store.add(newItemRow(item))
+      }
+    })
+  }
+
+  async removeInstalledDeck(id: string): Promise<void> {
+    await this.withTransaction(
+      'readwrite',
+      [ITEMS, REVIEWS, SRS_STAGES, DATASET_SRS, DECKS],
+      async transaction => {
+        await this.deleteItemsAndReviewsInTransaction(transaction, id)
+        await this.deleteSrsConfigInTransaction(transaction, id)
+        transaction.objectStore(DECKS).delete(id)
       }
     )
   }
@@ -777,12 +807,13 @@ export class IndexedDbStorage implements Storage {
   async clear(): Promise<void> {
     await this.withTransaction(
       'readwrite',
-      [ITEMS, REVIEWS, SRS_STAGES, DATASET_SRS],
+      [ITEMS, REVIEWS, SRS_STAGES, DATASET_SRS, DECKS],
       transaction => {
         transaction.objectStore(REVIEWS).clear()
         transaction.objectStore(ITEMS).clear()
         transaction.objectStore(SRS_STAGES).clear()
         transaction.objectStore(DATASET_SRS).clear()
+        transaction.objectStore(DECKS).clear()
       }
     )
   }
@@ -846,6 +877,10 @@ export class IndexedDbStorage implements Storage {
         }
         if (!db.objectStoreNames.contains(DATASET_SRS)) {
           db.createObjectStore(DATASET_SRS, { keyPath: 'dataset' })
+        }
+        if (!db.objectStoreNames.contains(DECKS)) {
+          const decks = db.createObjectStore(DECKS, { keyPath: 'id' })
+          decks.createIndex(DECK_ORIGIN_INDEX, 'origin', { unique: true })
         }
       }
 
@@ -921,7 +956,6 @@ export class IndexedDbStorage implements Storage {
     })
   }
 
-  /** Delete every item in a dataset and its reviews inside one transaction. */
   private async deleteItemsAndReviewsInTransaction(
     transaction: IDBTransaction,
     dataset: string
@@ -940,7 +974,6 @@ export class IndexedDbStorage implements Storage {
     }
   }
 
-  /** Delete a dataset's persisted SRS config inside one transaction. */
   private async deleteSrsConfigInTransaction(
     transaction: IDBTransaction,
     dataset: string

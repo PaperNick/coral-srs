@@ -30,7 +30,7 @@ const CUSTOM_DATASET: DatasetConfig = {
   language: 'ko',
   file: 'custom.json',
   mode: 'srs',
-  type: 'vocabulary',
+  unit: 'words',
   srs: {
     stages: [
       { name: 'One', interval: '1h' },
