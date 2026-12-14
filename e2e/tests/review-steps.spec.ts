@@ -116,8 +116,17 @@ test('change intervals with the stepper and the unit switch, then save', async (
 
   await dialog.getByRole('button', { name: 'Close' }).last().click()
   const card = page.getByRole('article').filter({ hasText: 'Steps Demo' })
-  await expect(card).toContainText('6h')
-  await expect(card).toContainText('1w')
+  // Four steps get roomy cells, which spell the interval out.
+  await expect(card.getByText('6 hours', { exact: true })).toBeVisible()
+  await expect(card.getByText('1 week', { exact: true })).toBeVisible()
+})
+
+test('on a phone the step cells use the short interval', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  await page.goto('/')
+  const card = page.getByRole('article').filter({ hasText: 'Steps Demo' })
+  await expect(card.getByText('4h', { exact: true })).toBeVisible()
+  await expect(card.getByText('4 hours', { exact: true })).toHaveCount(0)
 })
 
 test('the stepper never goes below 1', async ({ page }) => {
@@ -234,6 +243,83 @@ test('add a step at the end, which must be named', async ({ page }) => {
   const saved = await readSteps(page)
   expect(saved).toHaveLength(5)
   expect(saved[4]).toMatchObject({ name: 'Deep', interval: 2 * DAY })
+})
+
+test('a deck with 7 or more steps shows the first 6 and a "+N more" cell that opens', async ({
+  page,
+}) => {
+  const before = await readSteps(page)
+  const response = await page.request.put(`/api/datasets/${DECK}/srs`, {
+    data: {
+      steps: [
+        ...before.map(step => ({
+          id: step.id,
+          name: step.name,
+          interval: `${step.interval / 60000}m`,
+        })),
+        { name: 'Step 5', interval: '2d' },
+        { name: 'Step 6', interval: '3d' },
+        { name: 'Step 7', interval: '4d' },
+      ],
+    },
+  })
+  expect(response.ok()).toBeTruthy()
+  await putWordsOnSteps(page, [1, 0, 0, 0, 0, 0, 2])
+
+  await page.goto('/')
+  const card = page.getByRole('article').filter({ hasText: 'Steps Demo' })
+  const more = card.getByRole('button', { name: 'Show step 7: 2 words' })
+  await expect(more).toContainText(/\+1\s*more/)
+  await expect(card.getByText('3d', { exact: true })).toBeVisible()
+  await expect(card.getByText('4d', { exact: true })).toHaveCount(0)
+
+  await more.click()
+  await expect(card.getByText('4d', { exact: true })).toBeVisible()
+  const fewer = card.getByRole('button', { name: 'Show fewer' })
+  await expect(fewer).toBeFocused()
+
+  await fewer.click()
+  await expect(card.getByText('4d', { exact: true })).toHaveCount(0)
+  await expect(more).toBeFocused()
+})
+
+test('the "+N more" label stays inside its cell on every width', async ({ page }) => {
+  const before = await readSteps(page)
+  const response = await page.request.put(`/api/datasets/${DECK}/srs`, {
+    data: {
+      steps: [
+        ...before.map(step => ({
+          id: step.id,
+          name: step.name,
+          interval: `${step.interval / 60000}m`,
+        })),
+        ...Array.from({ length: 24 }, (_, index) => ({
+          name: `Step ${index + 5}`,
+          interval: `${index + 2}d`,
+        })),
+      ],
+    },
+  })
+  expect(response.ok()).toBeTruthy()
+
+  for (const width of [1280, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto('/')
+    const cell = page
+      .getByRole('article')
+      .filter({ hasText: 'Steps Demo' })
+      .getByRole('button', { name: 'Show steps 7 to 28: 0 words' })
+    // Wide cells spell out "more"; narrow ones keep "+22", never a clipped word.
+    const label = cell.locator('span')
+    const shown = (await label.innerText()).replace(/\s+/g, ' ').trim()
+    expect(shown, `label at ${width}px`).toBe(width >= 768 ? '+22 more' : '+22')
+    const cellBox = (await cell.boundingBox())!
+    const labelBox = (await label.boundingBox())!
+    expect(labelBox.x, `label left edge at ${width}px`).toBeGreaterThanOrEqual(cellBox.x + 5)
+    expect(labelBox.x + labelBox.width, `label right edge at ${width}px`).toBeLessThanOrEqual(
+      cellBox.x + cellBox.width - 5
+    )
+  }
 })
 
 test('deleting a step with words asks where they go, and moves them', async ({ page }) => {

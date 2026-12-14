@@ -20,6 +20,7 @@ import {
   StepBuckets,
 } from './deck'
 import type { BucketSpec } from './deck'
+import { describeInterval, toInterval } from './steps/interval'
 import {
   Button,
   Card,
@@ -96,7 +97,6 @@ function greetingPose(due: number, newCount: number): PippyPose {
   return newCount > 0 ? 'curious' : 'sleepy'
 }
 
-/** 0-100 reef share of all words in the deck. */
 function reefPercent(dataset: DatasetSummary): number {
   return dataset.total ? Math.round(((dataset.reef ?? 0) / dataset.total) * 100) : 0
 }
@@ -106,12 +106,18 @@ function deckGlyph(dataset: DatasetSummary): string {
 }
 
 function bucketsOf(dataset: DatasetSummary): BucketSpec[] {
-  return (dataset.stages ?? []).map(stage => ({
-    id: stage.id,
-    count: stage.count,
-    label: stage.interval ? formatInterval(stage.interval) : stage.name,
-    color: stage.color,
-  }))
+  return (dataset.stages ?? []).map(stage => {
+    if (!stage.interval) {
+      return { id: stage.id, count: stage.count, label: stage.name, color: stage.color }
+    }
+    return {
+      id: stage.id,
+      count: stage.count,
+      label: formatInterval(stage.interval),
+      longLabel: describeInterval(toInterval(stage.interval)),
+      color: stage.color,
+    }
+  })
 }
 
 /** "~3 min" as a guess, or "up to 5 min" when a session timer will end it. */

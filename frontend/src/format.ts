@@ -5,23 +5,22 @@ export function formatAccuracy(correct: number, total: number): string {
 }
 
 /**
- * A count for a tile, chip or button: in full up to 9,999 ("9,234"), then short: "12k", "1.2M".
- * `tight` is for a cell too narrow for five characters: short from 1,000 ("1.2k"). It rounds
- * down, so a count is never shown as more than it is.
+ * Full to 9,999 ("9,234"), then one decimal below 100k ("10.2k"), whole thousands ("102k") and
+ * millions ("1.2M"); rounded down, zero decimal dropped. `tight` shortens from 1k with a decimal
+ * only below 10k (max four characters).
  */
 export function formatCount(count: number, tight = false): string {
   const whole = Math.max(0, Math.floor(count))
   if (whole < 1000 || (whole < 10_000 && !tight)) {
     return whole.toLocaleString('en')
   }
-  const [divisor, suffix] = whole < 1_000_000 ? [1000, 'k'] : [1_000_000, 'M']
+  const [divisor, suffix] = whole < 1_000_000 ? ([1000, 'k'] as const) : ([1_000_000, 'M'] as const)
   const scaled = whole / divisor
-  // One decimal below 10 ("2.3k"), none above ("12k").
-  const shown = scaled < 10 ? Math.floor(scaled * 10) / 10 : Math.floor(scaled)
+  const decimalBelow = tight ? 10 : 100
+  const shown = scaled < decimalBelow ? Math.floor(scaled * 10) / 10 : Math.floor(scaled)
   return `${shown}${suffix}`
 }
 
-/** Split seconds into clock parts, rounded and never negative. */
 function splitSeconds(totalSeconds: number) {
   const total = Math.max(0, Math.round(totalSeconds))
   return {

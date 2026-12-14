@@ -26,21 +26,31 @@ describe('formatCount', () => {
     expect(formatCount(9999)).toBe('9,999')
   })
 
-  it('shortens from 10,000, rounding down', () => {
+  it('shortens from 10,000 with one decimal, rounding down', () => {
     expect(formatCount(10_000)).toBe('10k')
-    expect(formatCount(12_345)).toBe('12k')
+    expect(formatCount(10_243)).toBe('10.2k')
+    expect(formatCount(12_345)).toBe('12.3k')
+    expect(formatCount(99_999)).toBe('99.9k')
+  })
+
+  it('drops the decimal from 100k, and uses M from a million', () => {
+    expect(formatCount(100_000)).toBe('100k')
+    expect(formatCount(102_345)).toBe('102k')
     expect(formatCount(999_999)).toBe('999k')
     expect(formatCount(1_000_000)).toBe('1M')
     expect(formatCount(1_250_000)).toBe('1.2M')
-    expect(formatCount(12_300_000)).toBe('12M')
+    expect(formatCount(12_300_000)).toBe('12.3M')
+    expect(formatCount(123_000_000)).toBe('123M')
   })
 
-  it('shortens from 1,000 when tight', () => {
+  it('shortens from 1,000 when tight, with a decimal only below 10k', () => {
     expect(formatCount(999, true)).toBe('999')
     expect(formatCount(1000, true)).toBe('1k')
     expect(formatCount(2350, true)).toBe('2.3k')
     expect(formatCount(9999, true)).toBe('9.9k')
     expect(formatCount(12_345, true)).toBe('12k')
+    expect(formatCount(102_345, true)).toBe('102k')
+    expect(formatCount(1_250_000, true)).toBe('1.2M')
   })
 
   it('never goes negative or fractional', () => {

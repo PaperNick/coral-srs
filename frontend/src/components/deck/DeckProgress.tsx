@@ -1,5 +1,5 @@
 import styled from 'styled-components'
-import { color, dur, ease, font, text } from '../../styles/tokens'
+import { bp, color, dur, ease, font, text } from '../../styles/tokens'
 import { Dot } from '../ui/Dot'
 import { IconNext } from '../ui/icons'
 import { Overline } from '../ui/Overline'
@@ -35,6 +35,9 @@ const Top = styled.span`
   align-items: center;
   gap: 10px;
 
+  > span {
+    white-space: nowrap;
+  }
   .pct {
     margin-left: auto;
     font: 800 26px/1 ${font.display};
@@ -47,6 +50,22 @@ const Top = styled.span`
     flex: none;
     color: ${color.textSecondary};
     transition: transform ${dur.fast} ${ease.out};
+  }
+  /* On a phone the label and arrow share the top row and "0% on your reef" gets its own line. */
+  @media ${bp.sm} {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    row-gap: 8px;
+
+    .pct {
+      grid-row: 2;
+      grid-column: 1 / -1;
+      margin-left: 0;
+    }
+    .chev {
+      grid-row: 1;
+      grid-column: 2;
+    }
   }
   @media (hover: hover) {
     ${Root}:hover .chev {
@@ -67,9 +86,7 @@ const Foot = styled.span`
   font: 600 ${text.overline} / 1.2 ${font.body};
 `
 
-/**
- * `remember` remembers the last value per deck so the bar grows from there after a session.
- */
+/** `growKey` lets the bar grow from the last value it showed for that deck. */
 export interface DeckProgressProps {
   deckName: string
   total: number

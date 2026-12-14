@@ -13,8 +13,8 @@ export interface ProgressSegment {
 }
 
 /**
- * `remember` remembers the last value per deck so a fresh bar grows from it;
- * `onPanel` keeps the track readable on a panel.
+ * `growKey` remembers the last value per key so a fresh bar grows from it;
+ * `onSurface` keeps the track readable on a panel.
  */
 export interface ProgressBarProps {
   segments: ProgressSegment[]
