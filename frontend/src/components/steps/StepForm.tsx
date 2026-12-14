@@ -93,13 +93,14 @@ const DangerLink = styled.button`
 `
 
 /**
- * `suggested` is true while a new step still has its suggested interval; `canDelete` is false for the last step.
+ * `startsAfter` describes the step before ("20 days") while a new step still has its suggested
+ * interval, else null; `canDelete` is false for the last step.
  */
 export interface StepFormProps {
   step: StepDraft
   nameError: string | null
   orderError: string | null
-  startsAtSuggestion: boolean
+  startsAfter: string | null
   canDelete: boolean
   onChange: (edit: StepEdit) => void
   onDone: () => void
@@ -122,12 +123,11 @@ function deleteLabel(isNew: boolean, canDelete: boolean): string {
   return isNew ? 'Remove' : 'Delete step'
 }
 
-/** What opens inside a row: rename, change the interval, recolor, delete or remove. */
 export function StepForm({
   step,
   nameError,
   orderError,
-  startsAtSuggestion,
+  startsAfter,
   canDelete,
   onChange,
   onDone,
@@ -157,6 +157,7 @@ export function StepForm({
         <IntervalRow>
           <Stepper
             label="Interval"
+            editable
             value={step.interval.amount}
             onChange={amount => onChange({ interval: { ...step.interval, amount } })}
           />
@@ -169,9 +170,9 @@ export function StepForm({
           />
         </IntervalRow>
         <Preview>
-          {startsAtSuggestion ? (
+          {startsAfter ? (
             <>
-              Starts at about <b>twice the step before</b>. Change it if you like.
+              Starts <b>one more than the step before</b> ({startsAfter}). Change it if you like.
             </>
           ) : (
             <>

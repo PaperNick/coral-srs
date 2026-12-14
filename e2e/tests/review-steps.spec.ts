@@ -228,7 +228,7 @@ test('add a step at the end, which must be named', async ({ page }) => {
 
   await dialog.getByRole('button', { name: 'Add a step' }).click()
   await expect(dialog.getByRole('textbox', { name: 'Step name' })).toHaveValue('Step 5')
-  await expect(dialog.getByText('twice the step before')).toBeVisible()
+  await expect(dialog.getByText('one more than the step before (1 day)')).toBeVisible()
   await expect(dialog.getByText('new step')).toBeVisible()
 
   await dialog.getByRole('textbox', { name: 'Step name' }).fill('')
@@ -243,6 +243,41 @@ test('add a step at the end, which must be named', async ({ page }) => {
   const saved = await readSteps(page)
   expect(saved).toHaveLength(5)
   expect(saved[4]).toMatchObject({ name: 'Deep', interval: 2 * DAY })
+})
+
+test('the interval number can be typed, and never holds an invalid value', async ({ page }) => {
+  const dialog = await openReviewSteps(page)
+  await stepButton(dialog, 4).click()
+  const amount = dialog.getByRole('textbox', { name: 'Amount' })
+  await expect(amount).toHaveValue('1')
+
+  await amount.fill('90')
+  await expect(dialog.getByText('comes back 90 days after you answer it')).toBeVisible()
+  await expect(dialog.getByText('Next review in 90 days · edited')).toBeVisible()
+
+  await amount.fill('12ab')
+  await expect(amount).toHaveValue('12')
+  await amount.fill('5000')
+  await expect(amount).toHaveValue('999')
+
+  // Cleared, then left: the last number comes back instead of an empty step.
+  await amount.fill('')
+  await expect(amount).toHaveValue('')
+  await amount.blur()
+  await expect(amount).toHaveValue('999')
+  await amount.fill('0')
+  await amount.blur()
+  await expect(amount).toHaveValue('999')
+
+  await amount.fill('30')
+  await amount.press('ArrowDown')
+  await expect(amount).toHaveValue('29')
+  await expect(dialog.getByText('Next review in 29 days · edited')).toBeVisible()
+
+  await dialog.getByRole('button', { name: 'Done' }).click()
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog.getByText('Saved')).toBeVisible()
+  expect((await readSteps(page))[3].interval).toBe(29 * DAY)
 })
 
 test('a deck with 7 or more steps shows the first 6 and a "+N more" cell that opens', async ({

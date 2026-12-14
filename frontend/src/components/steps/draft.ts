@@ -8,14 +8,14 @@ import type {
 import {
   intervalCode,
   intervalMs,
+  nextInterval,
   sameInterval,
-  suggestInterval,
   toInterval,
   type Interval,
 } from './interval'
 
 /**
- * `key` is stable for React and the open row; `stored` is null for a step added this session.
+ * `key` is stable for React and the open row; `id` is null for a step added this session.
  */
 export interface StepDraft {
   key: string
@@ -101,7 +101,12 @@ export const keptSteps = (state: StepsState): StepDraft[] =>
 
 const stepNumber = (state: StepsState, step: StepDraft): number => state.steps.indexOf(step) + 1
 
-/** A new step starts at about twice the step before it. */
+function stepBefore(state: StepsState, step: StepDraft): StepDraft | undefined {
+  const kept = keptSteps(state)
+  const index = kept.findIndex(candidate => candidate.key === step.key)
+  return index > 0 ? kept[index - 1] : undefined
+}
+
 export function newStep(key: string, state: StepsState): StepDraft {
   const kept = keptSteps(state)
   const previous = kept[kept.length - 1]
@@ -109,9 +114,7 @@ export function newStep(key: string, state: StepsState): StepDraft {
     key,
     id: null,
     name: `Step ${kept.length + 1}`,
-    interval: previous
-      ? suggestInterval(intervalMs(previous.interval))
-      : { amount: 1, unit: 'days' },
+    interval: previous ? nextInterval(previous.interval) : { amount: 1, unit: 'days' },
     color: null,
   }
 }
@@ -130,16 +133,16 @@ export function changedFields(stage: SrsStage, step: StepDraft): string[] {
   return fields
 }
 
-export function atSuggestedInterval(state: StepsState, step: StepDraft): boolean {
+/** The step-before interval while a new step still has its suggested interval, else null. */
+export function suggestedStart(state: StepsState, step: StepDraft): Interval | null {
   if (step.id !== null) {
-    return false
+    return null
   }
-  const kept = keptSteps(state)
-  const previous = kept[kept.findIndex(candidate => candidate.key === step.key) - 1]
-  return (
-    previous !== undefined &&
-    sameInterval(step.interval, suggestInterval(intervalMs(previous.interval)))
-  )
+  const previous = stepBefore(state, step)
+  if (!previous || !sameInterval(step.interval, nextInterval(previous.interval))) {
+    return null
+  }
+  return previous.interval
 }
 
 export const nameProblem = (step: StepDraft): string | null =>
@@ -155,8 +158,7 @@ export function orderProblem(
   state: StepsState,
   step: StepDraft
 ): { number: number; step: StepDraft } | null {
-  const kept = keptSteps(state)
-  const previous = kept[kept.findIndex(candidate => candidate.key === step.key) - 1]
+  const previous = stepBefore(state, step)
   if (!previous || intervalMs(step.interval) > intervalMs(previous.interval)) {
     return null
   }

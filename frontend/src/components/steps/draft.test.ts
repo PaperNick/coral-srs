@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ResolvedSrsConfig } from '@shared/types'
 import {
-  atSuggestedInterval,
   describeChanges,
   describeRemoval,
   initialSteps,
@@ -12,6 +11,7 @@ import {
   problemCount,
   saveRequest,
   stepsReducer,
+  suggestedStart,
   type StepsState,
 } from './draft'
 
@@ -88,26 +88,26 @@ describe('reset', () => {
   })
 })
 
-describe('atSuggestedInterval', () => {
-  it('is true for a new step until its interval is changed', () => {
+describe('suggestedStart', () => {
+  it('returns the previous interval while a new step keeps its suggested one', () => {
     let state = start()
     state = stepsReducer(state, { type: 'add', step: newStep('new-0', state) })
-    expect(atSuggestedInterval(state, state.steps[4])).toBe(true)
+    expect(suggestedStart(state, state.steps[4])).toEqual({ amount: 1, unit: 'days' })
     state = stepsReducer(state, {
       type: 'edit',
       key: 'new-0',
       edit: { interval: { amount: 3, unit: 'days' } },
     })
-    expect(atSuggestedInterval(state, state.steps[4])).toBe(false)
+    expect(suggestedStart(state, state.steps[4])).toBeNull()
   })
 
-  it('is false for a stored step', () => {
-    expect(atSuggestedInterval(start(), start().steps[1])).toBe(false)
+  it('is null for a stored step', () => {
+    expect(suggestedStart(start(), start().steps[1])).toBeNull()
   })
 })
 
 describe('newStep', () => {
-  it('is named by its rail number and starts at about twice the step before', () => {
+  it('is named by its rail number and starts one more than the step before', () => {
     const step = newStep('new-0', start())
     expect(step.name).toBe('Step 5')
     expect(step.interval).toEqual({ amount: 2, unit: 'days' })
@@ -119,7 +119,7 @@ describe('newStep', () => {
     const state = stepsReducer(start(), { type: 'remove', id: 14, removal: { action: 'reef' } })
     const step = newStep('new-0', state)
     expect(step.name).toBe('Step 4')
-    expect(step.interval).toEqual({ amount: 16, unit: 'hours' })
+    expect(step.interval).toEqual({ amount: 9, unit: 'hours' })
   })
 })
 

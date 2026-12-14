@@ -4,7 +4,7 @@ import {
   intervalCode,
   intervalMs,
   sameInterval,
-  suggestInterval,
+  nextInterval,
   toInterval,
 } from './interval'
 
@@ -62,18 +62,30 @@ describe('describeInterval', () => {
   })
 })
 
-describe('suggestInterval', () => {
-  it('is about twice the step before', () => {
-    expect(suggestInterval(20 * DAY)).toEqual({ amount: 6, unit: 'weeks' })
-    expect(suggestInterval(HOUR)).toEqual({ amount: 2, unit: 'hours' })
-    expect(suggestInterval(8 * HOUR)).toEqual({ amount: 16, unit: 'hours' })
-    expect(suggestInterval(DAY)).toEqual({ amount: 2, unit: 'days' })
-    expect(suggestInterval(10 * 60 * 1000)).toEqual({ amount: 20, unit: 'minutes' })
+describe('nextInterval', () => {
+  it('is the step before plus one, in the same unit', () => {
+    expect(nextInterval({ amount: 20, unit: 'days' })).toEqual({ amount: 21, unit: 'days' })
+    expect(nextInterval({ amount: 1, unit: 'hours' })).toEqual({ amount: 2, unit: 'hours' })
+    expect(nextInterval({ amount: 8, unit: 'hours' })).toEqual({ amount: 9, unit: 'hours' })
+    expect(nextInterval({ amount: 1, unit: 'weeks' })).toEqual({ amount: 2, unit: 'weeks' })
+    expect(nextInterval({ amount: 10, unit: 'minutes' })).toEqual({ amount: 11, unit: 'minutes' })
   })
 
-  it('never comes out shorter than the step before', () => {
-    for (const ms of [60 * 1000, HOUR, 5 * HOUR, DAY, 4 * DAY, 11 * DAY, 20 * DAY, 9 * WEEK]) {
-      expect(intervalMs(suggestInterval(ms))).toBeGreaterThanOrEqual(ms)
+  it('moves up a unit at 999 so the amount stays in range', () => {
+    expect(nextInterval({ amount: 999, unit: 'minutes' })).toEqual({ amount: 17, unit: 'hours' })
+    expect(nextInterval({ amount: 999, unit: 'weeks' })).toEqual({ amount: 999, unit: 'weeks' })
+  })
+
+  it('always waits longer than the step before', () => {
+    for (const previous of [
+      { amount: 1, unit: 'minutes' },
+      { amount: 5, unit: 'hours' },
+      { amount: 20, unit: 'days' },
+      { amount: 999, unit: 'minutes' },
+      { amount: 999, unit: 'hours' },
+      { amount: 999, unit: 'days' },
+    ] as const) {
+      expect(intervalMs(nextInterval(previous))).toBeGreaterThan(intervalMs(previous))
     }
   })
 })

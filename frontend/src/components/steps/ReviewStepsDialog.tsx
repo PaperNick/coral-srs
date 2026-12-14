@@ -6,12 +6,12 @@ import { Loading } from '../ui/Loading'
 import { Modal } from '../ui/Modal'
 import { Notice } from '../ui/Notice'
 import {
-  atSuggestedInterval,
   changedFields,
   describeRemoval,
   isRemoved,
   nameProblem,
   orderProblem,
+  suggestedStart,
   type StepDraft,
   type StepEdit,
   type StepsState,
@@ -112,12 +112,13 @@ export function ReviewStepsDialog({ deck, onClose, onSaved }: ReviewStepsDialogP
       }
     }
 
+    const suggested = suggestedStart(state, step)
     const form = {
       nameError: nameProblem(step),
       orderError: order
         ? `Must come back later than step ${order.number} (${describeInterval(order.step.interval)}).`
         : null,
-      startsAtSuggestion: atSuggestedInterval(state, step),
+      startsAfter: suggested ? describeInterval(suggested) : null,
       canDelete: kept.length > 1,
       onChange: (patch: StepEdit) => edit({ type: 'edit', key: step.key, edit: patch }),
       onDone: closeRow,
