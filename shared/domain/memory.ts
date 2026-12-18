@@ -177,6 +177,8 @@ export function memoryInfo(facet: StoredFacet): MemoryInfo {
  * Where a learning word sits by its weakest memory, so it is only Strong when both memories are.
  * Fresh is under a day, Growing under a week, Strong under 30 days, Rooted from there to the reef.
  */
+export const MEMORY_BANDS: readonly MemoryBand[] = ['fresh', 'growing', 'strong', 'rooted']
+
 export const BAND_EDGES: ReadonlyArray<readonly [Exclude<MemoryBand, 'rooted'>, number]> = [
   ['fresh', 1 * DAY_MS],
   ['growing', 7 * DAY_MS],

@@ -3,8 +3,8 @@ import { deckCategories, deckSummaries } from './deckSettingsViews'
 import type { DeckValues } from './deckSettingsViews'
 
 describe('deckCategories', () => {
-  it('gives a smart-review deck its steps', () => {
-    expect(deckCategories({ mode: 'srs' })).toEqual(['answer', 'length', 'steps'])
+  it('gives a smart-review deck its memory', () => {
+    expect(deckCategories({ mode: 'srs' })).toEqual(['answer', 'length', 'memory'])
   })
 
   it('offers what to practice only for a practice deck that asks both', () => {
@@ -24,7 +24,7 @@ const base: DeckValues = {
   focus: 'both',
   length: { on: true, amount: 50 },
   custom: false,
-  steps: '8 steps · 1h → 20d',
+  retention: 0.9,
 }
 
 describe('deckSummaries', () => {
@@ -33,7 +33,7 @@ describe('deckSummaries', () => {
       answer: { text: 'Type it' },
       focus: { text: 'Meaning + reading' },
       length: { tag: 'Same as Settings', text: '50 cards' },
-      steps: { text: '8 steps · 1h → 20d' },
+      memory: { text: 'Balanced · 90%' },
     })
   })
 
@@ -51,6 +51,12 @@ describe('deckSummaries', () => {
     expect(
       deckSummaries({ ...own, mode: 'practice', length: { on: false, amount: 20 } }).length
     ).toEqual({ tag: 'Custom', text: 'Endless' })
+  })
+
+  it('names the memory target by its nearest choice, with the exact figure', () => {
+    expect(deckSummaries({ ...base, retention: 0.8 }).memory.text).toBe('Relaxed · 80%')
+    expect(deckSummaries({ ...base, retention: 0.95 }).memory.text).toBe('Thorough · 95%')
+    expect(deckSummaries({ ...base, retention: 0.93 }).memory.text).toBe('Thorough · 93%')
   })
 
   it('names what is practiced and how the deck is answered', () => {

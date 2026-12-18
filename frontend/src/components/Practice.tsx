@@ -23,7 +23,7 @@ import {
   UndoButton,
 } from './study'
 import { Button } from './ui'
-import type { AnswerMode, PracticeFocus, ReviewCard } from '@shared/types'
+import type { AnswerMode, PracticeFocus, LessonStep } from '@shared/types'
 
 /** How many cards later a miss, or a card shown without a score, comes back. */
 const MISS_RETURNS_AFTER = 4
@@ -51,7 +51,7 @@ interface PracticeProps {
  */
 interface UndoPoint {
   label: string
-  card: ReviewCard
+  card: LessonStep
   tally: PracticeTally
   anchored: ReadonlySet<string>
   requeued: boolean

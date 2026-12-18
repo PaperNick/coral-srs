@@ -1,8 +1,7 @@
 import type { DatasetSource } from '@shared/datasets'
-import { gradeCard, toCard, toReviewItem } from '@shared/domain'
+import { gradeCard, toCard } from '@shared/domain'
 import { SrsService } from '@shared/service'
-import type { Store } from '@shared/store'
-import { ALL_DUE_LIMIT } from '@shared/storage'
+import type { ReviewOptions, Store } from '@shared/store'
 import type { ListOptions, Storage, StoredItem } from '@shared/storage/types'
 import type {
   DatasetsResponse,
@@ -14,12 +13,10 @@ import type {
   LessonCompleteResponse,
   PracticeAnswerResponse,
   QuestionType,
-  ReviewAnswerResponse,
-  ReviewScheduleResponse,
+  RateRequest,
+  RateResponse,
+  ReefResponse,
   ReviewStartResponse,
-  SrsConfigResponse,
-  SrsStageImpactResponse,
-  SrsStepsSaveRequest,
 } from '@shared/types'
 import { BundledDatasetSource } from '../datasets/bundled-source'
 import { IndexedDbStorage } from '../storage/indexeddb'
@@ -38,10 +35,6 @@ export class LocalStore implements Store {
   }
 
   getDatasets(): Promise<DatasetsResponse> {
-    return this.getStats()
-  }
-
-  getStats(): Promise<DatasetsResponse> {
     return this.withService(service => service.stats())
   }
 
@@ -51,47 +44,27 @@ export class LocalStore implements Store {
     }))
   }
 
-  completeLesson(itemIds: number[]): Promise<LessonCompleteResponse> {
+  completeLesson(dataset: string, itemIds: number[]): Promise<LessonCompleteResponse> {
     return this.withService(async service => {
-      const learned = await service.learnItems(itemIds)
+      const learned = await service.learnItems(itemIds, dataset)
       return { learned }
     })
   }
 
-  startReview(dataset: string, limit?: number): Promise<ReviewStartResponse> {
-    return this.withService(async service => ({
-      due: (await service.dueItems(limit ?? ALL_DUE_LIMIT, dataset)).map(toCard),
-    }))
+  startReview(dataset: string, options?: ReviewOptions): Promise<ReviewStartResponse> {
+    return this.withService(async service => ({ due: await service.startReview(dataset, options) }))
   }
 
-  reviewAnswer(
-    itemId: number,
-    input: string,
-    questionType: QuestionType,
-    recalled?: boolean
-  ): Promise<ReviewAnswerResponse> {
-    return this.withService(async service => {
-      const item = await this.requireItem(service, itemId)
-      const result = gradeCard(item, input, questionType, recalled)
-      await service.recordReview(item, questionType, String(input || ''), result.correct)
-      const config = await service.srsConfigFor(item.dataset)
-      return {
-        correct: result.correct,
-        expected: result.expectedDisplay,
-        item: toReviewItem(item, config),
-      }
-    })
+  rate(itemId: number, request: RateRequest): Promise<RateResponse> {
+    return this.withService(service => service.rate(itemId, request))
   }
 
-  reviewSchedule(itemId: number, correct: boolean): Promise<ReviewScheduleResponse> {
-    return this.withService(async service => {
-      const item = await this.requireItem(service, itemId)
-      const config = await service.srsConfigFor(item.dataset)
-      const schedule = await service.scheduleAfterAnswer(item, correct)
-      return {
-        item: toReviewItem(item, config, schedule),
-      }
-    })
+  getReefWords(dataset: string): Promise<ReefResponse> {
+    return this.withService(async service => ({ words: await service.reefWords(dataset) }))
+  }
+
+  requeueWord(itemId: number): Promise<void> {
+    return this.withService(service => service.requeueWord(itemId))
   }
 
   getPracticeItems(dataset: string, options?: ListOptions): Promise<ItemsResponse> {
@@ -110,18 +83,6 @@ export class LocalStore implements Store {
       const { correct, accepted } = gradeCard(item, input, questionType)
       return { correct, accepted }
     })
-  }
-
-  getSrsConfig(dataset: string): Promise<SrsConfigResponse> {
-    return this.withService(service => service.srsConfigFor(dataset))
-  }
-
-  saveSrsSteps(dataset: string, request: SrsStepsSaveRequest): Promise<SrsConfigResponse> {
-    return this.withService(service => service.saveSrsSteps(dataset, request))
-  }
-
-  getSrsStageImpact(dataset: string, stageId: number): Promise<SrsStageImpactResponse> {
-    return this.withService(service => service.srsStageImpact(dataset, stageId))
   }
 
   updateDeck(id: string, request: UpdateDeckRequest): Promise<UpdateDeckResponse> {

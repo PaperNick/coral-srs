@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
-import { allowedAnswerModes, formatDuration as formatInterval } from '@shared/domain'
+import { allowedAnswerModes } from '@shared/domain'
 import type { AnswerMode, DatasetSummary, PracticeFocus } from '@shared/types'
+import { ANSWER_MODE_LABELS } from '../../answerModes'
 import { DECK_TITLES, deckCategories, deckSummaries } from '../../deckSettingsViews'
 import type { DeckCategory, DeckView } from '../../deckSettingsViews'
 import { useCategoryModal } from '../../hooks/useCategoryModal'
@@ -10,13 +11,14 @@ import {
   Chip,
   ChoiceCard,
   ChoiceList,
-  IconEdit,
+  IconMemory,
   IconMeaning,
   IconRecall,
   IconReview,
   IconType,
   Modal,
 } from '../ui'
+import { MemorySection } from './MemorySection'
 import { PracticeFocusSection } from './PracticeFocusSection'
 import { SessionLengthSection } from './SessionLengthSection'
 
@@ -29,29 +31,18 @@ interface ModeOption {
 
 const OPTIONS: ModeOption[] = [
   {
-    mode: 'type',
-    label: 'Type it',
-    description: 'Type the meaning or the reading. Small typos are forgiven.',
-    icon: <IconType />,
-  },
-  {
     mode: 'check',
-    label: 'Check yourself',
+    label: ANSWER_MODE_LABELS.check,
     description: 'Recall it, show the answer, then say how you did.',
     icon: <IconRecall />,
   },
+  {
+    mode: 'type',
+    label: ANSWER_MODE_LABELS.type,
+    description: 'Type the meaning or the reading. Small typos are forgiven.',
+    icon: <IconType />,
+  },
 ]
-
-/** "8 steps · 1h → 20d" for the review steps card. */
-function describeSteps(deck: DatasetSummary): string | undefined {
-  const stages = deck.stages ?? []
-  const first = stages[0]?.interval
-  const last = stages[stages.length - 1]?.interval
-  if (!first || !last) {
-    return stages.length ? `${stages.length} steps` : undefined
-  }
-  return `${stages.length} steps · ${formatInterval(first)} → ${formatInterval(last)}`
-}
 
 /**
  * `sessionLength` is the deck's effective length; `sessionLengthCustom` is false while it follows Settings.
@@ -67,7 +58,8 @@ interface DeckSettingsModalProps {
   settingsLength: SessionLength
   onChangeSessionLength: (deckId: string, length: SessionLength) => void
   onResetSessionLength: (deckId: string) => void
-  onEditSteps: (deckId: string) => void
+  retention: number
+  onSelectRetention: (deckId: string, retention: number) => void
   onClose: () => void
 }
 
@@ -86,7 +78,8 @@ export function DeckSettingsModal({
   settingsLength,
   onChangeSessionLength,
   onResetSessionLength,
-  onEditSteps,
+  retention,
+  onSelectRetention,
   onClose,
 }: DeckSettingsModalProps) {
   const {
@@ -123,12 +116,22 @@ export function DeckSettingsModal({
                   icon={option.icon}
                   disabled={!offered}
                   onClick={() => onSelectMode(theDeck.id, option.mode)}
+                  preview={
+                    option.mode === 'check' && offered ? <Chip tone="hot">Default</Chip> : undefined
+                  }
                 />
               )
             })}
           </ChoiceList>
         )
       }
+      case 'memory':
+        return (
+          <MemorySection
+            retention={retention}
+            onSelect={value => onSelectRetention(theDeck.id, value)}
+          />
+        )
       case 'focus':
         return (
           <PracticeFocusSection focus={focus} onSelect={next => onSelectFocus(theDeck.id, next)} />
@@ -151,7 +154,7 @@ export function DeckSettingsModal({
     answer: mode === 'check' ? <IconRecall /> : <IconType />,
     focus: <IconMeaning />,
     length: <IconReview />,
-    steps: <IconEdit />,
+    memory: <IconMemory />,
   }
 
   const summaries = deck
@@ -161,18 +164,12 @@ export function DeckSettingsModal({
         focus,
         length: sessionLength,
         custom: sessionLengthCustom,
-        steps: describeSteps(deck),
+        retention,
       })
     : null
 
   const openCard = (category: DeckCategory) => {
     if (!deck) {
-      return
-    }
-    if (category === 'steps') {
-      // The steps editor is its own dialog: close this one and open it.
-      close()
-      onEditSteps(deck.id)
       return
     }
     open(category)

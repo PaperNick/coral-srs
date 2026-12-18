@@ -1,10 +1,12 @@
-import type { AnswerMode, AskKind, DatasetConfig, DatasetMode, DatasetSrsConfig } from '../types'
+import type { AskKind, DatasetConfig, DatasetMode, DatasetSrsConfig } from '../types'
 import {
   DEFAULT_DESIRED_RETENTION,
   MAX_DESIRED_RETENTION,
   MIN_DESIRED_RETENTION,
 } from '../fsrs7/constants'
 import { PARAMETER_COUNT, parameterProblems } from '../fsrs7/parameters'
+import { ANSWER_MODES } from './answerMode'
+import { ASK_KINDS } from './focus'
 import {
   DEFAULT_LABELS,
   DEFAULT_LESSON_SIZE,
@@ -25,8 +27,6 @@ export const isValidDeckId = (id: string): boolean => ID_PATTERN.test(id)
 const LANGUAGE_PATTERN = /^[a-z]{2,3}(?:-[a-z]{4})?(?:-(?:[a-z]{2}|\d{3}))?$/i
 
 const MODES: readonly DatasetMode[] = ['practice', 'srs']
-const ANSWER_MODES: readonly AnswerMode[] = ['check', 'type']
-const ASK_KINDS: readonly AskKind[] = ['meaning', 'reading']
 
 type Raw = Record<string, unknown>
 type Warn = (message: string) => void

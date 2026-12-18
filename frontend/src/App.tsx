@@ -5,7 +5,6 @@ import { DeckSettingsModal } from './components/deck'
 import Session from './components/Session'
 import Practice from './components/Practice'
 import SettingsModal from './components/SettingsModal'
-import { ReviewStepsDialog } from './components/steps/ReviewStepsDialog'
 import { AppBar, Main, Shell, ViewFade } from './components/layout'
 import { Button, EmptyState, IconHidden, Loading, Toast, UndoToast } from './components/ui'
 import { errorMessage } from './errors'
@@ -13,6 +12,7 @@ import { useMotionPreference } from './hooks/useMotionPreference'
 import {
   chosenAnswerMode,
   chosenFocus,
+  chosenRetention,
   chosenSessionLength,
   effectiveSessionLength,
   isDeckHidden,
@@ -20,6 +20,7 @@ import {
   withAnswerMode,
   withDeckFocus,
   withDeckHidden,
+  withDeckRetention,
   withoutDeck,
   withDeckSessionLength,
   withSessionLength,
@@ -33,7 +34,8 @@ import { sessionMinutesOf } from './timer'
 import type { SessionSetting } from './timer'
 import { DECKS, leave, navigate, replaceRoute, routeTitle, routeToHash, useRoute } from './route'
 import { store } from './store'
-import { resolveAnswerMode, resolveFocus } from '@shared/domain'
+import { resolveAnswerMode, resolveFocus, resolveSrsSettings } from '@shared/domain'
+import { DEFAULT_DESIRED_RETENTION } from '@shared/fsrs7'
 import type { AnswerMode, DatasetSummary, PracticeFocus, Theme } from '@shared/types'
 
 /** Browser chrome (mobile address bar) follows the page background in the current theme. */
@@ -79,7 +81,6 @@ export default function App() {
   const route = useRoute()
   const [error, setError] = useState('')
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [stageEditorDataset, setStageEditorDataset] = useState<string | null>(null)
   /** Bumped for "Keep going": the session starts over, with a fresh timer. */
   const [sessionRuns, setSessionRuns] = useState(0)
   const [settingsDeckId, setSettingsDeckId] = useState<string | null>(null)
@@ -133,7 +134,7 @@ export default function App() {
     })
   }, [])
 
-  // How a deck is answered: the person's choice, else the deck's default, else typing.
+  // How a deck is answered: the person's choice, else the deck's default, else Check yourself.
   const answerModeOf = useCallback(
     (deck: DatasetSummary): AnswerMode =>
       resolveAnswerMode(deck.answer, chosenAnswerMode(prefs, deck.id)),
@@ -172,6 +173,17 @@ export default function App() {
       updatePrefs(previous => withDeckSessionLength(previous, deckId, length)),
     [updatePrefs]
   )
+  /** The memory target a deck is scheduled to: the person's choice, else the deck file's. */
+  const retentionOf = useCallback(
+    (deck: DatasetSummary): number =>
+      chosenRetention(prefs, deck.id) ?? resolveSrsSettings(deck.srs).desiredRetention,
+    [prefs]
+  )
+  const chooseRetention = useCallback(
+    (deckId: string, retention: number) =>
+      updatePrefs(previous => withDeckRetention(previous, deckId, retention)),
+    [updatePrefs]
+  )
   const isHidden = useCallback((deckId: string) => isDeckHidden(prefs, deckId), [prefs])
   const setHidden = useCallback(
     (deck: Pick<DatasetSummary, 'id' | 'name'>, hidden: boolean) => {
@@ -200,6 +212,8 @@ export default function App() {
       setError(errorMessage(cause))
     }
   }, [])
+  /** Stable callback for screens that refresh after a change. */
+  const refreshDecks = useCallback(() => void refresh(), [refresh])
 
   /** A removed deck takes everything saved about it with it, hidden or not. */
   const deckRemoved = useCallback(
@@ -302,7 +316,7 @@ export default function App() {
               onPractice={dataset => navigate({ name: 'practice', dataset })}
               onLesson={dataset => navigate({ name: 'session', mode: 'lesson', dataset })}
               onReview={dataset => navigate({ name: 'session', mode: 'review', dataset })}
-              onEditStages={setStageEditorDataset}
+              onChanged={refreshDecks}
               answerModeOf={answerModeOf}
               sessionMinutes={sessionMinutes}
               sessionLimitOf={sessionLimitOf}
@@ -315,7 +329,7 @@ export default function App() {
               datasets={datasets}
               isHidden={isHidden}
               onSetHidden={setHidden}
-              onChanged={() => void refresh()}
+              onChanged={refreshDecks}
               onRemoved={deckRemoved}
               onLesson={dataset => navigate({ name: 'session', mode: 'lesson', dataset })}
               onPractice={dataset => navigate({ name: 'practice', dataset })}
@@ -340,9 +354,10 @@ export default function App() {
               key={`${route.dataset}:${sessionRuns}`}
               dataset={route.dataset}
               language={routeDeck?.language ?? ''}
-              answerMode={routeDeck ? answerModeOf(routeDeck) : 'type'}
+              answerMode={routeDeck ? answerModeOf(routeDeck) : 'check'}
               sessionMinutes={sessionMinutes}
               reviewLimit={sessionLimitOf(route.dataset)}
+              retention={chosenRetention(prefs, route.dataset)}
               mode={route.mode}
               autoplayLesson={autoplayLesson}
               autoplayReview={autoplayReview}
@@ -357,7 +372,7 @@ export default function App() {
               key={`${route.dataset}:${sessionRuns}`}
               dataset={route.dataset}
               language={routeDeck?.language ?? ''}
-              answerMode={routeDeck ? answerModeOf(routeDeck) : 'type'}
+              answerMode={routeDeck ? answerModeOf(routeDeck) : 'check'}
               sessionMinutes={sessionMinutes}
               sessionLimit={sessionLimitOf(route.dataset)}
               deckSize={routeDeck?.total ?? 0}
@@ -404,7 +419,7 @@ export default function App() {
 
       <DeckSettingsModal
         deck={settingsDeck}
-        mode={settingsDeck ? answerModeOf(settingsDeck) : 'type'}
+        mode={settingsDeck ? answerModeOf(settingsDeck) : 'check'}
         onSelectMode={chooseAnswerMode}
         focus={settingsDeck ? focusOf(settingsDeck) : 'both'}
         onSelectFocus={chooseFocus}
@@ -417,14 +432,9 @@ export default function App() {
         settingsLength={prefs.global.sessionLength}
         onChangeSessionLength={chooseDeckSessionLength}
         onResetSessionLength={deckId => chooseDeckSessionLength(deckId, null)}
-        onEditSteps={setStageEditorDataset}
+        retention={settingsDeck ? retentionOf(settingsDeck) : DEFAULT_DESIRED_RETENTION}
+        onSelectRetention={chooseRetention}
         onClose={() => setSettingsDeckId(null)}
-      />
-
-      <ReviewStepsDialog
-        deck={datasets?.find(dataset => dataset.id === stageEditorDataset) ?? null}
-        onClose={() => setStageEditorDataset(null)}
-        onSaved={refresh}
       />
     </Shell>
   )

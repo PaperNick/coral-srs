@@ -1,4 +1,4 @@
-import { describeDefaultSteps, entryOf } from '../../decks/addDeck'
+import { entryOf } from '../../decks/addDeck'
 import type { DeckForm, FormProblems } from '../../decks/addDeck'
 import type { LoadedDeck } from '../../decks/loadDeck'
 import { formatCount } from '../../format'
@@ -58,7 +58,6 @@ export function AddDeckConfirmStep({
           ))}{' '}
           · answer by <b>{form.answer === 'type' ? 'typing' : 'checking yourself'}</b>
         </AddDeckCheck>
-        {form.mode === 'srs' && <AddDeckCheck>{describeDefaultSteps()}</AddDeckCheck>}
       </Checks>
       <IdRow>
         <div>

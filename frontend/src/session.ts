@@ -1,16 +1,9 @@
-import type { Card, QuestionType, ReviewCard } from '@shared/types'
-
-/** Required question types, the ones answered correctly, and any miss. */
-export interface ItemProgress {
-  required: Set<QuestionType>
-  correct: Set<QuestionType>
-  failed: boolean
-}
+import type { Card, LessonStep, ReviewCard } from '@shared/types'
 
 /** Meaning and reading steps, or one self-grade step if the item has neither. */
-export function expandSteps(items: Card[]): ReviewCard[] {
+export function expandSteps(items: Card[]): LessonStep[] {
   return items.flatMap(item => {
-    const steps: ReviewCard[] = []
+    const steps: LessonStep[] = []
     if (item.meanings.length) {
       steps.push({ ...item, question_type: 'meaning' })
     }
@@ -24,111 +17,72 @@ export function expandSteps(items: Card[]): ReviewCard[] {
   })
 }
 
-/** Question types needed to pass an item. */
-export function requiredTypes(item: Card): QuestionType[] {
-  const types: QuestionType[] = []
-  if (item.readings.length) {
-    types.push('reading')
-  }
-  if (item.meanings.length) {
-    types.push('meaning')
-  }
-  if (types.length === 0) {
-    types.push('self-grade')
-  }
-  return types
+/** Where a word stands in a review: not asked yet, recalled, or missed. */
+export type WordState = 'todo' | 'up' | 'miss'
+
+/** How many other cards are asked before a missed memory comes back. */
+export const RETURN_GAP = 4
+
+/** Every word in the queue, not asked yet. */
+export function startWords(queue: readonly ReviewCard[]): Map<number, WordState> {
+  return new Map(queue.map(card => [card.id, 'todo' as const]))
 }
 
-/** Build the per-item progress map for a review queue. */
-export function buildProgress(steps: ReviewCard[]): Map<number, ItemProgress> {
-  const progress = new Map<number, ItemProgress>()
-  for (const step of steps) {
-    if (progress.has(step.id)) {
-      continue
-    }
-    progress.set(step.id, {
-      required: new Set(requiredTypes(step)),
-      correct: new Set(),
-      failed: false,
-    })
+/** A word counts once, by its first answer: a miss that is answered right on its return stays a miss. */
+export function answerWord(
+  words: ReadonlyMap<number, WordState>,
+  itemId: number,
+  recalled: boolean
+): Map<number, WordState> {
+  const next = new Map(words)
+  if (next.get(itemId) === 'todo') {
+    next.set(itemId, recalled ? 'up' : 'miss')
   }
-  return progress
+  return next
 }
 
-/** Where a word stands in the session: untouched, one question right, moved up, or missed. */
-export type WordState = 'todo' | 'half' | 'up' | 'miss'
-
-/** Return the progress after one answer. A miss sticks: the word drops a step even if later answered right. */
-export function recordAnswer(
-  progress: ItemProgress,
-  type: QuestionType,
-  correct: boolean
-): ItemProgress {
-  if (!correct) {
-    return { ...progress, failed: true }
-  }
-  return { ...progress, correct: new Set(progress.correct).add(type) }
+/**
+ * Put a missed memory back in the queue, after a few other cards and never straight away, so its
+ * answer is no longer on screen. With fewer cards left it goes at the end. `index` is the card
+ * just answered; `card` carries the new previews, since its memory has just changed.
+ */
+export function returnMissed(
+  queue: readonly ReviewCard[],
+  index: number,
+  card: ReviewCard
+): ReviewCard[] {
+  const at = Math.min(index + 1 + RETURN_GAP, queue.length)
+  return [...queue.slice(0, at), card, ...queue.slice(at)]
 }
 
-/** A word moves up only when every required question is right and it never missed. */
-export function isPassed(progress: ItemProgress): boolean {
-  return !progress.failed && progress.correct.size === progress.required.size
-}
+/** A card's pip: the question it shows is `now`, answered ones are `done`. */
+export type PipView = 'todo' | 'now' | 'done'
 
-export function wordState(progress: ItemProgress): WordState {
-  if (progress.failed) {
-    return 'miss'
-  }
-  if (isPassed(progress)) {
-    return 'up'
-  }
-  return progress.correct.size > 0 ? 'half' : 'todo'
-}
-
-const SEGMENT_ORDER: WordState[] = ['up', 'miss', 'half', 'todo']
+const SEGMENT_ORDER: WordState[] = ['up', 'miss', 'todo']
 
 /**
  * The word on screen is marked `now`; the other segments are sorted by state.
  */
 export interface WordSegment {
-  state: WordState
+  state: 'todo' | 'half' | 'up' | 'miss'
   now: boolean
 }
 
 /** One segment per word, sorted by state so shuffled questions never make the bar jump. */
 export function wordSegments(
-  progress: Map<number, ItemProgress>,
+  words: ReadonlyMap<number, WordState>,
   currentId: number | undefined
 ): WordSegment[] {
-  const states = [...progress.values()].map(wordState)
+  const states = [...words.values()]
   states.sort((a, b) => SEGMENT_ORDER.indexOf(a) - SEGMENT_ORDER.indexOf(b))
-  const currentState = currentId === undefined ? undefined : progress.get(currentId)
-  const nowIndex = currentState ? states.indexOf(wordState(currentState)) : -1
+  const currentState = currentId === undefined ? undefined : words.get(currentId)
+  const nowIndex = currentState ? states.indexOf(currentState) : -1
   return states.map((state, index) => ({ state, now: index === nowIndex }))
-}
-
-export type PipView = 'todo' | 'now' | 'done'
-
-/** The word's two questions as pips. Only words asked both ways have them. */
-export function wordPips(
-  progress: ItemProgress | undefined,
-  current: QuestionType
-): { meaning: PipView; reading: PipView } | null {
-  if (!progress || !progress.required.has('meaning') || !progress.required.has('reading')) {
-    return null
-  }
-  const pip = (type: 'meaning' | 'reading'): PipView => {
-    if (type === current) {
-      return 'now'
-    }
-    return progress.correct.has(type) ? 'done' : 'todo'
-  }
-  return { meaning: pip('meaning'), reading: pip('reading') }
 }
 
 /** The lesson bar: one segment per word, filling left to right as its steps are shown. */
 export function lessonSegments(
-  steps: ReviewCard[],
+  steps: LessonStep[],
   index: number,
   revealed: boolean
 ): WordSegment[] {
@@ -153,7 +107,7 @@ export const MAX_BUDS = 8
 
 /**
  * The bud row for a review: one bud per word up to `MAX_BUDS`, then the same share of them.
- * It never shows every bud grown unless every word moved up, nor none grown when some did.
+ * It never shows every bud grown unless every word got stronger, nor none grown when some did.
  */
 export function budRow(grown: number, total: number): { grown: number; total: number } {
   if (total <= 0) {
@@ -174,10 +128,10 @@ export function budRow(grown: number, total: number): { grown: number; total: nu
 
 export type ReviewEnding = 'perfect' | 'some' | 'none'
 
-/** How a review went, from the words reviewed and the words that moved up. */
-export function reviewEnding(reviewed: number, movedUp: number): ReviewEnding {
-  if (movedUp === 0) {
+/** How a review went, from the words reviewed and the words that got stronger. */
+export function reviewEnding(reviewed: number, grew: number): ReviewEnding {
+  if (grew === 0) {
     return 'none'
   }
-  return movedUp === reviewed ? 'perfect' : 'some'
+  return grew === reviewed ? 'perfect' : 'some'
 }

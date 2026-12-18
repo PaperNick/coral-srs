@@ -1,6 +1,7 @@
 import {
   AudioLines,
   BookOpen,
+  Brain,
   Check,
   ChevronDown,
   ChevronRight,
@@ -120,6 +121,7 @@ export const IconListen = wrap(Volume2)
 export const IconMute = wrap(VolumeX)
 export const IconEnter = wrap(CornerDownLeft)
 export const IconEdit = wrap(Pencil)
+export const IconMemory = wrap(Brain)
 export const IconSettings = wrap(Settings)
 export const IconLearn = wrap(BookOpen)
 export const IconReview = wrap(Waves)

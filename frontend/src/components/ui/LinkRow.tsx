@@ -27,7 +27,7 @@ export interface LinkRowProps {
   action: ReactNode
 }
 
-/** A titled row with one action at the end: "Review steps · 8 steps, 1h → 20d  ✎". */
+/** A titled row with one action at the end: "Memory · Balanced · 90%  ✎". */
 export function LinkRow({ title, description, action }: LinkRowProps) {
   return (
     <Row>

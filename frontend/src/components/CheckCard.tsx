@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import type { Rating } from '@shared/fsrs7'
 import { headlineAnswer } from '../answer'
 import type { AnswerKind } from '../answer'
 import { itemAudioSrc, playItemAudio, useAutoplay } from '../audio'
@@ -13,6 +14,7 @@ import {
   FlipCard,
   GradeButtons,
   ListenButton,
+  RatingButtons,
   ResultStrip,
   StudyCard,
   ThinkHint,
@@ -20,7 +22,7 @@ import {
 } from './study'
 import type { StudyVariant } from './study'
 import { QUESTION_ICONS } from './questions'
-import type { Card } from '@shared/types'
+import type { Card, RatingIntervals } from '@shared/types'
 import styled from 'styled-components'
 
 const THINK: Record<AnswerKind, string> = {
@@ -33,9 +35,11 @@ const Grade = styled.div`
 `
 
 /**
- * `startRevealed` is used when Undo brings a graded card back; `onGrade` is the person's own grade.
+ * `startRevealed` is used when Undo brings a graded card back. With `next` the person rates the
+ * card from 1 to 4 (a review: `onRate`, each button saying when the card comes back); without it
+ * the card is graded Not yet or Got it (practice: `onGrade`).
  */
-interface CheckCardProps {
+interface CheckCardBaseProps {
   item: Card
   variant: StudyVariant
   prompt: string
@@ -43,8 +47,13 @@ interface CheckCardProps {
   pips?: { meaning: PipView; reading: PipView } | null
   autoplay: boolean
   startRevealed?: boolean
-  onGrade: (recalled: boolean) => void
 }
+
+type CheckCardProps = CheckCardBaseProps &
+  (
+    | { next: RatingIntervals; onRate: (rating: Rating) => void; onGrade?: never }
+    | { next?: undefined; onGrade: (recalled: boolean) => void; onRate?: never }
+  )
 
 /**
  * Check yourself: recall the answer, Show answer turns the card over, then Not yet / Got it
@@ -59,11 +68,14 @@ export function CheckCard({
   pips,
   autoplay,
   startRevealed = false,
+  next,
+  onRate,
   onGrade,
 }: CheckCardProps) {
   const [revealed, setRevealed] = useState(startRevealed)
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [chosen, setChosen] = useState<'missed' | 'got'>()
+  const [chosenRating, setChosenRating] = useState<Rating>()
   const gradedRef = useRef(false)
   const recall = variant === 'recall'
   const kind: AnswerKind = variant === 'meaning' ? 'meaning' : 'reading'
@@ -78,17 +90,41 @@ export function CheckCard({
     }
     gradedRef.current = true
     setChosen(recalled ? 'got' : 'missed')
-    onGrade(recalled)
+    onGrade?.(recalled)
+  }
+  const rate = (rating: Rating) => {
+    if (gradedRef.current) {
+      return
+    }
+    gradedRef.current = true
+    setChosenRating(rating)
+    onRate?.(rating)
   }
   const reveal = () => setRevealed(true)
+  const isRating = next !== undefined
 
   useShortcut(SHORTCUTS.reveal, reveal, !recall && !revealed)
   useShortcut(SHORTCUTS.revealAlt, reveal, !recall && !revealed)
-  useShortcut(SHORTCUTS.notYet, () => grade(false), canGrade)
-  useShortcut(SHORTCUTS.gotIt, () => grade(true), canGrade)
+  useShortcut(SHORTCUTS.practiceNotYet, () => grade(false), canGrade && !isRating)
+  useShortcut(SHORTCUTS.practiceGotIt, () => grade(true), canGrade && !isRating)
+  useShortcut(SHORTCUTS.notYet, () => rate(1), canGrade && isRating)
+  useShortcut(SHORTCUTS.hard, () => rate(2), canGrade && isRating)
+  useShortcut(SHORTCUTS.gotIt, () => rate(3), canGrade && isRating)
+  useShortcut(SHORTCUTS.easy, () => rate(4), canGrade && isRating)
   useShortcut(SHORTCUTS.playAudio, () => playItemAudio(item), canGrade && hasAudio)
   useShortcut(SHORTCUTS.expandDetails, () => setDetailsOpen(open => !open), revealed && !recall)
   useAutoplay(item, revealed && autoplay)
+
+  const buttons = isRating ? (
+    <RatingButtons variant={variant} next={next} chosen={chosenRating} onRate={rate} />
+  ) : (
+    <GradeButtons
+      variant={variant}
+      chosen={chosen}
+      onMissed={() => grade(false)}
+      onGot={() => grade(true)}
+    />
+  )
 
   const front = (
     <StudyCard variant={variant}>
@@ -103,16 +139,7 @@ export function CheckCard({
         {pips && <WordPips meaning={pips.meaning} reading={pips.reading} />}
       </CardFace>
       <CardBody variant={variant}>
-        {recall ? (
-          <GradeButtons
-            variant={variant}
-            chosen={chosen}
-            onMissed={() => grade(false)}
-            onGot={() => grade(true)}
-          />
-        ) : (
-          <CardAction onClick={reveal}>Show answer</CardAction>
-        )}
+        {recall ? buttons : <CardAction onClick={reveal}>Show answer</CardAction>}
       </CardBody>
     </StudyCard>
   )
@@ -146,14 +173,7 @@ export function CheckCard({
           onToggle={() => setDetailsOpen(open => !open)}
           onListen={playAudio}
         />
-        <Grade>
-          <GradeButtons
-            variant={variant}
-            chosen={chosen}
-            onMissed={() => grade(false)}
-            onGot={() => grade(true)}
-          />
-        </Grade>
+        <Grade>{buttons}</Grade>
       </CardBody>
     </StudyCard>
   )

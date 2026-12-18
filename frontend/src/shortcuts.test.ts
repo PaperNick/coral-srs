@@ -57,6 +57,16 @@ describe('SHORTCUTS', () => {
     expect(reloaded.playAudio).toBe('p')
   })
 
+  it('uses consistent rating names with separate practice and review defaults', () => {
+    expect([SHORTCUTS.practiceNotYet, SHORTCUTS.practiceGotIt]).toEqual(['1', '2'])
+    expect([SHORTCUTS.notYet, SHORTCUTS.hard, SHORTCUTS.gotIt, SHORTCUTS.easy]).toEqual([
+      '1',
+      '2',
+      '3',
+      '4',
+    ])
+  })
+
   it('pins the hard-coded action keys', () => {
     expect(SHORTCUTS.submit).toBe('Enter')
     expect(SHORTCUTS.reveal).toBe('Enter')

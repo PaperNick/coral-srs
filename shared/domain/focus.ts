@@ -1,10 +1,10 @@
 import type { AskKind, DatasetConfig, PracticeFocus } from '../types'
 
-const BOTH: readonly AskKind[] = ['meaning', 'reading']
+export const ASK_KINDS: readonly AskKind[] = ['meaning', 'reading']
 
 /** What a deck asks: what its JSON says, otherwise whatever its items have, so both. */
 export function askedKinds(ask: DatasetConfig['ask']): AskKind[] {
-  return ask?.length ? ask : [...BOTH]
+  return ask?.length ? ask : [...ASK_KINDS]
 }
 
 /** Whether the person can choose what to practice: only for a deck that asks both. */

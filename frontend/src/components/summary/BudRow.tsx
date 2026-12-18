@@ -16,7 +16,7 @@ const Root = styled.div`
 `
 
 /**
- * `grown` is the number of words that moved up; `total` is all words reviewed.
+ * `grown` is the number of words that got stronger; `total` is all words reviewed.
  */
 export interface BudRowProps {
   grown: number
@@ -28,7 +28,7 @@ export function BudRow({ grown, total }: BudRowProps) {
   const noun = total === 1 ? 'word' : 'words'
   const row = budRow(grown, total)
   return (
-    <Root role="img" aria-label={`${grown} of ${total} ${noun} moved up a step`}>
+    <Root role="img" aria-label={`${grown} of ${total} ${noun} got stronger`}>
       {Array.from({ length: row.total }, (_, index) => (
         <CoralBud
           key={index}

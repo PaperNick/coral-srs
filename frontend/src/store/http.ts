@@ -1,4 +1,4 @@
-import type { Store } from '@shared/store'
+import type { ReviewOptions, Store } from '@shared/store'
 import type { ListOptions } from '@shared/storage/types'
 import type {
   DatasetsResponse,
@@ -10,12 +10,10 @@ import type {
   LessonCompleteResponse,
   PracticeAnswerResponse,
   QuestionType,
-  ReviewAnswerResponse,
-  ReviewScheduleResponse,
+  RateRequest,
+  RateResponse,
+  ReefResponse,
   ReviewStartResponse,
-  SrsConfigResponse,
-  SrsStageImpactResponse,
-  SrsStepsSaveRequest,
 } from '@shared/types'
 
 /** Read the `{ error }` body the API sends, when present. */
@@ -35,6 +33,9 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     const status = `${response.status} ${response.statusText}`.trim()
     throw new Error(`Request failed: ${status} (${path})${await errorDetail(response)}`)
   }
+  if (response.status === 204) {
+    return undefined as T
+  }
   return (await response.json()) as T
 }
 
@@ -46,62 +47,61 @@ function jsonRequest(method: string, body: unknown): RequestInit {
   }
 }
 
-function datasetPath(path: string, dataset: string): string {
-  return `${path}?dataset=${encodeURIComponent(dataset)}`
+function deckPath(deckId: string, suffix = ''): string {
+  return `/api/decks/${encodeURIComponent(deckId)}${suffix}`
 }
 
-function stagePath(dataset: string, stageId?: number): string {
-  const base = `/api/datasets/${encodeURIComponent(dataset)}/srs`
-  return stageId === undefined ? base : `${base}/stages/${stageId}`
+function itemPath(itemId: number, suffix = ''): string {
+  return `/api/items/${itemId}${suffix}`
+}
+
+function queryString(params: URLSearchParams): string {
+  const query = params.toString()
+  return query ? `?${query}` : ''
 }
 
 /** Server-mode Store for the Express API; the only module that knows `/api`. */
 export class HttpStore implements Store {
   getDatasets(): Promise<DatasetsResponse> {
-    return request<DatasetsResponse>('/api/datasets')
-  }
-
-  getStats(): Promise<DatasetsResponse> {
-    return request<DatasetsResponse>('/api/stats')
+    return request<DatasetsResponse>('/api/decks')
   }
 
   startLesson(dataset: string): Promise<ItemsResponse> {
-    return request<ItemsResponse>(datasetPath('/api/lesson/start', dataset))
+    return request<ItemsResponse>(deckPath(dataset, '/lessons/next'))
   }
 
-  completeLesson(itemIds: number[]): Promise<LessonCompleteResponse> {
+  completeLesson(dataset: string, itemIds: number[]): Promise<LessonCompleteResponse> {
     return request<LessonCompleteResponse>(
-      '/api/lesson/complete',
+      deckPath(dataset, '/lessons'),
       jsonRequest('POST', { item_ids: itemIds })
     )
   }
 
-  startReview(dataset: string, limit?: number): Promise<ReviewStartResponse> {
-    const path = datasetPath('/api/review/start', dataset)
-    return request<ReviewStartResponse>(limit === undefined ? path : `${path}&limit=${limit}`)
+  startReview(dataset: string, options?: ReviewOptions): Promise<ReviewStartResponse> {
+    const params = new URLSearchParams()
+    if (options?.limit !== undefined) {
+      params.set('limit', String(options.limit))
+    }
+    if (options?.retention !== undefined) {
+      params.set('retention', String(options.retention))
+    }
+    return request<ReviewStartResponse>(deckPath(dataset, `/review-queue${queryString(params)}`))
   }
 
-  reviewAnswer(
-    itemId: number,
-    input: string,
-    questionType: QuestionType,
-    recalled?: boolean
-  ): Promise<ReviewAnswerResponse> {
-    return request<ReviewAnswerResponse>(
-      '/api/review/answer',
-      jsonRequest('POST', { item_id: itemId, input, question_type: questionType, recalled })
-    )
+  rate(itemId: number, rating: RateRequest): Promise<RateResponse> {
+    return request<RateResponse>(itemPath(itemId, '/reviews'), jsonRequest('POST', rating))
   }
 
-  reviewSchedule(itemId: number, correct: boolean): Promise<ReviewScheduleResponse> {
-    return request<ReviewScheduleResponse>(
-      '/api/review/schedule',
-      jsonRequest('POST', { item_id: itemId, correct })
-    )
+  getReefWords(dataset: string): Promise<ReefResponse> {
+    return request<ReefResponse>(deckPath(dataset, '/reef'))
+  }
+
+  async requeueWord(itemId: number): Promise<void> {
+    await request<void>(itemPath(itemId, '/reef'), { method: 'DELETE' })
   }
 
   getPracticeItems(dataset: string, options?: ListOptions): Promise<ItemsResponse> {
-    const params = new URLSearchParams({ dataset })
+    const params = new URLSearchParams()
     if (options?.afterId !== undefined) {
       params.set('afterId', String(options.afterId))
     }
@@ -111,7 +111,7 @@ export class HttpStore implements Store {
     if (options?.limit !== undefined) {
       params.set('limit', String(options.limit))
     }
-    return request<ItemsResponse>(`/api/practice/items?${params}`)
+    return request<ItemsResponse>(deckPath(dataset, `/items${queryString(params)}`))
   }
 
   practiceAnswer(
@@ -120,21 +120,9 @@ export class HttpStore implements Store {
     questionType?: QuestionType
   ): Promise<PracticeAnswerResponse> {
     return request<PracticeAnswerResponse>(
-      '/api/practice/answer',
-      jsonRequest('POST', { item_id: itemId, input, question_type: questionType })
+      itemPath(itemId, '/practice-answers'),
+      jsonRequest('POST', { input, question_type: questionType })
     )
-  }
-
-  getSrsConfig(dataset: string): Promise<SrsConfigResponse> {
-    return request<SrsConfigResponse>(stagePath(dataset))
-  }
-
-  saveSrsSteps(dataset: string, steps: SrsStepsSaveRequest): Promise<SrsConfigResponse> {
-    return request<SrsConfigResponse>(stagePath(dataset), jsonRequest('PUT', steps))
-  }
-
-  getSrsStageImpact(dataset: string, stageId: number): Promise<SrsStageImpactResponse> {
-    return request<SrsStageImpactResponse>(`${stagePath(dataset, stageId)}/impact`)
   }
 
   installDeck(deck: InstallDeckRequest): Promise<InstallDeckResponse> {
@@ -142,16 +130,11 @@ export class HttpStore implements Store {
   }
 
   updateDeck(id: string, deck: UpdateDeckRequest): Promise<UpdateDeckResponse> {
-    return request<UpdateDeckResponse>(
-      `/api/decks/${encodeURIComponent(id)}/update`,
-      jsonRequest('POST', deck)
-    )
+    return request<UpdateDeckResponse>(deckPath(id), jsonRequest('PATCH', deck))
   }
 
   async removeDeck(id: string): Promise<void> {
-    await request<{ removed: string }>(`/api/decks/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-    })
+    await request<{ removed: string }>(deckPath(id), { method: 'DELETE' })
   }
 }
 

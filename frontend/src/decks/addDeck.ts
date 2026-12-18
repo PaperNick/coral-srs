@@ -1,10 +1,8 @@
 import {
   askableKinds,
-  DEFAULT_SRS_SEED,
   deckEntry,
   deckIdProblem,
   firstGlyph,
-  formatDuration,
   isValidDeckId,
   slugifyDeckId,
   uniqueDeckId,
@@ -116,7 +114,7 @@ export function startForm(loaded: LoadedDeck, takenIds: Iterable<string>): DeckF
     unit: declared.unit ?? 'cards',
     mode: declared.mode ?? 'srs',
     ask: declaredAsk.length > 0 ? declaredAsk : possible,
-    answer: declared.answer ?? 'type',
+    answer: declared.answer ?? 'check',
     id: uniqueDeckId(wanted, takenIds),
   }
 }
@@ -148,6 +146,7 @@ export function entryOf(form: DeckForm, loaded: LoadedDeck): DatasetConfig {
     description: loaded.declared.description,
     glyph: loaded.declared.glyph ?? firstGlyph(loaded.items),
     version: loaded.declared.version,
+    srs: loaded.declared.srs,
   })
 }
 
@@ -205,12 +204,4 @@ export function describeFound(loaded: Pick<LoadedDeck, 'stats'>): string {
     parts.push(`audio on ${formatItems(stats.withAudio, 'cards')}`)
   }
   return parts.join(', ')
-}
-
-/** "Standard 8 steps, from 1h to 20d. You can change them anytime." */
-export function describeDefaultSteps(): string {
-  const stages = DEFAULT_SRS_SEED.stages
-  const first = stages[0]
-  const last = stages[stages.length - 1]
-  return `Standard ${stages.length} steps, from ${formatDuration(first.interval)} to ${formatDuration(last.interval)}. You can change them anytime.`
 }

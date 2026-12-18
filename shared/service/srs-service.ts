@@ -70,10 +70,12 @@ interface Registry {
   warnings: string[]
 }
 
+/**
+ * `limit` is the most memories to ask (none takes every due memory); `retention` is the learner's
+ * own target for the deck, which wins over the deck file.
+ */
 export interface ReviewStartOptions {
-  /** The most memories to ask; no limit takes every one that is due. */
   limit?: number
-  /** The learner's own retention target for the deck, which wins over the deck file. */
   retention?: number
 }
 

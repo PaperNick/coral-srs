@@ -117,6 +117,8 @@ export interface DatasetStatistics {
  * Persistence port for items, their memories and reviews. Methods are async so callers do not
  * depend on how an adapter executes; installing, updating or removing a deck is all-or-nothing
  * across its items, memories and reviews, and removed cards take both with them.
+ * `listFacets` reads every memory of a deck's words in the given state; `getFacets` reads one
+ * word's memories; `saveFacets` inserts or replaces memories matched on word and kind.
  */
 export interface Storage {
   init(): Promise<void>
@@ -140,11 +142,8 @@ export interface Storage {
   updateInstalledDeck(deck: InstalledDeck, change: DeckChange): Promise<void>
   removeInstalledDeck(id: string): Promise<void>
 
-  /** Every memory of the dataset's words that are in the given state (learning or reef). */
   listFacets(dataset: string, state: SrsState): Promise<StoredFacet[]>
-  /** The memories of one word. */
   getFacets(itemId: number): Promise<StoredFacet[]>
-  /** Insert or replace memories, matched on word and kind. */
   saveFacets(facets: StoredFacet[]): Promise<void>
 
   insertReview(review: NewReview): Promise<void>

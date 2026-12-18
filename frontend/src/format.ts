@@ -73,3 +73,22 @@ const SMALL_NUMBERS = [
 export function spelledCount(count: number): string {
   return SMALL_NUMBERS[count] ?? formatCount(count)
 }
+
+const WAIT_UNITS: ReadonlyArray<readonly [string, number]> = [
+  ['y', 365 * 24 * 60],
+  ['mo', 30 * 24 * 60],
+  ['d', 24 * 60],
+  ['h', 60],
+  ['m', 1],
+]
+
+/**
+ * How long until a memory comes back, as the label under a rating button: "10m", "3d", "2mo".
+ * Rounded to the nearest whole unit from a minute up, in the largest unit that is at least one.
+ */
+export function formatWait(ms: number): string {
+  const minutes = Math.max(1, Math.round(ms / 60_000))
+  const [unit, size] =
+    WAIT_UNITS.find(([, size]) => minutes >= size) ?? WAIT_UNITS[WAIT_UNITS.length - 1]
+  return `${Math.round(minutes / size)}${unit}`
+}

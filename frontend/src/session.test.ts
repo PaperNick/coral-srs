@@ -1,19 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import {
+  answerWord,
   budRow,
-  buildProgress,
   expandSteps,
-  isPassed,
   lessonSegments,
-  recordAnswer,
-  requiredTypes,
+  RETURN_GAP,
+  returnMissed,
   reviewEnding,
-  wordPips,
+  startWords,
   wordSegments,
-  wordState,
 } from './session'
-import type { ItemProgress } from './session'
-import type { Card } from '@shared/types'
+import type { WordState } from './session'
+import type { Card, ReviewCard } from '@shared/types'
 
 function makeCard(overrides: Partial<Card> = {}): Card {
   return {
@@ -65,150 +63,117 @@ describe('expandSteps', () => {
   })
 })
 
-describe('requiredTypes', () => {
-  it('requires both reading and meaning when both exist', () => {
-    expect(requiredTypes(makeCard({ readings: ['han'], meanings: ['Korean'] }))).toEqual([
-      'reading',
-      'meaning',
-    ])
-  })
-
-  it('requires only the side that exists', () => {
-    expect(requiredTypes(makeCard({ readings: ['han'] }))).toEqual(['reading'])
-    expect(requiredTypes(makeCard({ meanings: ['Korean'] }))).toEqual(['meaning'])
-  })
-
-  it('requires a self-grade step when the card has neither', () => {
-    expect(requiredTypes(makeCard())).toEqual(['self-grade'])
-  })
-})
-
-describe('buildProgress', () => {
-  it('creates one entry per item with its required types', () => {
-    const readingOnly = makeCard({ id: 1, readings: ['han'] })
-    const both = makeCard({ id: 2, readings: ['han'], meanings: ['Korean'] })
-
-    const progress = buildProgress(expandSteps([readingOnly, both]))
-
-    expect(progress.size).toBe(2)
-    expect(progress.get(1)?.required).toEqual(new Set(['reading']))
-    expect(progress.get(2)?.required).toEqual(new Set(['reading', 'meaning']))
-  })
-
-  it('starts items unanswered and unfailed', () => {
-    const progress = buildProgress(expandSteps([makeCard({ id: 1, readings: ['han'] })]))
-
-    expect(progress.get(1)).toEqual({
-      required: new Set(['reading']),
-      correct: new Set(),
-      failed: false,
-    })
-  })
-
-  it('ignores duplicate steps for the same item', () => {
-    const card = makeCard({ id: 1, readings: ['han'], meanings: ['Korean'] })
-
-    expect(buildProgress(expandSteps([card])).size).toBe(1)
-  })
-})
-
-function makeProgress(overrides: Partial<ItemProgress> = {}): ItemProgress {
+function makeReviewCard(
+  id: number,
+  question_type: ReviewCard['question_type'] = 'meaning'
+): ReviewCard {
   return {
-    required: new Set(['meaning', 'reading']),
-    correct: new Set(),
-    failed: false,
-    ...overrides,
+    ...makeCard({ id, meanings: ['m'], readings: ['r'] }),
+    question_type,
+    next: { 1: 600_000, 2: 86_400_000, 3: 259_200_000, 4: 864_000_000 },
   }
 }
 
-describe('recordAnswer', () => {
-  it('adds a right answer without touching the original', () => {
-    const before = makeProgress()
-    const after = recordAnswer(before, 'meaning', true)
+describe('startWords and answerWord', () => {
+  it('starts every word in the queue as not asked yet', () => {
+    const words = startWords([makeReviewCard(1), makeReviewCard(2), makeReviewCard(1, 'reading')])
 
-    expect(after.correct).toEqual(new Set(['meaning']))
-    expect(before.correct.size).toBe(0)
+    expect([...words]).toEqual([
+      [1, 'todo'],
+      [2, 'todo'],
+    ])
   })
 
-  it('marks a miss as failed and keeps what was right', () => {
-    const after = recordAnswer(makeProgress({ correct: new Set(['meaning']) }), 'reading', false)
+  it('records a recall or a miss without touching the original', () => {
+    const before = startWords([makeReviewCard(1), makeReviewCard(2)])
+    const after = answerWord(answerWord(before, 1, true), 2, false)
 
-    expect(after.failed).toBe(true)
-    expect(after.correct).toEqual(new Set(['meaning']))
+    expect(after.get(1)).toBe('up')
+    expect(after.get(2)).toBe('miss')
+    expect(before.get(1)).toBe('todo')
+  })
+
+  it('counts a word once, by its first answer', () => {
+    const missed = answerWord(startWords([makeReviewCard(1)]), 1, false)
+
+    expect(answerWord(missed, 1, true).get(1)).toBe('miss')
+    expect(answerWord(answerWord(startWords([makeReviewCard(2)]), 2, true), 2, false).get(2)).toBe(
+      'up'
+    )
   })
 })
 
-describe('isPassed and wordState', () => {
-  it('moves up only when every required question is right', () => {
-    expect(isPassed(makeProgress({ correct: new Set(['meaning']) }))).toBe(false)
-    expect(isPassed(makeProgress({ correct: new Set(['meaning', 'reading']) }))).toBe(true)
+describe('returnMissed', () => {
+  const queue = (count: number) => Array.from({ length: count }, (_, i) => makeReviewCard(i + 1))
+
+  it('puts the missed card back after a few others, never straight away', () => {
+    const cards = queue(10)
+    const next = returnMissed(cards, 2, cards[2])
+
+    expect(next).toHaveLength(11)
+    expect(next[3]).toBe(cards[3])
+    expect(next[2 + 1 + RETURN_GAP]).toBe(cards[2])
   })
 
-  it('never passes after a miss', () => {
-    const progress = makeProgress({ correct: new Set(['meaning', 'reading']), failed: true })
+  it('goes at the end when fewer cards are left than the gap', () => {
+    const cards = queue(4)
+    const next = returnMissed(cards, 2, cards[2])
 
-    expect(isPassed(progress)).toBe(false)
-    expect(wordState(progress)).toBe('miss')
+    expect(next.map(card => card.id)).toEqual([1, 2, 3, 4, 3])
   })
 
-  it('tells untouched, half done and moved up apart', () => {
-    expect(wordState(makeProgress())).toBe('todo')
-    expect(wordState(makeProgress({ correct: new Set(['reading']) }))).toBe('half')
-    expect(wordState(makeProgress({ correct: new Set(['meaning', 'reading']) }))).toBe('up')
+  it('goes at the end when the missed card was the last one', () => {
+    const cards = queue(3)
+
+    expect(returnMissed(cards, 2, cards[2]).map(card => card.id)).toEqual([1, 2, 3, 3])
   })
 
-  it('counts a single-question word as moved up after one right answer', () => {
-    const progress = makeProgress({ required: new Set(['self-grade']) })
+  it('does not change the queue it was given', () => {
+    const cards = queue(5)
+    returnMissed(cards, 0, cards[0])
 
-    expect(wordState(recordAnswer(progress, 'self-grade', true))).toBe('up')
+    expect(cards).toHaveLength(5)
+  })
+
+  it('carries the new previews with the returned card', () => {
+    const cards = queue(8)
+    const fresh = { ...cards[0], next: { 1: 1, 2: 2, 3: 3, 4: 4 } as const }
+
+    expect(returnMissed(cards, 0, fresh)[1 + RETURN_GAP].next).toEqual(fresh.next)
   })
 })
 
 describe('wordSegments', () => {
-  it('sorts moved up, then missed, then half, then untouched', () => {
-    const progress = new Map<number, ItemProgress>([
-      [1, makeProgress()],
-      [2, makeProgress({ correct: new Set(['meaning']) })],
-      [3, makeProgress({ failed: true })],
-      [4, makeProgress({ correct: new Set(['meaning', 'reading']) })],
+  it('sorts recalled, then missed, then not asked yet', () => {
+    const words = new Map<number, WordState>([
+      [1, 'todo'],
+      [2, 'miss'],
+      [3, 'up'],
+      [4, 'todo'],
     ])
 
-    expect(wordSegments(progress, undefined).map(segment => segment.state)).toEqual([
+    expect(wordSegments(words, undefined).map(segment => segment.state)).toEqual([
       'up',
       'miss',
-      'half',
+      'todo',
       'todo',
     ])
   })
 
   it('marks the first segment in the current word state as now', () => {
-    const progress = new Map<number, ItemProgress>([
-      [1, makeProgress()],
-      [2, makeProgress()],
-      [3, makeProgress({ correct: new Set(['meaning', 'reading']) })],
+    const words = new Map<number, WordState>([
+      [1, 'todo'],
+      [2, 'todo'],
+      [3, 'up'],
     ])
 
-    expect(wordSegments(progress, 2).map(segment => segment.now)).toEqual([false, true, false])
+    expect(wordSegments(words, 2).map(segment => segment.now)).toEqual([false, true, false])
   })
 
   it('marks nothing when the current word is unknown', () => {
-    const progress = new Map([[1, makeProgress()]])
-
-    expect(wordSegments(progress, 9).some(segment => segment.now)).toBe(false)
-  })
-})
-
-describe('wordPips', () => {
-  it('shows the current question as now and the other by what is done', () => {
-    const progress = makeProgress({ correct: new Set(['meaning']) })
-
-    expect(wordPips(progress, 'reading')).toEqual({ meaning: 'done', reading: 'now' })
-    expect(wordPips(makeProgress(), 'meaning')).toEqual({ meaning: 'now', reading: 'todo' })
-  })
-
-  it('has no pips for a word asked only one way', () => {
-    expect(wordPips(makeProgress({ required: new Set(['reading']) }), 'reading')).toBeNull()
-    expect(wordPips(undefined, 'reading')).toBeNull()
+    expect(wordSegments(new Map([[1, 'todo' as const]]), 9).some(segment => segment.now)).toBe(
+      false
+    )
   })
 })
 
@@ -246,16 +211,16 @@ describe('lessonSegments', () => {
 })
 
 describe('reviewEnding', () => {
-  it('is perfect when every reviewed word moved up', () => {
+  it('is perfect when every reviewed word got stronger', () => {
     expect(reviewEnding(6, 6)).toBe('perfect')
     expect(reviewEnding(1, 1)).toBe('perfect')
   })
 
-  it('is some when part of the words moved up', () => {
+  it('is some when part of the words got stronger', () => {
     expect(reviewEnding(6, 5)).toBe('some')
   })
 
-  it('is none when no word moved up, including nothing reviewed', () => {
+  it('is none when no word got stronger, including nothing reviewed', () => {
     expect(reviewEnding(6, 0)).toBe('none')
     expect(reviewEnding(0, 0)).toBe('none')
   })
@@ -274,7 +239,7 @@ describe('budRow', () => {
     expect(budRow(470_000, 940_000)).toEqual({ grown: 4, total: 8 })
   })
 
-  it('never fills every bud unless every word moved up, nor none when some did', () => {
+  it('never fills every bud unless every word got stronger, nor none when some did', () => {
     expect(budRow(59, 60)).toEqual({ grown: 7, total: 8 })
     expect(budRow(1, 60)).toEqual({ grown: 1, total: 8 })
   })

@@ -1,18 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { isRecalled, ratingForTyped } from '@shared/domain'
+import type { Rating } from '@shared/fsrs7'
 import { useSessionTimer } from '../hooks/useSessionTimer'
 import { useShortcut } from '../hooks/useShortcut'
 import { SHORTCUTS } from '../shortcuts'
 import { store } from '../store'
 import { formatAccuracy, formatClock } from '../format'
-import {
-  buildProgress,
-  expandSteps,
-  isPassed,
-  recordAnswer,
-  wordPips,
-  wordSegments,
-} from '../session'
-import type { ItemProgress } from '../session'
+import { RATING_LABELS } from '../ratings'
+import { answerWord, returnMissed, startWords, wordSegments } from '../session'
+import type { WordState } from '../session'
 import { shuffle } from '../shuffle'
 import type { SessionMinutes } from '../timer'
 import LoadingView from './LoadingView'
@@ -33,10 +29,11 @@ import {
   UndoButton,
 } from './study'
 import { Button } from './ui'
-import type { AnswerMode, QuestionType, ReviewCard as ReviewCardType } from '@shared/types'
+import type { AnswerMode, ReviewCard as ReviewCardType } from '@shared/types'
 
 /**
- * `reviewLimit` undefined takes every due item; `onMore` offers another review.
+ * `reviewLimit` undefined takes every due memory; `retention` is the learner's own target for the
+ * deck, if they set one; `onMore` offers another review.
  */
 interface ReviewSessionProps {
   dataset: string
@@ -44,18 +41,22 @@ interface ReviewSessionProps {
   answerMode: AnswerMode
   sessionMinutes: SessionMinutes
   reviewLimit: number | undefined
+  retention: number | undefined
   autoplay: boolean
   markCorrect: boolean
   onDone: () => void
   onMore: () => void
 }
 
+/**
+ * Session counters. `grew` counts words whose first answer pushed their next review further away.
+ */
 interface SessionStats {
   answers: number
   correct: number
   notYet: number
   reviewed: Set<number>
-  movedUp: Set<number>
+  grew: Set<number>
   reefWords: Set<number>
 }
 
@@ -65,7 +66,7 @@ function emptyStats(): SessionStats {
     correct: 0,
     notYet: 0,
     reviewed: new Set(),
-    movedUp: new Set(),
+    grew: new Set(),
     reefWords: new Set(),
   }
 }
@@ -74,34 +75,40 @@ function cloneStats(stats: SessionStats): SessionStats {
   return {
     ...stats,
     reviewed: new Set(stats.reviewed),
-    movedUp: new Set(stats.movedUp),
+    grew: new Set(stats.grew),
     reefWords: new Set(stats.reefWords),
   }
 }
 
-/** A grade from Check yourself, held back so Undo can take it back before anything is sent. */
-interface HeldGrade {
-  itemId: number
-  type: QuestionType
-  recalled: boolean
-  schedule: boolean | null
+/** A rating from Check yourself, held back so Undo can take it back before anything is sent. */
+interface HeldRating {
+  card: ReviewCardType
+  rating: Rating
 }
 
 interface UndoPoint {
   label: string
   queue: ReviewCardType[]
   index: number
-  progress: Map<number, ItemProgress>
+  words: Map<number, WordState>
   stats: SessionStats
 }
 
-/** How many items of the deck are due right now: what a review that stopped short left behind. */
-async function dueNow(dataset: string): Promise<number> {
+interface DueCounts {
+  now: number
+  tomorrow: number
+}
+
+const NO_DUE: DueCounts = { now: 0, tomorrow: 0 }
+
+/** The words due now and the words due within a day: what a review that stopped short left behind. */
+async function dueCounts(dataset: string): Promise<DueCounts> {
   try {
     const { datasets } = await store.getDatasets()
-    return datasets.find(deck => deck.id === dataset)?.due ?? 0
+    const deck = datasets.find(entry => entry.id === dataset)
+    return { now: deck?.due ?? 0, tomorrow: deck?.dueTomorrow ?? 0 }
   } catch {
-    return 0
+    return NO_DUE
   }
 }
 
@@ -109,11 +116,11 @@ function reviewSummary(
   stats: SessionStats,
   elapsedMs: number,
   timeUp?: { minutes: SessionMinutes; total: number },
-  moreDue = 0
+  due: DueCounts = NO_DUE
 ): ReviewSummaryData {
   return {
     reviewed: stats.reviewed.size,
-    movedUp: stats.movedUp.size,
+    grew: stats.grew.size,
     right: stats.correct,
     notYet: stats.notYet,
     accuracy: formatAccuracy(stats.correct, stats.answers),
@@ -121,78 +128,105 @@ function reviewSummary(
     // A timed-out session ran the whole timer, whatever the pauses and the finished card added.
     time: formatClock(timeUp ? timeUp.minutes * 60 : elapsedMs / 1000),
     timeUp,
-    moreDue,
+    moreDue: due.now,
+    dueTomorrow: due.tomorrow,
   }
 }
 
-/** Review due items, re-queue misses, then show the review overview. */
+/** Review due memories, bring misses back after a few cards, then show the review overview. */
 export default function ReviewSession({
   dataset,
   language,
   answerMode,
   sessionMinutes,
   reviewLimit,
+  retention,
   autoplay,
   markCorrect,
   onDone,
   onMore,
 }: ReviewSessionProps) {
-  // Read once, so changing the setting mid-review only affects the next one.
+  // Read once, so changing a setting mid-review only affects the next one.
   const [limit] = useState(reviewLimit)
+  const [target] = useState(retention)
   const [queue, setQueue] = useState<ReviewCardType[]>([])
   const [index, setIndex] = useState(0)
   const [loading, setLoading] = useState(true)
   const [finishing, setFinishing] = useState(false)
   const [summary, setSummary] = useState<ReviewSummaryData | null>(null)
   const doneRef = useRef(false)
-  const [progress, setProgress] = useState<Map<number, ItemProgress>>(new Map())
+  const [words, setWords] = useState<Map<number, WordState>>(new Map())
   const reviewCardRef = useRef<ReviewCardHandle>(null)
   const statsRef = useRef<SessionStats>(emptyStats())
   const pendingRef = useRef<Promise<unknown>[]>([])
   const startedAtRef = useRef(0)
   /** The words due when the review started, for "8 of 14 words reviewed". */
   const dueWordsRef = useRef(0)
+  /** Words whose first answer has been sent, so a returned memory does not count twice. */
+  const countedRef = useRef(new Set<number>())
   /** The last answer was a miss, so its card is on its way back and cards are still left. */
   const missedRef = useRef(false)
-  const heldRef = useRef<HeldGrade | null>(null)
+  const heldRef = useRef<HeldRating | null>(null)
   const [undoPoint, setUndoPoint] = useState<UndoPoint | null>(null)
   /** Changes with every Undo, so the card that comes back starts over, already turned. */
   const [returns, setReturns] = useState(0)
   const [returned, setReturned] = useState(false)
 
-  const scheduleNow = useCallback(async (itemId: number, correct: boolean) => {
-    try {
-      const response = await store.reviewSchedule(itemId, correct)
-      if (response.item.reef) {
-        statsRef.current.reefWords.add(itemId)
+  // Send one rating. The answer says whether the word got stronger or joined the reef, and what
+  // each rating would schedule next, which a missed card that comes back needs.
+  const send = useCallback(
+    async (card: ReviewCardType, rating: Rating, input = '') => {
+      try {
+        const response = await store.rate(card.id, {
+          rating,
+          question_type: card.question_type,
+          input,
+          retention: target,
+        })
+        const stats = statsRef.current
+        if (!countedRef.current.has(card.id)) {
+          countedRef.current.add(card.id)
+          if (response.grew) {
+            stats.grew.add(card.id)
+          }
+        }
+        if (response.reef) {
+          stats.reefWords.add(card.id)
+        }
+        if (!isRecalled(rating)) {
+          setQueue(current =>
+            current.map(entry =>
+              entry.id === card.id && entry.question_type === card.question_type
+                ? { ...entry, next: response.next }
+                : entry
+            )
+          )
+        }
+      } catch {
+        // Ignore scheduling errors; the session can still finish.
       }
-    } catch {
-      // Ignore scheduling errors; the session can still finish.
-    }
-  }, [])
+    },
+    [target]
+  )
 
-  // Send the held grade: log it, then schedule. Runs before the next grade, at the end of the
-  // session and when the person leaves, so a grade is only ever sent once it can no longer be undone.
-  // Leaving the page is best effort: a tab close can outrun the request.
+  const schedule = useCallback(
+    (card: ReviewCardType, rating: Rating, input?: string) => {
+      pendingRef.current.push(send(card, rating, input))
+    },
+    [send]
+  )
+
+  // Send the held rating. Runs before the next rating, at the end of the session and when the
+  // person leaves, so a rating is only ever sent once it can no longer be undone. Leaving the page
+  // is best effort: a tab close can outrun the request.
   const sendHeld = useCallback(() => {
     const held = heldRef.current
     if (!held) {
       return
     }
     heldRef.current = null
-    pendingRef.current.push(
-      (async () => {
-        try {
-          await store.reviewAnswer(held.itemId, '', held.type, held.recalled)
-        } catch {
-          // Ignore logging errors; the session can still finish.
-        }
-        if (held.schedule !== null) {
-          await scheduleNow(held.itemId, held.schedule)
-        }
-      })()
-    )
-  }, [scheduleNow])
+    schedule(held.card, held.rating)
+  }, [schedule])
 
   useEffect(() => {
     window.addEventListener('pagehide', sendHeld)
@@ -216,13 +250,13 @@ export default function ReviewSession({
       // Wait for pending schedule calls so reef word counts are accurate.
       await Promise.allSettled(pendingRef.current)
 
-      const moreDue = byTimer ? 0 : await dueNow(dataset)
+      const due = await dueCounts(dataset)
       setSummary(
         reviewSummary(
           statsRef.current,
           Date.now() - startedAtRef.current,
           byTimer ? { minutes: sessionMinutes, total: dueWordsRef.current } : undefined,
-          moreDue
+          { now: byTimer ? 0 : due.now, tomorrow: due.tomorrow }
         )
       )
       setFinishing(false)
@@ -239,12 +273,13 @@ export default function ReviewSession({
     const load = async () => {
       setLoading(true)
       doneRef.current = false
-      setProgress(new Map())
+      setWords(new Map())
+      countedRef.current = new Set()
       statsRef.current = emptyStats()
       pendingRef.current = []
 
       try {
-        const { due } = await store.startReview(dataset, limit)
+        const { due } = await store.startReview(dataset, { limit, retention: target })
         if (cancelled) {
           return
         }
@@ -252,12 +287,12 @@ export default function ReviewSession({
           onDone()
           return
         }
-        const steps = shuffle(expandSteps(due))
-        const words = buildProgress(steps)
-        dueWordsRef.current = words.size
-        setProgress(words)
+        const cards = shuffle(due)
+        const started = startWords(cards)
+        dueWordsRef.current = started.size
+        setWords(started)
         startedAtRef.current = Date.now()
-        setQueue(steps)
+        setQueue(cards)
         setIndex(0)
       } catch {
         if (!cancelled) {
@@ -273,95 +308,68 @@ export default function ReviewSession({
     return () => {
       cancelled = true
     }
-  }, [dataset, onDone, limit])
+  }, [dataset, onDone, limit, target])
 
   const current = queue[index]
 
-  const next = useCallback(() => setIndex(current => current + 1), [])
+  const next = useCallback(() => setIndex(position => position + 1), [])
 
-  const schedule = useCallback(
-    (itemId: number, correct: boolean) => {
-      pendingRef.current.push(scheduleNow(itemId, correct))
-    },
-    [scheduleNow]
-  )
-
-  // Count an answer: the word's progress, the stats, and a miss re-queues the card. Returns the
-  // schedule it leads to (a miss drops the word, a pass moves it up), or null if none yet.
+  // Count an answer: the word, the stats, and a miss brings the card back after a few others.
   const applyAnswer = useCallback(
-    (correct: boolean): boolean | null => {
-      if (!current) {
-        return null
-      }
-      const wordProgress = progress.get(current.id)
-      if (!wordProgress) {
-        return null
-      }
-      const updated = recordAnswer(wordProgress, current.question_type, correct)
-      setProgress(previous => new Map(previous).set(current.id, updated))
-
-      missedRef.current = !correct
+    (card: ReviewCardType, rating: Rating) => {
+      const recalled = isRecalled(rating)
+      setWords(previous => answerWord(previous, card.id, recalled))
+      missedRef.current = !recalled
       const stats = statsRef.current
-      stats.reviewed.add(current.id)
+      stats.reviewed.add(card.id)
       stats.answers += 1
-      if (!correct) {
-        stats.notYet += 1
-        setQueue(q => [...q, current])
-        return false
+      if (recalled) {
+        stats.correct += 1
+        return
       }
-      stats.correct += 1
-      if (isPassed(updated)) {
-        stats.movedUp.add(current.id)
-        return true
-      }
-      return null
+      stats.notYet += 1
+      setQueue(previous => returnMissed(previous, index, card))
     },
-    [current, progress]
+    [index]
   )
 
-  // A typed answer counts when you continue, and is sent at once.
+  // A typed answer counts when you continue, and is sent at once: right is Got it, wrong is Not yet.
   const handleAnswered = useCallback(
     (correct: boolean) => {
       if (!current) {
         return
       }
-      const scheduleOutcome = applyAnswer(correct)
-      if (scheduleOutcome !== null) {
-        schedule(current.id, scheduleOutcome)
-      }
+      const rating = ratingForTyped(correct)
+      applyAnswer(current, rating)
+      schedule(current, rating)
     },
     [applyAnswer, current, schedule]
   )
 
-  // Check yourself: the grade counts at once and the next card follows, but nothing is sent
-  // until the next grade, so Undo can still take it back.
-  const gradeCheck = (recalled: boolean) => {
+  // Check yourself: the rating counts at once and the next card follows, but nothing is sent
+  // until the next rating, so Undo can still take it back.
+  const rateCheck = (rating: Rating) => {
     if (!current) {
       return
     }
     sendHeld()
     const point: UndoPoint = {
-      label: recalled ? 'Got it' : 'Not yet',
+      label: RATING_LABELS[rating],
       queue,
       index,
-      progress,
+      words,
       stats: cloneStats(statsRef.current),
     }
-    const outcome = applyAnswer(recalled)
-    heldRef.current = {
-      itemId: current.id,
-      type: current.question_type,
-      recalled,
-      schedule: outcome,
-    }
+    applyAnswer(current, rating)
+    heldRef.current = { card: current, rating }
     setUndoPoint(point)
     setReturned(false)
     if (timer.up) {
       wrapUp()
       return
     }
-    // On the last card, stay on it instead of auto-finishing, so Undo can still take the grade back.
-    if (!recalled || index + 1 < queue.length) {
+    // On the last card, stay on it instead of auto-finishing, so Undo can still take the rating back.
+    if (!isRecalled(rating) || index + 1 < queue.length) {
       setIndex(index + 1)
     }
   }
@@ -373,7 +381,7 @@ export default function ReviewSession({
     heldRef.current = null
     setQueue(undoPoint.queue)
     setIndex(undoPoint.index)
-    setProgress(undoPoint.progress)
+    setWords(undoPoint.words)
     statsRef.current = undoPoint.stats
     setUndoPoint(null)
     setReturned(true)
@@ -423,7 +431,7 @@ export default function ReviewSession({
   return (
     <SessionColumn>
       <SessionBar
-        segments={wordSegments(progress, current.id)}
+        segments={wordSegments(words, current.id)}
         label="Words this session"
         current={index + 1}
         total={queue.length}
@@ -446,10 +454,10 @@ export default function ReviewSession({
             variant={question.variant}
             prompt={question.prompt}
             language={language}
-            pips={wordPips(progress.get(current.id), current.question_type)}
             autoplay={autoplay && current.question_type === 'reading'}
             startRevealed={returned}
-            onGrade={gradeCheck}
+            next={current.next}
+            onRate={rateCheck}
           />
         ) : (
           <ReviewCard
@@ -457,7 +465,7 @@ export default function ReviewSession({
             key={`${current.id}:${current.question_type}`}
             item={current}
             language={language}
-            pips={wordPips(progress.get(current.id), current.question_type)}
+            pips={null}
             autoplay={autoplay}
             markCorrect={markCorrect}
             onAnswered={handleAnswered}

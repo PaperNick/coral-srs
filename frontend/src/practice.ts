@@ -2,7 +2,7 @@ import { formatAccuracy, formatClock } from './format'
 import { expandSteps } from './session'
 import { shuffle, spreadApart } from './shuffle'
 import type { SessionMinutes } from './timer'
-import type { Card, PracticeFocus, ReviewCard } from '@shared/types'
+import type { Card, PracticeFocus, LessonStep } from '@shared/types'
 
 /**
  * Practice counts: `run` is the current right-in-a-row run, `best` the best one,
@@ -90,16 +90,16 @@ export function practiceSummary(
  * The cards practice asks for some items: a meaning card and a reading card per item, as in a
  * review, then only the ones `focus` wants. A card with nothing to type is always kept.
  */
-export function practiceSteps(items: Card[], focus: PracticeFocus): ReviewCard[] {
+export function practiceSteps(items: Card[], focus: PracticeFocus): LessonStep[] {
   return expandSteps(items).filter(
     step => focus === 'both' || step.question_type === focus || step.question_type === 'self-grade'
   )
 }
 
 /** The cards in a random order where an item's two cards are never next to each other. */
-export function arrangeSteps(steps: ReviewCard[]): ReviewCard[] {
+export function arrangeSteps(steps: LessonStep[]): LessonStep[] {
   return spreadApart(shuffle(steps), (a, b) => a.id === b.id)
 }
 
 /** What makes a card count once in a round: the item and the question. */
-export const stepKey = (step: ReviewCard): string => `${step.id}:${step.question_type}`
+export const stepKey = (step: LessonStep): string => `${step.id}:${step.question_type}`

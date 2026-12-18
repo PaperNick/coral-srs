@@ -32,13 +32,7 @@ const CUSTOM: DatasetConfig = {
   file: 'korean/custom.json',
   mode: 'srs',
   unit: 'words',
-  srs: {
-    stages: [
-      { name: 'Hangul 1', interval: '1h', color: 'ink' },
-      { name: 'Hangul 2', interval: '2h', color: 'sun' },
-    ],
-    labels: { reef: 'Done' },
-  },
+  srs: { reefAfter: '1d', labels: { reef: 'Done' } },
 }
 
 const DECKS: Record<string, DatasetItem[]> = {
@@ -117,62 +111,78 @@ describe('LocalStore', () => {
     })
   })
 
-  it('runs the lesson, review grading, and scheduling flow without HTTP', async () => {
+  it('runs the lesson, review grading, and rating flow without HTTP', async () => {
     storage = newStorage()
     const store = new LocalStore(storage, new MemorySource(), () => NOW)
 
     const lesson = await store.startLesson(SRS.id)
     expect(lesson.items.map(item => item.characters)).toEqual(['가다', '오다'])
 
-    const learned = await store.completeLesson(lesson.items.map(item => item.id))
+    const learned = await store.completeLesson(
+      SRS.id,
+      lesson.items.map(item => item.id)
+    )
     expect(learned.learned).toBe(2)
 
     const review = await store.startReview(SRS.id)
     expect(review.due).toHaveLength(2)
+    const [first] = review.due
+    expect(first.question_type).toBe('meaning')
+    expect(first.next[1]).toBeLessThan(first.next[4])
 
-    const answer = await store.reviewAnswer(review.due[0].id, 'gada', 'reading')
-    expect(answer.correct).toBe(true)
-    expect(answer.expected).toBe('gada')
-    expect(answer.item).toMatchObject({ srs_stage: 0, stage_name: 'Step 1', reef: false })
-
-    const schedule = await store.reviewSchedule(review.due[0].id, true)
-    expect(schedule.item).toMatchObject({
-      srs_stage: 1,
-      stage_name: 'Step 2',
-      reef: false,
+    // A typed answer is graded without writing anything.
+    const graded = await store.practiceAnswer(first.id, 'to go', first.question_type)
+    expect(graded.correct).toBe(true)
+    expect((await store.getDatasets()).datasets.find(deck => deck.id === SRS.id)).toMatchObject({
+      due: 2,
     })
+
+    const rated = await store.rate(first.id, { rating: 3, question_type: first.question_type })
+    expect(rated).toMatchObject({ srs_state: 'learning', reef: false })
+    expect(rated.intervalMs).toBe(first.next[3])
 
     const after = await store.getDatasets()
     expect(after.datasets.find(dataset => dataset.id === SRS.id)).toMatchObject({
       learning: 2,
-      due: 1,
+      due: 2,
     })
   })
 
-  it('uses a custom SRS ladder from the dataset config', async () => {
+  it('takes a word into the reef and brings it back', async () => {
     storage = newStorage()
     const store = new LocalStore(storage, new MemorySource(), () => NOW)
 
     const lesson = await store.startLesson(CUSTOM.id)
-    await store.completeLesson(lesson.items.map(item => item.id))
+    await store.completeLesson(
+      CUSTOM.id,
+      lesson.items.map(item => item.id)
+    )
 
     const review = await store.startReview(CUSTOM.id)
-    const answer = await store.reviewAnswer(review.due[0].id, 'ga', 'reading')
-    expect(answer.item).toMatchObject({ srs_stage: 0, stage_name: 'Hangul 1' })
+    const [word] = review.due
+    // Meaning and reading are separate memories, both due now: one is asked at a time.
+    const first = await store.rate(word.id, { rating: 4, question_type: word.question_type })
+    expect(first.reef).toBe(false)
+    const other = word.question_type === 'meaning' ? 'reading' : 'meaning'
+    const second = await store.rate(word.id, { rating: 4, question_type: other })
+    expect(second).toMatchObject({ srs_state: 'reef', reef: true })
 
-    const advanced = await store.reviewSchedule(review.due[0].id, true)
-    expect(advanced.item).toMatchObject({ srs_stage: 1, stage_name: 'Hangul 2' })
-
-    const reef = await store.reviewSchedule(review.due[0].id, true)
-    expect(reef.item).toMatchObject({ srs_stage: 2, stage_name: 'Done', reef: true })
-
-    const { datasets } = await store.getDatasets()
-    expect(datasets.find(dataset => dataset.id === CUSTOM.id)).toMatchObject({
+    const { words } = await store.getReefWords(CUSTOM.id)
+    expect(words.map(entry => entry.characters)).toEqual(['가'])
+    expect(words[0].memories).toHaveLength(2)
+    expect((await store.getDatasets()).datasets.find(deck => deck.id === CUSTOM.id)).toMatchObject({
       reef: 1,
-      stages: [
-        { stage: 0, name: 'Hangul 1', count: 0, color: 'ink' },
-        { stage: 1, name: 'Hangul 2', count: 0, color: 'sun' },
-      ],
+      learning: 0,
+      due: 0,
+    })
+
+    await store.requeueWord(word.id)
+
+    expect((await store.getReefWords(CUSTOM.id)).words).toEqual([])
+    expect((await store.getDatasets()).datasets.find(deck => deck.id === CUSTOM.id)).toMatchObject({
+      reef: 0,
+      learning: 1,
+      due: 1,
     })
   })
 
@@ -199,9 +209,11 @@ describe('LocalStore', () => {
     const first = new LocalStore(storage, new MemorySource(), () => NOW)
 
     const lesson = await first.startLesson(SRS.id)
-    await first.completeLesson(lesson.items.map(item => item.id))
-    await first.reviewAnswer(lesson.items[0].id, 'gada', 'reading')
-    await first.reviewSchedule(lesson.items[0].id, true)
+    await first.completeLesson(
+      SRS.id,
+      lesson.items.map(item => item.id)
+    )
+    await first.rate(lesson.items[0].id, { rating: 3, question_type: 'meaning' })
     await storage.close()
 
     storage = newStorage(name)
@@ -304,14 +316,17 @@ describe('LocalStore decks added from a link', () => {
     const store = new LocalStore(storage, new MemorySource(), () => NOW)
     await store.installDeck(REQUEST)
     const lesson = await store.startLesson('mandarin')
-    await store.completeLesson(lesson.items.map(item => item.id))
-    await store.reviewAnswer(lesson.items[0].id, 'hello', 'meaning')
+    await store.completeLesson(
+      'mandarin',
+      lesson.items.map(item => item.id)
+    )
+    await store.rate(lesson.items[0].id, { rating: 3, question_type: 'meaning' })
 
     await store.removeDeck('mandarin')
 
     expect((await store.getDatasets()).datasets.map(deck => deck.id)).not.toContain('mandarin')
     expect(await storage.countItems('mandarin')).toBe(0)
-    expect(await storage.getSrsConfig('mandarin')).toBeNull()
+    expect(await storage.getFacets(lesson.items[0].id)).toEqual([])
     expect(await storage.listInstalledDecks()).toEqual([])
     await expect(store.removeDeck('hangul')).rejects.toThrow(/Built-in decks/)
     await expect(store.removeDeck('nope')).rejects.toThrow(/not found/)
@@ -326,7 +341,10 @@ describe('LocalStore decks added from a link', () => {
     const store = new LocalStore(storage, new MemorySource(), () => NOW)
     await store.installDeck(REQUEST)
     const lesson = await store.startLesson('mandarin')
-    await store.completeLesson(lesson.items.map(item => item.id))
+    await store.completeLesson(
+      'mandarin',
+      lesson.items.map(item => item.id)
+    )
     const next: DatasetItem[] = [
       {
         characters: '你好',

@@ -1,7 +1,13 @@
 import { Fragment, useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
-import { DEFAULT_LESSON_SIZE, formatDuration as formatInterval } from '@shared/domain'
+import {
+  DEFAULT_LESSON_SIZE,
+  emptyBands,
+  resolveAnswerMode,
+  resolveSrsSettings,
+} from '@shared/domain'
 import type { AnswerMode, DatasetSummary } from '@shared/types'
+import { ANSWER_MODE_LABELS } from '../answerModes'
 import { formatCount, formatItems } from '../format'
 import { deckGlyph, groupByLanguage, languageGlyph, languageName } from '../lang'
 import { reviewBatch } from '../sessionLength'
@@ -17,10 +23,9 @@ import {
   ReefHero,
   ReviewCell,
   ReviewNote,
-  StepBuckets,
+  ReefWordsDialog,
+  MemoryRow,
 } from './deck'
-import type { BucketSpec } from './deck'
-import { describeInterval, toInterval } from './steps/interval'
 import {
   Button,
   Card,
@@ -28,12 +33,12 @@ import {
   EmptyState,
   IconButton,
   IconDeckSettings,
-  IconEdit,
   IconHidden,
   IconRecall,
   IconLearn,
   IconPractice,
   IconReview,
+  IconType,
   Loading,
   Modal,
   ModalFooter,
@@ -66,7 +71,7 @@ interface DashboardProps {
   onPractice: (id: string) => void
   onLesson: (id: string) => void
   onReview: (id: string) => void
-  onEditStages: (id: string) => void
+  onChanged: () => void
   answerModeOf: (deck: DatasetSummary) => AnswerMode
   sessionMinutes: SessionMinutes
   sessionLimitOf: (deckId: string) => number | undefined
@@ -99,21 +104,6 @@ function greetingPose(due: number, newCount: number): PippyPose {
 
 function reefPercent(dataset: DatasetSummary): number {
   return dataset.total ? Math.round(((dataset.reef ?? 0) / dataset.total) * 100) : 0
-}
-
-function bucketsOf(dataset: DatasetSummary): BucketSpec[] {
-  return (dataset.stages ?? []).map(stage => {
-    if (!stage.interval) {
-      return { id: stage.id, count: stage.count, label: stage.name, color: stage.color }
-    }
-    return {
-      id: stage.id,
-      count: stage.count,
-      label: formatInterval(stage.interval),
-      longLabel: describeInterval(toInterval(stage.interval)),
-      color: stage.color,
-    }
-  })
 }
 
 /** "~3 min" as a guess, or "up to 5 min" when a session timer will end it. */
@@ -204,7 +194,7 @@ interface DeckDetailsProps {
   open: boolean
   onClose: () => void
   onReview: (id: string) => void
-  onEditStages: (id: string) => void
+  onOpenReef: () => void
   reviewLimit: number | undefined
 }
 
@@ -214,7 +204,7 @@ function DeckDetails({
   open,
   onClose,
   onReview,
-  onEditStages,
+  onOpenReef,
   reviewLimit,
 }: DeckDetailsProps) {
   const reef = dataset.reef ?? 0
@@ -252,13 +242,13 @@ function DeckDetails({
       <ModalFooter>
         <Button
           variant="quiet"
-          icon={<IconEdit size={18} />}
+          disabled={reef === 0}
           onClick={() => {
-            onEditStages(dataset.id)
             onClose()
+            onOpenReef()
           }}
         >
-          Review steps
+          Reef words
         </Button>
         <Button variant="primary" onClick={() => onReview(dataset.id)} disabled={due === 0}>
           {due > 0 ? `Review ${formatCount(reviewBatch(due, reviewLimit))}` : 'Nothing due'}
@@ -268,9 +258,16 @@ function DeckDetails({
   )
 }
 
-/** The chip that shows a deck is not answered the default way (typing). */
-function AnswerChip({ mode }: { mode: AnswerMode }) {
-  return mode === 'check' ? <Chip icon={<IconRecall />}>Check yourself</Chip> : null
+/** The chip that shows the person answers a deck differently from the way the deck itself defaults to. */
+function AnswerChip({ mode, deck }: { mode: AnswerMode; deck: DatasetSummary }) {
+  if (mode === resolveAnswerMode(deck.answer)) {
+    return null
+  }
+  return mode === 'check' ? (
+    <Chip icon={<IconRecall />}>{ANSWER_MODE_LABELS.check}</Chip>
+  ) : (
+    <Chip icon={<IconType />}>{ANSWER_MODE_LABELS.type}</Chip>
+  )
 }
 
 function SettingsButton({ onClick }: { onClick: () => void }) {
@@ -283,12 +280,13 @@ function SettingsButton({ onClick }: { onClick: () => void }) {
 
 interface SrsDeckProps extends Pick<
   DashboardProps,
-  'onLesson' | 'onReview' | 'onEditStages' | 'onDeckSettings' | 'sessionMinutes'
+  'onLesson' | 'onReview' | 'onDeckSettings' | 'sessionMinutes'
 > {
   dataset: DatasetSummary
   reviewLimit: number | undefined
   mode: AnswerMode
   onOpenDetails: () => void
+  onOpenReef: () => void
 }
 
 function SrsDeck({
@@ -298,9 +296,9 @@ function SrsDeck({
   reviewLimit,
   onLesson,
   onReview,
-  onEditStages,
   onDeckSettings,
   onOpenDetails,
+  onOpenReef,
 }: SrsDeckProps) {
   return (
     <Card as="article">
@@ -311,7 +309,7 @@ function SrsDeck({
         meta={
           <>
             <Chip tone="hot">Smart review</Chip>
-            <AnswerChip mode={mode} />
+            <AnswerChip mode={mode} deck={dataset} />
             {formatItems(dataset.total, dataset.unit)}
           </>
         }
@@ -334,16 +332,18 @@ function SrsDeck({
         onOpen={onOpenDetails}
       />
       <Gap />
-      <StepBuckets
-        buckets={bucketsOf(dataset)}
+      <MemoryRow
+        memory={dataset.memory ?? emptyBands()}
         reef={dataset.reef ?? 0}
+        reefAfter={resolveSrsSettings(dataset.srs).reefAfter}
         deckName={dataset.name}
-        onEdit={() => onEditStages(dataset.id)}
+        onOpenReef={(dataset.reef ?? 0) > 0 ? onOpenReef : undefined}
       />
     </Card>
   )
 }
 
+/** A practice deck card; `length` is shown only when the deck has its own session length. */
 function PracticeDeck({
   dataset,
   mode,
@@ -354,7 +354,6 @@ function PracticeDeck({
 }: {
   dataset: DatasetSummary
   mode: AnswerMode
-  /** The deck's own session length, shown only when it has one. */
   length: SessionLength | undefined
   compact: boolean
   onPractice: (id: string) => void
@@ -370,7 +369,7 @@ function PracticeDeck({
         meta={
           <>
             <Chip>Practice</Chip>
-            <AnswerChip mode={mode} />
+            <AnswerChip mode={mode} deck={dataset} />
             {length && <Chip>{length.on ? `Round of ${length.amount}` : 'Endless'}</Chip>}
             {formatItems(dataset.total, dataset.unit)}
           </>
@@ -390,7 +389,7 @@ function PracticeDeck({
 
 /**
  * The Shore: decks grouped by language. A smart-review deck leads with the one next
- * action, then its reef progress, then the review-step buckets ending at the reef.
+ * action, then its reef progress, then its memory row ending at the reef.
  * Full numbers live behind the progress tap.
  */
 export default function Dashboard({
@@ -398,7 +397,7 @@ export default function Dashboard({
   onPractice,
   onLesson,
   onReview,
-  onEditStages,
+  onChanged,
   answerModeOf,
   sessionMinutes,
   sessionLimitOf,
@@ -413,6 +412,13 @@ export default function Dashboard({
   const openDetails = (id: string) => {
     setDetailsId(id)
     setDetailsOpen(true)
+  }
+  // The reef list keeps its deck for the same reason.
+  const [reefId, setReefId] = useState<string | null>(null)
+  const [reefOpen, setReefOpen] = useState(false)
+  const openReef = (id: string) => {
+    setReefId(id)
+    setReefOpen(true)
   }
 
   const groups = useMemo(() => groupByLanguage(datasets ?? []), [datasets])
@@ -507,9 +513,9 @@ export default function Dashboard({
             reviewLimit={sessionLimitOf(dataset.id)}
             onLesson={onLesson}
             onReview={onReview}
-            onEditStages={onEditStages}
             onDeckSettings={onDeckSettings}
             onOpenDetails={() => openDetails(dataset.id)}
+            onOpenReef={() => openReef(dataset.id)}
           />
         ))
 
@@ -544,10 +550,16 @@ export default function Dashboard({
           open={detailsOpen}
           onClose={() => setDetailsOpen(false)}
           onReview={onReview}
-          onEditStages={onEditStages}
+          onOpenReef={() => openReef(detailsDataset.id)}
           reviewLimit={sessionLimitOf(detailsDataset.id)}
         />
       )}
+      <ReefWordsDialog
+        deck={datasets.find(dataset => dataset.id === reefId) ?? null}
+        open={reefOpen}
+        onClose={() => setReefOpen(false)}
+        onChanged={onChanged}
+      />
     </Dash>
   )
 }

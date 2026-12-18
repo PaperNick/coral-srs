@@ -1,3 +1,4 @@
+import { isDesiredRetention } from '@shared/domain'
 import type { AnswerMode, PracticeFocus } from '@shared/types'
 import { DEFAULT_SESSION_LENGTH, isSessionLength } from './sessionLength'
 import type { SessionLength } from './sessionLength'
@@ -17,10 +18,13 @@ export interface Prefs {
 
 /**
  * Per-deck overrides: missing `sessionLength` follows Settings, `focus` applies only to practice
- * decks that ask both, and `hidden` removes the deck from the dashboard while keeping progress.
+ * decks that ask both, `retention` is the learner's memory target for a smart-review deck (the
+ * deck file's value applies without it), and `hidden` removes the deck from the dashboard while
+ * keeping progress.
  */
 export interface DeckPrefs {
   answer?: AnswerMode
+  retention?: number
   sessionLength?: SessionLength
   focus?: PracticeFocus
   hidden?: true
@@ -46,7 +50,13 @@ export function readPrefs(storage: Reader = window.localStorage): Prefs {
       global?: { sessionTimer?: unknown; sessionLength?: unknown }
       decks?: Record<
         string,
-        { answer?: unknown; sessionLength?: unknown; focus?: unknown; hidden?: unknown }
+        {
+          answer?: unknown
+          retention?: unknown
+          sessionLength?: unknown
+          focus?: unknown
+          hidden?: unknown
+        }
       >
     } | null
     if (isSessionSetting(read?.global?.sessionTimer)) {
@@ -62,6 +72,9 @@ export function readPrefs(storage: Reader = window.localStorage): Prefs {
       const entry: DeckPrefs = {}
       if (isAnswerMode(deck?.answer)) {
         entry.answer = deck.answer
+      }
+      if (isDesiredRetention(deck?.retention)) {
+        entry.retention = deck.retention
       }
       if (isSessionLength(deck?.sessionLength)) {
         const { on, amount } = deck.sessionLength
@@ -137,6 +150,15 @@ export function withDeckSessionLength(
 /** The session length a deck uses: its own choice, else the one in Settings. */
 export function effectiveSessionLength(prefs: Prefs, deckId: string): SessionLength {
   return chosenSessionLength(prefs, deckId) ?? prefs.global.sessionLength
+}
+
+export function chosenRetention(prefs: Prefs, deckId: string): number | undefined {
+  return prefs.decks[deckId]?.retention
+}
+
+/** The prefs with one deck's retention set; `null` clears it, so the deck file's value applies. */
+export function withDeckRetention(prefs: Prefs, deckId: string, retention: number | null): Prefs {
+  return withDeckPrefs(prefs, deckId, { retention: retention ?? undefined })
 }
 
 export function chosenFocus(prefs: Prefs, deckId: string): PracticeFocus | undefined {

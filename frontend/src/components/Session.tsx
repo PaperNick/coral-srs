@@ -4,7 +4,8 @@ import type { SessionMinutes } from '../timer'
 import type { AnswerMode, SessionMode } from '@shared/types'
 
 /**
- * `reviewLimit` undefined takes every due item; `onMore` offers another review.
+ * `reviewLimit` undefined takes every due item; `retention` is the learner's own memory target
+ * for the deck, if they set one; `onMore` offers another review.
  */
 interface SessionProps {
   mode: SessionMode
@@ -13,6 +14,7 @@ interface SessionProps {
   answerMode: AnswerMode
   sessionMinutes: SessionMinutes
   reviewLimit: number | undefined
+  retention: number | undefined
   autoplayLesson: boolean
   autoplayReview: boolean
   markCorrect: boolean
@@ -29,6 +31,7 @@ export default function Session({
   answerMode,
   sessionMinutes,
   reviewLimit,
+  retention,
   autoplayLesson,
   autoplayReview,
   markCorrect,
@@ -55,6 +58,7 @@ export default function Session({
       answerMode={answerMode}
       sessionMinutes={sessionMinutes}
       reviewLimit={reviewLimit}
+      retention={retention}
       autoplay={autoplayReview}
       markCorrect={markCorrect}
       onDone={onDone}

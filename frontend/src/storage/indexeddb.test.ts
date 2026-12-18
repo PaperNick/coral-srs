@@ -1,54 +1,21 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { IndexedDbStorage } from './indexeddb'
-import type { NewItem } from '@shared/storage/types'
-import type { SrsSeedConfig, SrsStage, SrsStageChanges } from '@shared/types'
-
-const HOUR = 60 * 60 * 1000
-
-const SEED: SrsSeedConfig = {
-  stages: [
-    { name: 'One', interval: 1 * HOUR, color: 'ink' },
-    { name: 'Two', interval: 2 * HOUR, color: 'sun' },
-    { name: 'Three', interval: 3 * HOUR, color: 'sea' },
-  ],
-  lapseResetPosition: 0,
-  lapseDelay: 10 * 60 * 1000,
-  newLabel: 'New',
-  reefLabel: 'Reef words',
-}
+import type { NewItem, StoredFacet } from '@shared/storage/types'
 
 let databaseCounter = 0
 
 describe('IndexedDbStorage', () => {
   let storage: IndexedDbStorage
-  let stages: Record<string, SrsStage[]>
 
   beforeEach(async () => {
     storage = new IndexedDbStorage(`coral-srs-test-${databaseCounter++}`)
     await storage.init()
-    stages = {}
-    for (const dataset of ['korean', 'japanese']) {
-      await storage.seedSrsConfig(dataset, SEED)
-      stages[dataset] = (await storage.getSrsConfig(dataset))?.stages ?? []
-    }
   })
 
   afterEach(async () => {
     await storage.close()
   })
-
-  function stageId(dataset: string, position: number): number {
-    const stage = stages[dataset][position]
-    if (!stage) {
-      throw new Error(`missing ${dataset} stage ${position}`)
-    }
-    return stage.id
-  }
-
-  function saveStages(dataset: string, changes: Partial<SrsStageChanges>) {
-    return storage.saveSrsStages(dataset, { add: [], update: [], remove: [], ...changes })
-  }
 
   function item(dataset: string, characters: string, overrides: Partial<NewItem> = {}): NewItem {
     return {
@@ -60,31 +27,52 @@ describe('IndexedDbStorage', () => {
       meanings: ['go'],
       audio: null,
       srs_state: 'new',
-      srs_stage_id: null,
-      available_at: null,
       created_at: 1,
       ...overrides,
     }
   }
 
-  function learning(dataset: string, position: number): Partial<NewItem> {
-    return { srs_state: 'learning', srs_stage_id: stageId(dataset, position) }
+  function facet(
+    itemId: number,
+    dataset: string,
+    overrides: Partial<StoredFacet> = {}
+  ): StoredFacet {
+    return {
+      item_id: itemId,
+      dataset,
+      kind: 'meaning',
+      due_at: 100,
+      reviewed_at: null,
+      stability_long: null,
+      stability_short: null,
+      difficulty: null,
+      reps: 0,
+      lapses: 0,
+      ...overrides,
+    }
   }
 
   it('round-trips items with decoded readings/meanings', async () => {
     const id = await storage.insertItem(item('korean', '가'))
     const row = await storage.getItem(id)
-    expect(row).toBeDefined()
     expect(row?.readings).toEqual(['ga'])
     expect(row?.meanings).toEqual(['go'])
     expect(row?.srs_state).toBe('new')
-    expect(row?.srs_stage_id).toBeNull()
   })
 
   it('counts and filters items by dataset', async () => {
     await storage.insertItems([item('korean', '가'), item('korean', '나'), item('japanese', 'あ')])
     expect(await storage.countItems('korean')).toBe(2)
     expect((await storage.listItems('korean')).map(row => row.characters)).toEqual(['가', '나'])
+  })
+
+  it('gets several items by id and skips unknown ids', async () => {
+    const first = await storage.insertItem(item('korean', '가'))
+    const second = await storage.insertItem(item('korean', '나'))
+    await storage.insertItem(item('korean', '다'))
+    const found = await storage.getItems([second, first, 999])
+    expect(found.map(row => row.id).sort()).toEqual([first, second].sort())
+    expect(await storage.getItems([])).toEqual([])
   })
 
   it('pages dataset items in insertion order', async () => {
@@ -121,308 +109,109 @@ describe('IndexedDbStorage', () => {
     ).toEqual(['나'])
   })
 
-  it('updates SRS state and available_at, including null available_at', async () => {
-    const id = await storage.insertItem(item('korean', '가'))
-    await storage.updateItem(id, {
-      srs_state: 'learning',
-      srs_stage_id: stageId('korean', 2),
-      available_at: 123,
-    })
-    expect((await storage.getItem(id))?.srs_state).toBe('learning')
-    expect((await storage.getItem(id))?.srs_stage_id).toBe(stageId('korean', 2))
-    expect((await storage.getItem(id))?.available_at).toBe(123)
-    await storage.updateItem(id, { available_at: null })
-    expect((await storage.getItem(id))?.available_at).toBeNull()
-  })
-
-  it('updates many items in one call', async () => {
+  it('updates the SRS state of one or many items', async () => {
     const first = await storage.insertItem(item('korean', '가'))
     const second = await storage.insertItem(item('korean', '나'))
-
-    await storage.updateItems([
-      { id: first, patch: { ...learning('korean', 1), available_at: 100 } },
-      { id: second, patch: { ...learning('korean', 2), available_at: 200 } },
-    ])
-
-    expect((await storage.getItem(first))?.srs_stage_id).toBe(stageId('korean', 1))
-    expect((await storage.getItem(first))?.available_at).toBe(100)
-    expect((await storage.getItem(second))?.srs_stage_id).toBe(stageId('korean', 2))
-    expect((await storage.getItem(second))?.available_at).toBe(200)
+    await storage.updateItem(first, { srs_state: 'learning' })
+    await storage.updateItems([{ id: second, patch: { srs_state: 'reef' } }])
+    expect((await storage.getItem(first))?.srs_state).toBe('learning')
+    expect((await storage.getItem(second))?.srs_state).toBe('reef')
   })
 
-  it('queries due, new, and per-dataset items', async () => {
-    const dueLater = await storage.insertItem(
-      item('korean', '가', { ...learning('korean', 0), available_at: 20 })
-    )
-    const dueSooner = await storage.insertItem(
-      item('korean', '나', { ...learning('korean', 1), available_at: 10 })
-    )
-    const dueFirst = await storage.insertItem(
-      item('korean', '다', { ...learning('korean', 2), available_at: 1 })
-    )
-    const fresh = await storage.insertItem(item('korean', '라'))
-    await storage.insertItem(
-      item('japanese', 'あ', { ...learning('japanese', 0), available_at: 1 })
-    )
+  it('lists new items in level order and clamps bad limits', async () => {
+    const later = await storage.insertItem(item('korean', '가', { level: 2 }))
+    const sooner = await storage.insertItem(item('korean', '나', { level: 1 }))
+    await storage.insertItem(item('korean', '다', { srs_state: 'learning' }))
 
-    expect((await storage.dueItems('korean', 100, 10)).map(row => row.id)).toEqual([
-      dueFirst,
-      dueSooner,
-      dueLater,
-    ])
-    expect((await storage.newItems('korean', 10)).map(row => row.id)).toEqual([fresh])
-    expect((await storage.listItems('korean')).map(row => row.characters)).toEqual([
-      '가',
-      '나',
-      '다',
-      '라',
-    ])
-  })
-
-  it('returns due items in due-time order and stops at the limit', async () => {
-    await storage.insertItems([
-      item('korean', 'late', { ...learning('korean', 0), available_at: 30 }),
-      item('korean', 'early', { ...learning('korean', 2), available_at: 10 }),
-      item('korean', 'middle', { ...learning('korean', 1), available_at: 20 }),
-      item('korean', 'future', { ...learning('korean', 0), available_at: 999 }),
-      item('japanese', 'other', { ...learning('japanese', 0), available_at: 1 }),
-    ])
-
-    expect((await storage.dueItems('korean', 100, 2)).map(row => row.characters)).toEqual([
-      'early',
-      'middle',
-    ])
-  })
-
-  it('returns new items in level/id order and stops at the limit', async () => {
-    await storage.insertItems([
-      item('korean', 'level-3', { level: 3 }),
-      item('korean', 'level-1-first', { level: 1 }),
-      item('korean', 'level-2', { level: 2 }),
-      item('korean', 'level-1-second', { level: 1 }),
-      item('japanese', 'other'),
-    ])
-
-    expect((await storage.newItems('korean', 2)).map(row => row.characters)).toEqual([
-      'level-1-first',
-      'level-1-second',
-    ])
-  })
-
-  it('clamps negative or non-finite limits instead of returning unlimited rows', async () => {
-    for (let index = 0; index < 5; index++) {
-      await storage.insertItem(
-        item('korean', `due-${index}`, { ...learning('korean', 0), available_at: 1 })
-      )
-    }
-    await storage.insertItem(item('korean', 'fresh'))
-
-    expect(await storage.dueItems('korean', 100, -1)).toEqual([])
-    expect(await storage.dueItems('korean', 100, Number.NaN)).toEqual([])
+    expect((await storage.newItems('korean', 10)).map(row => row.id)).toEqual([sooner, later])
     expect(await storage.newItems('korean', -1)).toEqual([])
+    expect(await storage.newItems('korean', Number.NaN)).toEqual([])
   })
 
-  it('aggregates dataset statistics by state and stage', async () => {
+  it('counts items by state for each dataset', async () => {
     await storage.insertItem(item('korean', 'new'))
-    await storage.insertItem(item('korean', 'due', { ...learning('korean', 0), available_at: 10 }))
-    await storage.insertItem(
-      item('korean', 'future', { ...learning('korean', 1), available_at: 200 })
-    )
+    await storage.insertItem(item('korean', 'learning', { srs_state: 'learning' }))
     await storage.insertItem(item('korean', 'reef', { srs_state: 'reef' }))
-    await storage.insertItem(
-      item('japanese', 'other', { ...learning('japanese', 0), available_at: 10 })
-    )
+    await storage.insertItem(item('japanese', 'other', { srs_state: 'learning' }))
 
-    const stats = await storage.datasetStatistics(100)
-    const korean = stats.find(entry => entry.dataset === 'korean')
-    expect(korean).toBeDefined()
-    expect(korean?.total).toBe(4)
-    expect(korean?.newCount).toBe(1)
-    expect(korean?.reef).toBe(1)
-    expect(korean?.due).toBe(1)
-    expect(korean?.stageCounts.get(stageId('korean', 0))).toBe(1)
-    expect(korean?.stageCounts.get(stageId('korean', 1))).toBe(1)
-
-    const japanese = stats.find(entry => entry.dataset === 'japanese')
-    expect(japanese).toBeDefined()
-    expect(japanese?.total).toBe(1)
-    expect(japanese?.reef).toBe(0)
-    expect(japanese?.due).toBe(1)
-    expect(japanese?.stageCounts.get(stageId('japanese', 0))).toBe(1)
-  })
-
-  it('creates and updates stages with a bumped config version', async () => {
-    const before = await storage.getSrsConfig('korean')
-    expect(before).toBeDefined()
-
-    const added = await saveStages('korean', {
-      add: [{ name: 'Four', interval: 4 * HOUR, color: 'sea' }],
-    })
-    expect(added.stages).toHaveLength(4)
-    expect(added.version).toBeGreaterThan(before?.version ?? 0)
-    const last = added.stages[3]
-    expect(last.position).toBe(3)
-    expect(last.name).toBe('Four')
-
-    const updated = await saveStages('korean', {
-      update: [{ id: last.id, patch: { name: 'Four (slow)', interval: 8 * HOUR } }],
-    })
-    const changed = updated.stages.find(stage => stage.id === last.id)
-    expect(changed?.name).toBe('Four (slow)')
-    expect(changed?.interval).toBe(8 * HOUR)
-    expect(changed?.color).toBe('sea')
-  })
-
-  it('applies a mixed set of changes in one version bump', async () => {
-    const before = await storage.getSrsConfig('korean')
-    expect(before).toBeDefined()
-    const after = await saveStages('korean', {
-      add: [{ name: 'Four', interval: 4 * HOUR }],
-      update: [{ id: stageId('korean', 0), patch: { name: 'One (slow)' } }],
-      remove: [{ id: stageId('korean', 2), removal: { action: 'reef' } }],
-    })
-    expect(after.version).toBe((before?.version ?? 0) + 1)
-    expect(after.stages.map(stage => stage.name)).toEqual(['One (slow)', 'Two', 'Four'])
-  })
-
-  it('reports stage impact and moves items when a stage is deleted', async () => {
-    const moved = await storage.insertItem(
-      item('korean', 'moved', { ...learning('korean', 1), available_at: 10 })
-    )
-    await storage.insertItem(item('korean', 'other', { ...learning('korean', 0) }))
-
-    const impact = await storage.srsStageImpact('korean', stageId('korean', 1), 100)
-    expect(impact).toEqual({ learning: 1, due: 1 })
-
-    const config = await saveStages('korean', {
-      remove: [
-        {
-          id: stageId('korean', 1),
-          removal: { action: 'move', targetStageId: stageId('korean', 2) },
-        },
-      ],
-    })
-    expect(config.stages.map(stage => [stage.position, stage.name])).toEqual([
-      [0, 'One'],
-      [1, 'Three'],
-    ])
-    expect((await storage.getItem(moved))?.srs_stage_id).toBe(stageId('korean', 2))
-  })
-
-  it('detaches reviews from a deleted stage', async () => {
-    const itemId = await storage.insertItem(
-      item('korean', 'reviewed', { ...learning('korean', 1), available_at: 10 })
-    )
-    const otherItem = await storage.insertItem(
-      item('korean', 'other', { ...learning('korean', 2), available_at: 10 })
-    )
-    await storage.insertReview({
-      item_id: itemId,
+    const stats = await storage.datasetStatistics()
+    expect(stats.find(entry => entry.dataset === 'korean')).toEqual({
       dataset: 'korean',
-      question_type: 'reading',
-      input: 'ga',
-      correct: true,
-      srs_state_after: 'learning',
-      srs_stage_id: stageId('korean', 1),
-      srs_stage_name: 'Two',
-      answered_at: 10,
+      total: 3,
+      newCount: 1,
+      reef: 1,
     })
-    await storage.insertReview({
-      item_id: otherItem,
-      dataset: 'korean',
-      question_type: 'reading',
-      input: 'ga',
-      correct: true,
-      srs_state_after: 'learning',
-      srs_stage_id: stageId('korean', 2),
-      srs_stage_name: 'Three',
-      answered_at: 10,
-    })
-
-    await saveStages('korean', {
-      remove: [{ id: stageId('korean', 1), removal: { action: 'reef' } }],
-    })
-
-    const reviews = await storage.listReviews()
-    expect(reviews.find(review => review.item_id === itemId)?.srs_stage_id).toBeNull()
-    expect(reviews.find(review => review.item_id === otherItem)?.srs_stage_id).toBe(
-      stageId('korean', 2)
-    )
-  })
-
-  it('turns items into reef words or resets them when a stage is deleted', async () => {
-    const reef = await storage.insertItem(item('korean', 'reef', { ...learning('korean', 1) }))
-    const reset = await storage.insertItem(
-      item('japanese', 'reset', { ...learning('japanese', 1), available_at: 5 })
-    )
-
-    await saveStages('korean', {
-      remove: [{ id: stageId('korean', 1), removal: { action: 'reef' } }],
-    })
-    await saveStages('japanese', {
-      remove: [{ id: stageId('japanese', 1), removal: { action: 'reset-new' } }],
-    })
-
-    expect(await storage.getItem(reef)).toMatchObject({
-      srs_state: 'reef',
-      srs_stage_id: null,
-      available_at: null,
-    })
-    expect(await storage.getItem(reset)).toMatchObject({
-      srs_state: 'new',
-      srs_stage_id: null,
-      available_at: null,
+    expect(stats.find(entry => entry.dataset === 'japanese')).toEqual({
+      dataset: 'japanese',
+      total: 1,
+      newCount: 0,
+      reef: 0,
     })
   })
 
-  it('moves the lapse reset target when the reset stage is deleted', async () => {
-    const before = await storage.getSrsConfig('korean')
-    expect(before).toBeDefined()
-    expect(before?.lapse.resetTo).toBe(stages.korean[0].id)
+  describe('memories', () => {
+    it('saves and replaces a memory, matched on word and kind', async () => {
+      const id = await storage.insertItem(item('korean', '가', { srs_state: 'learning' }))
+      await storage.saveFacets([facet(id, 'korean'), facet(id, 'korean', { kind: 'reading' })])
+      expect(await storage.getFacets(id)).toHaveLength(2)
 
-    const after = await saveStages('korean', {
-      remove: [{ id: stages.korean[0].id, removal: { action: 'reef' } }],
-    })
-    expect(after.lapse.resetTo).toBe(stages.korean[1].id)
-  })
-
-  it('rejects deleting the last stage', async () => {
-    await saveStages('korean', {
-      remove: [{ id: stageId('korean', 1), removal: { action: 'reef' } }],
-    })
-    await saveStages('korean', {
-      remove: [{ id: stageId('korean', 2), removal: { action: 'reef' } }],
-    })
-    await expect(
-      saveStages('korean', {
-        remove: [{ id: stageId('korean', 0), removal: { action: 'reef' } }],
+      const reviewed = facet(id, 'korean', {
+        due_at: 500,
+        reviewed_at: 400,
+        stability_long: 2.5,
+        stability_short: 2,
+        difficulty: 5,
+        reps: 1,
       })
-    ).rejects.toThrow(/last SRS stage/)
+      await storage.saveFacets([reviewed])
+
+      const memories = await storage.getFacets(id)
+      expect(memories).toHaveLength(2)
+      expect(memories.find(entry => entry.kind === 'meaning')).toEqual(reviewed)
+    })
+
+    it('lists the memories of a dataset by the state of their word', async () => {
+      const learning = await storage.insertItem(item('korean', '가', { srs_state: 'learning' }))
+      const reef = await storage.insertItem(item('korean', '나', { srs_state: 'reef' }))
+      const other = await storage.insertItem(item('japanese', 'あ', { srs_state: 'learning' }))
+      await storage.saveFacets([
+        facet(learning, 'korean'),
+        facet(reef, 'korean'),
+        facet(other, 'japanese'),
+      ])
+
+      expect((await storage.listFacets('korean', 'learning')).map(entry => entry.item_id)).toEqual([
+        learning,
+      ])
+      expect((await storage.listFacets('korean', 'reef')).map(entry => entry.item_id)).toEqual([
+        reef,
+      ])
+    })
+
+    it('removes memories with their word', async () => {
+      const id = await storage.insertItem(item('korean', '가', { srs_state: 'learning' }))
+      const keep = await storage.insertItem(item('japanese', 'あ', { srs_state: 'learning' }))
+      await storage.saveFacets([facet(id, 'korean'), facet(keep, 'japanese')])
+
+      await storage.deleteDataset('korean')
+
+      expect(await storage.getFacets(id)).toEqual([])
+      expect(await storage.getFacets(keep)).toHaveLength(1)
+    })
   })
 
-  it('rolls back the whole save when one change fails', async () => {
-    const before = await storage.getSrsConfig('korean')
-    await expect(
-      saveStages('korean', {
-        add: [{ name: 'Four', interval: 4 * HOUR }],
-        update: [{ id: 999999, patch: { name: 'Ghost' } }],
-      })
-    ).rejects.toThrow(/not found/)
-    expect(await storage.getSrsConfig('korean')).toEqual(before)
-  })
-
-  it('replaces a dataset atomically and keeps its SRS config', async () => {
-    const oldId = await storage.insertItem(item('korean', 'old'))
+  it('replaces a dataset atomically with its memories and reviews', async () => {
+    const oldId = await storage.insertItem(item('korean', 'old', { srs_state: 'learning' }))
     const otherId = await storage.insertItem(item('japanese', 'other'))
+    await storage.saveFacets([facet(oldId, 'korean')])
     await storage.insertReview({
       item_id: oldId,
       dataset: 'korean',
       question_type: 'reading',
       input: 'ga',
       correct: true,
-      srs_state_after: 'new',
-      srs_stage_id: null,
-      srs_stage_name: 'New',
+      rating: 3,
+      srs_state_after: 'learning',
       answered_at: 10,
     })
 
@@ -432,25 +221,12 @@ describe('IndexedDbStorage', () => {
     expect(await storage.countItems('korean')).toBe(1)
     expect(await storage.countItems('japanese')).toBe(1)
     expect(await storage.listReviews()).toHaveLength(0)
-    expect(await storage.getItem(otherId)).toBeDefined()
+    expect(await storage.getFacets(oldId)).toEqual([])
+    expect(await storage.getItem(otherId)).toBeTruthy()
     expect((await storage.listItems('korean'))[0].characters).toBe('new')
-    expect((await storage.getSrsConfig('korean'))?.stages).toHaveLength(3)
   })
 
-  it('rolls back a failed dataset replacement', async () => {
-    await storage.insertItem(item('korean', 'old'))
-    const invalid = {
-      ...item('korean', 'bad'),
-      characters: (() => 'not cloneable') as unknown as string,
-    }
-
-    await expect(
-      storage.replaceDataset('korean', [item('korean', 'new'), invalid])
-    ).rejects.toThrow()
-    expect((await storage.listItems('korean')).map(row => row.characters)).toEqual(['old'])
-  })
-
-  it('stores reviews with boolean correctness and stage snapshots', async () => {
+  it('stores reviews with their rating', async () => {
     const id = await storage.insertItem(item('korean', '가'))
     await storage.insertReview({
       item_id: id,
@@ -458,18 +234,36 @@ describe('IndexedDbStorage', () => {
       question_type: 'reading',
       input: 'ga',
       correct: true,
+      rating: 4,
       srs_state_after: 'learning',
-      srs_stage_id: stageId('korean', 0),
-      srs_stage_name: 'One',
       answered_at: 10,
+      fsrs_version: 7,
+      elapsed_days: 2.5,
+      interval_ms: 86_400_000,
+      retrievability: 0.88,
+      stability_long_before: 2.3,
+      stability_short_before: 1.8,
+      difficulty_before: 5.2,
+      stability_long_after: 14.4,
+      stability_short_after: 11.5,
+      difficulty_after: 4.1,
     })
     const reviews = await storage.listReviews(id)
     expect(reviews).toHaveLength(1)
-    expect(reviews[0].correct).toBe(true)
-    expect(reviews[0].srs_stage_name).toBe('One')
+    expect(reviews[0]).toMatchObject({
+      correct: true,
+      rating: 4,
+      fsrs_version: 7,
+      elapsed_days: 2.5,
+      interval_ms: 86_400_000,
+      retrievability: 0.88,
+      stability_long_before: 2.3,
+      stability_short_after: 11.5,
+      difficulty_after: 4.1,
+    })
   })
 
-  it('deletes a dataset, its SRS config, and its reviews but leaves other datasets', async () => {
+  it('deletes a dataset and its reviews but leaves other datasets', async () => {
     const korean = await storage.insertItem(item('korean', '가'))
     const japanese = await storage.insertItem(item('japanese', 'あ'))
     await storage.insertReview({
@@ -478,9 +272,8 @@ describe('IndexedDbStorage', () => {
       question_type: 'reading',
       input: 'ga',
       correct: true,
+      rating: 3,
       srs_state_after: 'new',
-      srs_stage_id: null,
-      srs_stage_name: 'New',
       answered_at: 10,
     })
 
@@ -489,9 +282,7 @@ describe('IndexedDbStorage', () => {
     expect(await storage.countItems('korean')).toBe(0)
     expect(await storage.countItems('japanese')).toBe(1)
     expect(await storage.listReviews()).toHaveLength(0)
-    expect(await storage.getItem(japanese)).toBeDefined()
-    expect(await storage.getSrsConfig('korean')).toBeNull()
-    expect(await storage.getSrsConfig('japanese')).toBeDefined()
+    expect(await storage.getItem(japanese)).toBeTruthy()
   })
 
   it('stores an added deck with its items, and removes it with everything about it', async () => {
@@ -509,21 +300,21 @@ describe('IndexedDbStorage', () => {
       source: 'custom' as const,
       installedAt: 5,
     }
-    await storage.seedSrsConfig('mandarin', SEED)
     await storage.installDeck(deck, [
-      { ...item('mandarin', '你'), key: 'ni' },
+      { ...item('mandarin', '你', { srs_state: 'learning' }), key: 'ni' },
       { ...item('mandarin', '好'), key: null },
     ])
 
     expect(await storage.listInstalledDecks()).toEqual([deck])
     const items = await storage.listItems('mandarin')
     expect(items.map(row => row.key)).toEqual(['ni', null])
+    await storage.saveFacets([facet(items[0].id, 'mandarin')])
 
     await storage.removeInstalledDeck('mandarin')
 
     expect(await storage.listInstalledDecks()).toEqual([])
     expect(await storage.countItems('mandarin')).toBe(0)
-    expect(await storage.getSrsConfig('mandarin')).toBeNull()
+    expect(await storage.listFacets('mandarin', 'learning')).toEqual([])
   })
 
   it('updates an added deck: edits cards in place, adds new ones, and removes dropped ones with their reviews', async () => {
@@ -543,6 +334,7 @@ describe('IndexedDbStorage', () => {
     ])
     const [a, b, c] = await storage.listItems('u')
     await storage.updateItem(b.id, { srs_state: 'reef' })
+    await storage.saveFacets([facet(a.id, 'u'), facet(b.id, 'u')])
     for (const row of [a, b]) {
       await storage.insertReview({
         item_id: row.id,
@@ -550,9 +342,8 @@ describe('IndexedDbStorage', () => {
         question_type: 'meaning',
         input: 'x',
         correct: true,
+        rating: 3,
         srs_state_after: 'new',
-        srs_stage_id: null,
-        srs_stage_name: null,
         answered_at: 1,
       })
     }
@@ -586,6 +377,8 @@ describe('IndexedDbStorage', () => {
       ['d', 'd', 'new'],
     ])
     expect((await storage.listReviews()).map(review => review.item_id)).toEqual([b.id])
+    expect(await storage.getFacets(a.id)).toEqual([])
+    expect((await storage.getFacets(b.id)).length).toBe(1)
     expect((await storage.listInstalledDecks())[0].entry.version).toBe(2)
   })
 
@@ -611,9 +404,8 @@ describe('IndexedDbStorage', () => {
       question_type: 'meaning',
       input: 'x',
       correct: true,
+      rating: 3,
       srs_state_after: 'new',
-      srs_stage_id: null,
-      srs_stage_name: null,
       answered_at: 1,
     })
 

@@ -1,5 +1,6 @@
 import type { AskKind } from '@shared/types'
-import { describeDefaultSteps, languageChoices, UNIT_PRESETS } from '../../decks/addDeck'
+import { ANSWER_MODE_LABELS } from '../../answerModes'
+import { languageChoices, UNIT_PRESETS } from '../../decks/addDeck'
 import type { DeckForm, FormProblems } from '../../decks/addDeck'
 import type { LoadedDeck } from '../../decks/loadDeck'
 import { formatCount } from '../../format'
@@ -7,7 +8,6 @@ import {
   Button,
   ChoiceCard,
   ChoiceList,
-  IconEdit,
   IconMeaning,
   IconPractice,
   IconReading,
@@ -16,7 +16,6 @@ import {
   IconType,
   Input,
   ModalFooter,
-  Notice,
   Overline,
   SegmentedControl,
   Select,
@@ -150,29 +149,21 @@ export function AddDeckStudyStep({
         <Overline>Answer by</Overline>
         <ChoiceList>
           <ChoiceCard
+            selected={form.answer === 'check'}
+            label={ANSWER_MODE_LABELS.check}
+            description="Recall it, show the answer, then rate how it went."
+            icon={<IconRecall />}
+            onClick={() => onUpdate({ answer: 'check' })}
+          />
+          <ChoiceCard
             selected={form.answer === 'type'}
-            label="Type it"
+            label={ANSWER_MODE_LABELS.type}
             description="Type the answer. Small typos are forgiven."
             icon={<IconType />}
             onClick={() => onUpdate({ answer: 'type' })}
           />
-          <ChoiceCard
-            selected={form.answer === 'check'}
-            label="Check yourself"
-            description="Recall it, show the answer, then say how you did."
-            icon={<IconRecall />}
-            onClick={() => onUpdate({ answer: 'check' })}
-          />
         </ChoiceList>
       </Block>
-      {form.mode === 'srs' && (
-        <Block>
-          <Overline>Review steps</Overline>
-          <Notice tone="muted" icon={<IconEdit />}>
-            {describeDefaultSteps()}
-          </Notice>
-        </Block>
-      )}
       <ModalFooter>
         <Button variant="quiet" onClick={onBack}>
           Back

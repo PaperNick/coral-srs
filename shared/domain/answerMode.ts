@@ -1,10 +1,10 @@
 import type { AnswerMode, DatasetConfig } from '../types'
 
-const BOTH: readonly AnswerMode[] = ['check', 'type']
+export const ANSWER_MODES: readonly AnswerMode[] = ['check', 'type']
 
 /** The answer modes a deck offers: what its JSON allows, otherwise both. */
 export function allowedAnswerModes(answer: DatasetConfig['answer']): AnswerMode[] {
-  return answer?.allowed?.length ? answer.allowed : [...BOTH]
+  return answer?.allowed?.length ? answer.allowed : [...ANSWER_MODES]
 }
 
 /**

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { arrangeSteps, practiceSteps } from '../practice'
 import { roundWindow } from '../rounds'
 import { store } from '../store'
-import type { Card, PracticeFocus, ReviewCard } from '@shared/types'
+import type { Card, PracticeFocus, LessonStep } from '@shared/types'
 
 /** Cards fetched per request; also bounds the in-memory queue. */
 const PAGE_SIZE = 200
@@ -14,13 +14,13 @@ const PREFETCH_THRESHOLD = 20
  * `turn` changes with every card shown; `returnTo` restores the card Undo takes back.
  */
 export interface PracticeQueue {
-  current: ReviewCard | null
+  current: LessonStep | null
   roundTotal: number | undefined
   turn: number
   startedAt: number
   advance: () => Promise<boolean>
-  requeue: (card: ReviewCard, offset: number) => void
-  returnTo: (card: ReviewCard, dropRequeued: boolean) => void
+  requeue: (card: LessonStep, offset: number) => void
+  returnTo: (card: LessonStep, dropRequeued: boolean) => void
 }
 
 /**
@@ -44,7 +44,7 @@ export function usePracticeQueue(
   onStop: () => void,
   { roundLimit, deckSize = 0, focus = 'both' }: PracticeQueueOptions = {}
 ): PracticeQueue {
-  const sequenceRef = useRef<ReviewCard[]>([])
+  const sequenceRef = useRef<LessonStep[]>([])
   const positionRef = useRef(0)
   const nextAfterIdRef = useRef<number | undefined>(undefined)
   const hasMoreRef = useRef(true)
@@ -54,7 +54,7 @@ export function usePracticeQueue(
   const turnRef = useRef(0)
   /** Bumped by Undo so an in-flight advance cannot overlay the restored card. */
   const revisionRef = useRef(0)
-  const [shown, setShown] = useState<{ card: ReviewCard; turn: number } | null>(null)
+  const [shown, setShown] = useState<{ card: LessonStep; turn: number } | null>(null)
   const [startedAt, setStartedAt] = useState(0)
   const [roundTotal, setRoundTotal] = useState<number | undefined>()
 
@@ -183,12 +183,12 @@ export function usePracticeQueue(
     return true
   }, [appendPage, loadMore, onStop, roundLimit])
 
-  const requeue = useCallback((card: ReviewCard, offset: number) => {
+  const requeue = useCallback((card: LessonStep, offset: number) => {
     const insertAt = Math.min(positionRef.current + offset, sequenceRef.current.length)
     sequenceRef.current.splice(insertAt, 0, card)
   }, [])
 
-  const returnTo = useCallback((card: ReviewCard, dropRequeued: boolean) => {
+  const returnTo = useCallback((card: LessonStep, dropRequeued: boolean) => {
     revisionRef.current += 1
     const sequence = sequenceRef.current
     if (dropRequeued) {

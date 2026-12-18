@@ -6,7 +6,7 @@ import {
   readItems,
 } from '@shared/domain'
 import type { ItemStats } from '@shared/domain'
-import type { AnswerMode, AskKind, DatasetItem, DatasetMode } from '@shared/types'
+import type { AnswerMode, AskKind, DatasetItem, DatasetMode, DatasetSrsConfig } from '@shared/types'
 
 /** The part of `fetch` used here; easy to fake in tests. */
 export type FetchLike = (url: string) => Promise<Response>
@@ -35,6 +35,7 @@ export interface DeckDeclared {
   mode?: DatasetMode
   ask?: AskKind[]
   answer?: AnswerMode
+  srs?: DatasetSrsConfig
   description?: string
   glyph?: string
   version?: number
@@ -65,6 +66,7 @@ function declaredFrom(entry: Record<string, unknown>): DeckDeclared {
     : []
   const answer = isRaw(entry.answer) ? entry.answer.default : undefined
   const display = isRaw(entry.display) ? entry.display : {}
+  const srs = isRaw(entry.srs) ? ({ ...entry.srs } as DatasetSrsConfig) : undefined
   return {
     id: str(entry.id) ?? null,
     name: str(entry.name),
@@ -73,6 +75,7 @@ function declaredFrom(entry: Record<string, unknown>): DeckDeclared {
     mode: entry.mode === 'srs' || entry.mode === 'practice' ? entry.mode : undefined,
     ask: ask.length > 0 ? ask : undefined,
     answer: answer === 'type' || answer === 'check' ? answer : undefined,
+    ...(srs ? { srs } : {}),
     description: str(entry.description),
     glyph: str(display.glyph),
     version:

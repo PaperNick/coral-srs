@@ -12,16 +12,16 @@ import {
   StudyCard,
 } from './study'
 import type { StudyVariant } from './study'
-import type { ReviewCard } from '@shared/types'
+import type { LessonStep } from '@shared/types'
 
-const STEPS: Record<ReviewCard['question_type'], { variant: StudyVariant; prompt: string }> = {
+const STEPS: Record<LessonStep['question_type'], { variant: StudyVariant; prompt: string }> = {
   meaning: { variant: 'meaning', prompt: 'New word · what it means' },
   reading: { variant: 'reading', prompt: 'New word · how it sounds' },
   'self-grade': { variant: 'recall', prompt: 'New word' },
 }
 
 interface LessonCardProps {
-  item: ReviewCard
+  item: LessonStep
   language: string
   isLast: boolean
   revealed: boolean

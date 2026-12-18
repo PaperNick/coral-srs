@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   addedFromLink,
-  describeDefaultSteps,
   describeFound,
   entryOf,
   formProblems,
@@ -52,23 +51,17 @@ describe('copy for the checked deck', () => {
       )
     ).toBe('meanings, readings, audio on 1 card')
   })
-
-  it('describes the standard review steps', () => {
-    expect(describeDefaultSteps()).toBe(
-      'Standard 8 steps, from 1h to 20d. You can change them anytime.'
-    )
-  })
 })
 
 describe('startForm', () => {
-  it('starts from defaults for a bare list of cards', () => {
+  it('starts from defaults for a bare list of cards, with Check yourself selected', () => {
     expect(startForm(loaded(), ['hiragana'])).toEqual({
       name: 'Mandarin Starter',
       language: 'und',
       unit: 'cards',
       mode: 'srs',
       ask: ['meaning', 'reading'],
-      answer: 'type',
+      answer: 'check',
       id: 'mandarin-starter',
     })
   })
@@ -137,18 +130,26 @@ describe('formProblems', () => {
 
 describe('what is sent to be installed', () => {
   it('builds the entry and the request from the choices and the file', () => {
-    const file = loaded({ id: 'zh-mandarin', description: 'Hello', glyph: '你', version: 2 })
+    const file = loaded({
+      id: 'zh-mandarin',
+      description: 'Hello',
+      glyph: '你',
+      version: 2,
+      srs: { desiredRetention: 0.95, reefAfter: '30d' },
+    })
     const form = startForm(file, [])
 
     const entry = entryOf(form, file)
     expect(entry).toMatchObject({
       id: 'zh-mandarin',
+      schemaVersion: 1,
       file: file.itemsUrl,
       mode: 'srs',
       version: 2,
       description: 'Hello',
       display: { glyph: '你' },
-      srs: { lessonSize: 5 },
+      srs: { lessonSize: 5, desiredRetention: 0.95, reefAfter: '30d' },
+      answer: { default: 'check', allowed: ['type', 'check'] },
     })
     expect(installRequest(form, file)).toMatchObject({
       origin: file.origin,

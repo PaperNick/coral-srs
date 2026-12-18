@@ -8,7 +8,7 @@ import { LessonSummary } from './LessonSummary'
 import type { LessonSummaryData } from './LessonSummary'
 import { SessionBar, SessionColumn, SessionFooter, SessionNote } from './study'
 import { Button, Pippy } from './ui'
-import type { ReviewCard as ReviewCardType } from '@shared/types'
+import type { LessonStep as ReviewCardType } from '@shared/types'
 
 interface LessonSessionProps {
   dataset: string
@@ -35,22 +35,25 @@ export default function LessonSession({
   const doneRef = useRef(false)
   const startedAtRef = useRef(0)
 
-  const finish = useCallback(async (lessonIds: number[], steps: number) => {
-    if (doneRef.current) {
-      return
-    }
-    doneRef.current = true
-    setFinishing(true)
+  const finish = useCallback(
+    async (lessonIds: number[], steps: number) => {
+      if (doneRef.current) {
+        return
+      }
+      doneRef.current = true
+      setFinishing(true)
 
-    let learned = lessonIds.length
-    const result = await store.completeLesson(lessonIds).catch(() => null)
-    if (result) {
-      learned = result.learned
-    }
+      let learned = lessonIds.length
+      const result = await store.completeLesson(dataset, lessonIds).catch(() => null)
+      if (result) {
+        learned = result.learned
+      }
 
-    setSummary({ learned, steps, time: formatClock((Date.now() - startedAtRef.current) / 1000) })
-    setFinishing(false)
-  }, [])
+      setSummary({ learned, steps, time: formatClock((Date.now() - startedAtRef.current) / 1000) })
+      setFinishing(false)
+    },
+    [dataset]
+  )
 
   useEffect(() => {
     let cancelled = false

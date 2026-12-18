@@ -61,6 +61,7 @@ describe('loadDeck', () => {
           mode: 'srs',
           ask: ['meaning', 'reading', 'nonsense'],
           answer: { default: 'check' },
+          srs: { lessonSize: 4, desiredRetention: 0.95, reefAfter: '30d' },
           display: { glyph: '你' },
           version: 3,
           file: 'cards.json',
@@ -80,6 +81,7 @@ describe('loadDeck', () => {
       mode: 'srs',
       ask: ['meaning', 'reading'],
       answer: 'check',
+      srs: { lessonSize: 4, desiredRetention: 0.95, reefAfter: '30d' },
       glyph: '你',
       version: 3,
     })

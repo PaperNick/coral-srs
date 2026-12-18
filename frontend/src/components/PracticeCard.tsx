@@ -2,13 +2,13 @@ import { isCorrect, useCardAnswer } from '../hooks/useCardAnswer'
 import { store } from '../store'
 import { AnswerCard } from './AnswerCard'
 import { QUESTIONS } from './questions'
-import type { ReviewCard } from '@shared/types'
+import type { LessonStep } from '@shared/types'
 
 /**
  * `endsRound` changes the continue button to "Finish round"; `onShown` is the no-score "Show me" path.
  */
 interface PracticeCardProps {
-  item: ReviewCard
+  item: LessonStep
   language: string
   autoplay: boolean
   markCorrect: boolean

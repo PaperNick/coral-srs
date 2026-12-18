@@ -7,7 +7,8 @@ import { QUESTIONS } from './questions'
 import type { ReviewCard as ReviewCardType } from '@shared/types'
 
 /**
- * `pips` shows the word's two questions when it is asked both ways.
+ * `pips` shows the word's two questions when it is asked both ways. A typed answer is graded
+ * without writing anything; the session rates it when you continue.
  */
 interface ReviewCardProps {
   item: ReviewCardType
@@ -30,7 +31,7 @@ const ReviewCard = forwardRef<ReviewCardHandle, ReviewCardProps>(function Review
   ref
 ) {
   const answer = useCardAnswer({
-    check: async input => (await store.reviewAnswer(item.id, input, item.question_type)).correct,
+    check: async input => (await store.practiceAnswer(item.id, input, item.question_type)).correct,
   })
   const { outcome } = answer
   const committedRef = useRef(false)
