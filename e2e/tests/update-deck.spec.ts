@@ -57,7 +57,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 test.afterEach(async ({ page }) => {
-  const response = await page.request.get('/api/datasets')
+  const response = await page.request.get('/api/decks')
   const { datasets } = (await response.json()) as {
     datasets: Array<{ id: string; source: string }>
   }
@@ -69,7 +69,7 @@ test.afterEach(async ({ page }) => {
 const dialog = (page: Page) => page.getByRole('dialog')
 
 async function deck(page: Page) {
-  const response = await page.request.get('/api/datasets')
+  const response = await page.request.get('/api/decks')
   const { datasets } = (await response.json()) as {
     datasets: Array<Record<string, unknown>>
   }
@@ -82,10 +82,12 @@ async function addDeck(page: Page): Promise<void> {
     data: { entry: ENTRY, items: V1, origin: LINK },
   })
   expect(added.status()).toBe(201)
-  const lesson = await page.request.get('/api/lesson/start?dataset=mandarin-starter')
+  const lesson = await page.request.get('/api/decks/mandarin-starter/lessons/next')
   const { items } = (await lesson.json()) as { items: Array<{ id: number; characters: string }> }
   const ids = items.filter(item => ['你好', '再见'].includes(item.characters)).map(item => item.id)
-  const done = await page.request.post('/api/lesson/complete', { data: { item_ids: ids } })
+  const done = await page.request.post('/api/decks/mandarin-starter/lessons', {
+    data: { item_ids: ids },
+  })
   expect(done.ok()).toBe(true)
 }
 
@@ -152,7 +154,7 @@ test('removes the dropped cards, with their progress, only when asked', async ({
   await dialog(page).getByRole('button', { name: 'Update and remove 1' }).click()
 
   await expect(dialog(page).getByText(/1 old card was removed/)).toBeVisible()
-  const cards = await page.request.get('/api/practice/items?dataset=mandarin-starter')
+  const cards = await page.request.get('/api/decks/mandarin-starter/items')
   const { items } = (await cards.json()) as { items: Array<{ characters: string }> }
   expect(items.map(item => item.characters).sort()).toEqual(['你好', '欢迎', '谢谢'].sort())
 })

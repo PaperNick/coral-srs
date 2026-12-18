@@ -76,10 +76,33 @@ async function dismissSummary(page: Page): Promise<void> {
 }
 
 interface DueWord {
+  id: number
   characters: string
   meanings: string[]
   readings: string[]
   audio: string | null
+}
+
+/** What each rating would schedule, as the server sends it with every due memory. */
+const NEXT = { 1: 600_000, 2: 86_400_000, 3: 259_200_000, 4: 864_000_000 }
+
+/**
+ * Review cards the way the server sends them: one per memory. A real review asks one memory per
+ * word; tests that want both of a word's questions ask for them here.
+ */
+function reviewCards(words: DueWord[], kinds: string[] = ['meaning', 'reading']) {
+  return words.flatMap(word => kinds.map(kind => ({ ...word, question_type: kind, next: NEXT })))
+}
+
+/** Answer every review-queue request with these cards instead of what is due. */
+async function serveReview(page: Page, cards: unknown[]): Promise<void> {
+  await page.route(/\/api\/decks\/[^/]+\/review-queue/, route =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ due: cards }),
+    })
+  )
 }
 
 /** What a review card asks, and the answer that is right for it, read from what is on screen. */
@@ -187,7 +210,7 @@ function trackAudio(page: Page, regex: RegExp) {
 async function getHangulReadingsByChar(page: Page): Promise<Record<string, string[]>> {
   const { items } = await getJson<{ items: Array<{ characters: string; readings: string[] }> }>(
     page,
-    '/api/practice/items?dataset=hangul'
+    '/api/decks/hangul/items'
   )
   return Object.fromEntries(items.map(i => [i.characters, i.readings]))
 }
@@ -209,16 +232,13 @@ test('dashboard lists each dataset as its own card', async ({ page }) => {
   await expect(words.getByRole('button', { name: /Learn \d+ new/ })).toBeVisible()
 
   // Deck counts from the API line up with the UI
-  const alpha = await getJson<{ items: { length: number } }>(
-    page,
-    '/api/practice/items?dataset=hangul'
-  )
+  const alpha = await getJson<{ items: { length: number } }>(page, '/api/decks/hangul/items')
   expect(alpha.items.length).toBe(3)
   await expect(hangul.getByTestId('deck-meta')).toContainText('3 characters')
 
   const { datasets } = await getJson<{
     datasets: Array<{ id: string; total: number; mode: string }>
-  }>(page, '/api/datasets')
+  }>(page, '/api/decks')
   expect(datasets.length).toBe(5)
   const wordDeck = datasets.find(d => d.id === 'words')
   expect(wordDeck!.total).toBeGreaterThan(0)
@@ -229,7 +249,7 @@ test('dashboard lists each dataset as its own card', async ({ page }) => {
 })
 
 test('renders a card purely from datasets.json metadata', async ({ page }) => {
-  await page.route('**/api/datasets', route =>
+  await page.route('**/api/decks', route =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -262,16 +282,16 @@ test('renders a card purely from datasets.json metadata', async ({ page }) => {
 
 test("the Learn button follows the deck's own lesson size", async ({ page }) => {
   await page.goto('/')
-  // Steps Demo sets lessonSize 6 (the default is 5) and has six new words.
-  const deck = page.getByRole('article').filter({ hasText: 'Steps Demo' })
+  // Review Demo sets lessonSize 6 (the default is 5) and has six new words.
+  const deck = page.getByRole('article').filter({ hasText: 'Review Demo' })
   await expect(deck.getByRole('button', { name: /Learn 6 new/ })).toBeVisible()
 
-  const lesson = await getJson<{ items: unknown[] }>(page, '/api/lesson/start?dataset=steps-demo')
+  const lesson = await getJson<{ items: unknown[] }>(page, '/api/decks/review-demo/lessons/next')
   expect(lesson.items).toHaveLength(6)
 })
 
 test('tells the person when the deck list skipped or adjusted an entry', async ({ page }) => {
-  await page.route('**/api/datasets', route =>
+  await page.route('**/api/decks', route =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -290,7 +310,7 @@ test('tells the person when the deck list skipped or adjusted an entry', async (
 })
 
 test('shows the empty state when no datasets are configured', async ({ page }) => {
-  await page.route('**/api/datasets', route =>
+  await page.route('**/api/decks', route =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -517,7 +537,7 @@ test('practice: a deck with meanings and readings asks both cards, and Deck sett
   await page.goto('/')
   const { items } = await getJson<{
     items: Array<{ characters: string; meanings: string[]; readings: string[] }>
-  }>(page, '/api/practice/items?dataset=kanji-demo')
+  }>(page, '/api/decks/kanji-demo/items')
   const byChar = Object.fromEntries(items.map(item => [item.characters, item]))
   const kanji = page.getByRole('article').filter({ hasText: 'Kanji Demo' })
   const dialog = page.getByRole('dialog')
@@ -726,7 +746,7 @@ test('word lesson: auto-plays word audio only on the Reading step, not Meaning',
 
   const lesson = await getJson<{ items: Array<{ audio: string | null }> }>(
     page,
-    '/api/lesson/start?dataset=words'
+    '/api/decks/words/lessons/next'
   )
   expect(lesson.items.length).toBeGreaterThan(0)
   if (!lesson.items[0].audio) {
@@ -759,7 +779,7 @@ test('word lesson: pressing "p" plays the word audio after reveal', async ({ pag
   await page.goto('/')
   const lesson = await getJson<{ items: Array<{ audio: string | null }> }>(
     page,
-    '/api/lesson/start?dataset=words'
+    '/api/decks/words/lessons/next'
   )
   expect(lesson.items.length).toBeGreaterThan(0)
   if (!lesson.items[0].audio) {
@@ -780,7 +800,7 @@ test('word lesson walks meaning + reading steps and completes', async ({ page })
   await page.goto('/')
   const lesson = await getJson<{ items: Array<{ meanings: string[] }> }>(
     page,
-    '/api/lesson/start?dataset=words'
+    '/api/decks/words/lessons/next'
   )
   expect(lesson.items.length).toBeGreaterThan(0)
   const expectedSteps = lesson.items.reduce((n, it) => n + (it.meanings.length ? 1 : 0) + 1, 0)
@@ -804,7 +824,7 @@ test('word lesson walks meaning + reading steps and completes', async ({ page })
   await expect(wordsCard(page).getByRole('button', { name: /Learn \d+ new/ })).toBeVisible()
   const { datasets } = await getJson<{
     datasets: Array<{ id: string; learning: number }>
-  }>(page, '/api/datasets')
+  }>(page, '/api/decks')
   const words = datasets.find(d => d.id === 'words')
   expect(words!.learning).toBeGreaterThan(0)
   // the number of lesson steps we walked matches the words we learned
@@ -822,12 +842,13 @@ test('word review: auto-plays word audio only when prompted for Reading, not Mea
   // because the 10-word seed only supports two full lessons in this serial suite).
   await expect(wordsCard(page).getByRole('button', { name: /Review \d+/ })).toBeEnabled()
 
-  // Every due word becomes a Reading step AND a Meaning step. Fetch the due items
-  // so we can look up the correct answer for whatever card we are shown.
-  const { due } = await getJson<{ due: DueWord[] }>(page, '/api/review/start?dataset=words')
+  // Fetch the due words so we can look up the correct answer for whatever card we are shown.
+  const { due } = await getJson<{ due: DueWord[] }>(page, '/api/decks/words/review-queue')
   expect(due.length).toBeGreaterThan(0)
   expect(due.filter(d => d.audio).length).toBeGreaterThanOrEqual(1)
 
+  // A real review asks one memory per word; serve both so a Reading and a Meaning card show up.
+  await serveReview(page, reviewCards(due))
   await wordsCard(page)
     .getByRole('button', { name: /Review \d+/ })
     .click()
@@ -884,7 +905,7 @@ test('word review: grading by meaning/reading, Enter to continue', async ({ page
     .click()
   await completeLesson(page, { dismiss: false })
 
-  const { due } = await getJson<{ due: DueWord[] }>(page, '/api/review/start?dataset=words')
+  const { due } = await getJson<{ due: DueWord[] }>(page, '/api/decks/words/review-queue')
   expect(due.length).toBeGreaterThan(0)
 
   await page.getByRole('button', { name: 'Review them now' }).click()
@@ -927,7 +948,7 @@ test('word review: a miss shows the answer calmly, and "I was right" overrides i
 }) => {
   await page.goto('/')
   await expect(wordsCard(page).getByRole('button', { name: /Review \d+/ })).toBeEnabled()
-  const { due } = await getJson<{ due: DueWord[] }>(page, '/api/review/start?dataset=words')
+  const { due } = await getJson<{ due: DueWord[] }>(page, '/api/decks/words/review-queue')
 
   await wordsCard(page)
     .getByRole('button', { name: /Review \d+/ })
@@ -943,17 +964,17 @@ test('word review: a miss shows the answer calmly, and "I was right" overrides i
   await expect(strip).toContainText('Another layer.')
   await expect(strip.getByRole('button', { name: 'I was right' })).toHaveCount(0)
 
-  // One question right is not a word moved up, so the summary has no buds to show.
+  // The miss was marked right, so the memory is a recall and the word got stronger.
   await page.getByRole('button', { name: 'Finish review' }).click()
-  await expect(page.getByRole('heading', { name: /Anchored/ })).toBeVisible()
-  await expect(page.getByRole('img', { name: /words? moved up a step/ })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: /Every word got stronger/ })).toBeVisible()
+  await expect(page.getByRole('img', { name: '1 of 1 word got stronger' })).toBeVisible()
   await dismissSummary(page)
 })
 
 test('word review: "Show me" reveals the answer without typing', async ({ page }) => {
   await page.goto('/')
   await expect(wordsCard(page).getByRole('button', { name: /Review \d+/ })).toBeEnabled()
-  const { due } = await getJson<{ due: DueWord[] }>(page, '/api/review/start?dataset=words')
+  const { due } = await getJson<{ due: DueWord[] }>(page, '/api/decks/words/review-queue')
 
   await wordsCard(page)
     .getByRole('button', { name: /Review \d+/ })
@@ -975,15 +996,24 @@ test('word review: an item with nothing to type is graded directly, by key or cl
 }) => {
   await page.goto('/')
   await expect(wordsCard(page).getByRole('button', { name: /Review \d+/ })).toBeEnabled()
-  const { due } = await getJson<{ due: DueWord[] }>(page, '/api/review/start?dataset=words')
+  const { due } = await getJson<{ due: DueWord[] }>(page, '/api/decks/words/review-queue')
 
   // The same word with no meanings or readings: nothing to type, so it is a recall card.
   const bare = { ...due[0], meanings: [], readings: [] }
-  await page.route(/\/api\/review\/start/, route =>
+  await serveReview(page, reviewCards([bare], ['self-grade']))
+  // The server has no such card, so answer the rating as it would for one.
+  await page.route(new RegExp(`/api/items/${bare.id}/reviews$`), route =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ due: [bare] }),
+      body: JSON.stringify({
+        srs_state: 'learning',
+        reef: false,
+        intervalMs: NEXT[3],
+        dueAt: Date.now() + NEXT[3],
+        grew: true,
+        next: NEXT,
+      }),
     })
   )
   await wordsCard(page)
@@ -994,59 +1024,53 @@ test('word review: an item with nothing to type is graded directly, by key or cl
   await expect(page.getByText('Do you know it?')).toBeVisible()
   await expect(page.getByRole('textbox')).toHaveCount(0)
 
-  // Got it counts at once. The only card stays on screen so the grade can still be undone.
-  await page.keyboard.press('2')
+  // Got it (3) counts at once. The only card stays on screen so the rating can still be undone.
+  await page.keyboard.press('3')
   await expect(page.getByRole('button', { name: /^Got it/ })).toHaveAttribute(
     'aria-pressed',
     'true'
   )
   await expect(page.getByRole('button', { name: 'Undo Got it' })).toBeEnabled()
-  await expect(page.getByRole('heading', { name: /Every word moved up/ })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: /Every word got stronger/ })).toHaveCount(0)
 
   await page.keyboard.press('z')
   await expect(page.getByRole('button', { name: /^Got it/ })).toBeEnabled()
   await expect(page.getByRole('button', { name: 'Undo' })).toBeHidden()
 
-  await page.keyboard.press('2')
+  await page.keyboard.press('3')
   await page.getByRole('button', { name: 'Finish review' }).click()
-  await expect(page.getByRole('heading', { name: /Every word moved up/ })).toBeVisible()
-  await expect(page.getByRole('img', { name: '1 of 1 word moved up a step' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /Every word got stronger/ })).toBeVisible()
+  await expect(page.getByRole('img', { name: '1 of 1 word got stronger' })).toBeVisible()
   await dismissSummary(page)
 })
 
-test('word review: advances stage only when reading and meaning are both correct', async ({
+test('word review: each memory of a word is scheduled on its own, and the word waits once both are right', async ({
   page,
 }) => {
   await page.goto('/')
 
   await expect(wordsCard(page).getByRole('button', { name: /Review \d+/ })).toBeEnabled()
 
-  const stageCount = async (stage: number): Promise<number> => {
-    const { datasets } = await getJson<{
-      datasets: Array<{ id: string; stages: Array<{ stage: number; count: number }> }>
-    }>(page, '/api/stats')
-    return datasets.find(d => d.id === 'words')!.stages.find(s => s.stage === stage)!.count
+  const dueWords = async (): Promise<number> => {
+    const { datasets } = await getJson<{ datasets: Array<{ id: string; due: number }> }>(
+      page,
+      '/api/decks'
+    )
+    return datasets.find(d => d.id === 'words')!.due
   }
-  const stage1Before = await stageCount(1)
+  const dueBefore = await dueWords()
 
-  // Pin the review to a single due item so the stage change is deterministic.
-  const { due } = await getJson<{ due: DueWord[] }>(page, '/api/review/start?dataset=words')
+  // Pin the review to a single word and serve both of its memories (a real review asks one at a time).
+  const { due } = await getJson<{ due: DueWord[] }>(page, '/api/decks/words/review-queue')
   const target = due[0]
   expect(target).toBeTruthy()
-
-  await page.route(/\/api\/review\/start/, route =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ due: [target] }),
-    })
-  )
+  await serveReview(page, reviewCards([target]))
 
   await wordsCard(page)
     .getByRole('button', { name: /Review \d+/ })
     .click()
 
-  // The queue is this one item's reading + meaning cards (shuffled). Answer both.
+  // The queue is this word's reading and meaning memories (shuffled). Answer both.
   const answered = new Set<string>()
   for (let index = 0; index < 2; index++) {
     const { asksReading, answer } = await currentReviewQuestion(page, [target])
@@ -1058,55 +1082,43 @@ test('word review: advances stage only when reading and meaning are both correct
   expect(answered.has('reading')).toBe(true)
   expect(answered.has('meaning')).toBe(true)
 
-  // The session finishes automatically; wait for the stage-1 count to bump.
-  await expect.poll(() => stageCount(1), { timeout: 5_000 }).toBe(stage1Before + 1)
+  // Both memories are scheduled ahead, so the word is no longer due.
+  await expect.poll(dueWords, { timeout: 5_000 }).toBe(dueBefore - 1)
 
-  // Both questions right: a bud grew, and the only action returns to the dashboard.
-  await expect(page.getByRole('heading', { name: /Every word moved up/ })).toBeVisible()
-  await expect(page.getByRole('img', { name: '1 of 1 word moved up a step' })).toBeVisible()
+  // Both right: the word got stronger, and the only action returns to the dashboard.
+  await expect(page.getByRole('heading', { name: /Every word got stronger/ })).toBeVisible()
+  await expect(page.getByRole('img', { name: '1 of 1 word got stronger' })).toBeVisible()
   await expect(page.getByText('Words reviewed')).toBeVisible()
   await dismissSummary(page)
   await expect(page.getByRole('button', { name: /go to the shore/i })).toBeVisible()
 })
 
-test('word review: when only some words moved up, the summary says the reef grew', async ({
+test('word review: when only some words got stronger, the summary says the reef grew', async ({
   page,
 }) => {
   await page.goto('/')
   await expect(wordsCard(page).getByRole('button', { name: /Review \d+/ })).toBeEnabled()
-  const { due } = await getJson<{ due: DueWord[] }>(page, '/api/review/start?dataset=words')
+  const { due } = await getJson<{ due: DueWord[] }>(page, '/api/decks/words/review-queue')
   expect(due.length).toBeGreaterThanOrEqual(2)
   const [good, missed] = due
 
-  await page.route(/\/api\/review\/start/, route =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ due: [good, missed] }),
-    })
-  )
+  await serveReview(page, reviewCards([good, missed], ['meaning']))
   await wordsCard(page)
     .getByRole('button', { name: /Review \d+/ })
     .click()
 
-  // Answer the first word right on both cards and miss the second once.
-  let goodDone = 0
-  let missedOnce = false
-  for (let card = 0; card < 6 && (goodDone < 2 || !missedOnce); card++) {
+  // Answer the first word right and miss the second.
+  for (let card = 0; card < 2; card++) {
     const { word, answer } = await currentReviewQuestion(page, [good, missed])
     const isGood = word.characters === good.characters
     await answerReviewCard(page, isGood ? answer : 'zzzzzz')
-    if (isGood) {
-      goodDone++
-    } else {
-      missedOnce = true
-    }
     await page.keyboard.press('Enter')
   }
 
+  // The missed memory comes back at the end; finish with it still waiting.
   await page.getByRole('button', { name: 'Finish review' }).click()
   await expect(page.getByRole('heading', { name: /Your reef grew/ })).toBeVisible()
-  await expect(page.getByRole('img', { name: '1 of 2 words moved up a step' })).toBeVisible()
+  await expect(page.getByRole('img', { name: '1 of 2 words got stronger' })).toBeVisible()
   await dismissSummary(page)
 })
 
@@ -1191,7 +1203,7 @@ test('deck settings: pick Check yourself for one deck; its card says so and it i
   // The dialog is named after the view it shows, so find it without a name.
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('button', { name: /^How you answer/ })).toContainText('Type it')
-  await expect(dialog.getByRole('button', { name: /^Review steps/ })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: /^Memory/ })).toContainText('Balanced')
 
   await dialog.getByRole('button', { name: /^How you answer/ }).click()
   await expect(dialog.getByRole('button', { name: /Type it/ })).toHaveAttribute(
@@ -1230,35 +1242,29 @@ test('deck settings: pick Check yourself for one deck; its card says so and it i
   await expect(wordsCard(page)).not.toContainText('Check yourself')
 })
 
-test('check yourself review: show the answer, then grade; the grade is sent only once it is final', async ({
+test('check yourself review: show the answer, then rate; the rating is sent only once it is final', async ({
   page,
 }) => {
-  // The fixture deck with fresh words, so this needs no lesson first and leaves nothing behind.
-  resetDeck('steps-demo')
-  await startChecking(page, 'steps-demo')
+  // The fixture deck with fresh words, so this needs no lesson through the UI and leaves nothing behind.
+  resetDeck('review-demo')
+  await startChecking(page, 'review-demo')
   await page.goto('/')
 
-  // Two of its new words stand in as due ones.
-  const { items } = await getJson<{ items: DueWord[] }>(
-    page,
-    '/api/lesson/start?dataset=steps-demo'
-  )
-  const [first, second] = items
-  await page.route(/\/api\/review\/start/, route =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ due: [first, second] }),
-    })
-  )
-  const sent: Array<{ question_type: string; recalled?: boolean }> = []
+  // Learn two of its words through the API, so they are due and a rating has something to schedule.
+  const { items } = await getJson<{ items: DueWord[] }>(page, '/api/decks/review-demo/lessons/next')
+  const learned = await page.request.post('/api/decks/review-demo/lessons', {
+    data: { item_ids: items.slice(0, 2).map(item => item.id) },
+  })
+  expect(learned.ok()).toBeTruthy()
+
+  const sent: Array<{ question_type: string; rating?: number }> = []
   page.on('request', request => {
-    if (request.method() === 'POST' && request.url().includes('/api/review/answer')) {
+    if (request.method() === 'POST' && /\/api\/items\/\d+\/reviews$/.test(request.url())) {
       sent.push(request.postDataJSON())
     }
   })
 
-  await page.goto('/#/review/steps-demo')
+  await page.goto('/#/review/review-demo')
   await expect(page.getByTestId('study-word').first()).toBeVisible()
   await expect(page.getByRole('textbox')).toHaveCount(0)
 
@@ -1268,11 +1274,17 @@ test('check yourself review: show the answer, then grade; the grade is sent only
   await expect(page.getByRole('button', { name: /^Got it/ })).toBeHidden()
   await page.keyboard.press('Enter')
 
-  // Back: the answer, with the grade buttons.
+  // Back: the answer, with four ratings that each say when the word comes back.
   await expect(page.getByRole('status')).toContainText('Here it is')
+  await expect(page.getByText('Next review in')).toBeVisible()
+  for (const name of ['Not yet', 'Hard', 'Got it', 'Easy']) {
+    await expect(
+      page.getByRole('button', { name: new RegExp(`^${name}, next review in `) })
+    ).toBeVisible()
+  }
   await page.getByRole('button', { name: /^Got it/ }).click()
 
-  // The grade counted (next card, Undo offered), but nothing has been sent yet.
+  // The rating counted (next card, Undo offered), but nothing has been sent yet.
   await expect(page.getByRole('button', { name: 'Undo Got it' })).toBeEnabled()
   await page.waitForTimeout(300)
   expect(sent).toHaveLength(0)
@@ -1284,22 +1296,22 @@ test('check yourself review: show the answer, then grade; the grade is sent only
   await page.waitForTimeout(300)
   expect(sent).toHaveLength(0)
 
-  // Grade it for real, then grade the next card: now the first grade is final and goes out.
-  await page.keyboard.press('2')
+  // Rate it for real (4 is Easy), then rate the next card: now the first rating is final and goes out.
+  await page.keyboard.press('4')
   await expect(page.getByRole('button', { name: 'Show answer' })).toBeVisible()
   await page.keyboard.press('Space')
   await expect(page.getByRole('status')).toContainText('Here it is')
   await page.keyboard.press('1')
   await expect.poll(() => sent.length).toBe(1)
-  expect(sent[0]).toMatchObject({ recalled: true })
+  expect(sent[0]).toMatchObject({ rating: 4 })
 
-  // Finishing sends the last (held) grade too, then the summary opens.
+  // Finishing sends the last (held) rating too, then the summary opens.
   await page.getByRole('button', { name: 'Finish review' }).click()
   await expect.poll(() => sent.length).toBe(2)
-  expect(sent[1]).toMatchObject({ recalled: false })
-  await expect(page.getByRole('heading', { name: /Anchored|reef grew|moved up/ })).toBeVisible()
+  expect(sent[1]).toMatchObject({ rating: 1 })
+  await expect(page.getByRole('heading', { name: /Anchored|reef grew|got stronger/ })).toBeVisible()
 
-  resetDeck('steps-demo')
+  resetDeck('review-demo')
 })
 
 test('check yourself practice: Show answer, grade, and Undo gives the tally back', async ({
@@ -1388,7 +1400,7 @@ test('settings: session length limits the Review button and what a review asks f
 }) => {
   await startFromDefaults(page)
   // Make the Korean Words deck look like it has many words due.
-  await page.route('**/api/datasets', async route => {
+  await page.route('**/api/decks', async route => {
     const response = await route.fetch()
     const body = await response.json()
     for (const deck of body.datasets) {
@@ -1404,7 +1416,7 @@ test('settings: session length limits the Review button and what a review asks f
   await expect(wordsCard(page)).toContainText('50 of 120 due. The rest are next.')
 
   // A review asks the server for that many.
-  const requested = page.waitForRequest(/\/api\/review\/start/)
+  const requested = page.waitForRequest(/\/api\/decks\/[^/]+\/review-queue/)
   await review.click()
   expect((await requested).url()).toContain('limit=50')
   // Leave the review by Back, so the dashboard is fresh without a second navigation.
@@ -1438,7 +1450,7 @@ test('settings: session length limits the Review button and what a review asks f
   await page.keyboard.press('Escape')
   await expect(wordsCard(page).getByRole('button', { name: /^Review/ })).toContainText('Review 120')
   await expect(wordsCard(page)).not.toContainText('of 120 due')
-  const all = page.waitForRequest(/\/api\/review\/start/)
+  const all = page.waitForRequest(/\/api\/decks\/[^/]+\/review-queue/)
   await wordsCard(page)
     .getByRole('button', { name: /^Review/ })
     .click()
@@ -1458,30 +1470,21 @@ test('settings: session length limits the Review button and what a review asks f
 test('review: when more cards are due the summary says so, and Keep going starts the next', async ({
   page,
 }) => {
-  resetDeck('steps-demo')
+  resetDeck('review-demo')
   await page.goto('/')
-  const { items } = await getJson<{ items: DueWord[] }>(
-    page,
-    '/api/lesson/start?dataset=steps-demo'
-  )
-  await page.route(/\/api\/review\/start/, route =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ due: items.slice(0, 3) }),
-    })
-  )
-  await page.route('**/api/datasets', async route => {
+  const { items } = await getJson<{ items: DueWord[] }>(page, '/api/decks/review-demo/lessons/next')
+  await serveReview(page, reviewCards(items.slice(0, 3), ['meaning']))
+  await page.route('**/api/decks', async route => {
     const response = await route.fetch()
     const body = await response.json()
     for (const deck of body.datasets) {
-      if (deck.id === 'steps-demo') {
+      if (deck.id === 'review-demo') {
         deck.due = 7
       }
     }
     await route.fulfill({ response, json: body })
   })
-  await page.goto('/#/review/steps-demo')
+  await page.goto('/#/review/review-demo')
   await page.getByRole('button', { name: 'Show me' }).click()
   await page.getByRole('button', { name: 'Continue' }).click()
   await page.getByRole('button', { name: 'Finish review' }).click()
@@ -1489,14 +1492,14 @@ test('review: when more cards are due the summary says so, and Keep going starts
   await expect(page.getByText('1 reviewed. 7 more are due, ready when you are.')).toBeVisible()
   await page.getByRole('button', { name: 'Keep going' }).click()
   await expect(page.getByRole('button', { name: 'Finish review' })).toBeVisible()
-  resetDeck('steps-demo')
+  resetDeck('review-demo')
 })
 
 test('deck settings: a deck follows the session length in Settings until it gets its own', async ({
   page,
 }) => {
   await startFromDefaults(page)
-  await page.route('**/api/datasets', async route => {
+  await page.route('**/api/decks', async route => {
     const response = await route.fetch()
     const body = await response.json()
     for (const deck of body.datasets) {
@@ -1560,7 +1563,7 @@ test('settings: the session timer is chosen globally, saved, and the Review butt
   page,
 }) => {
   // Make the Korean Words deck look like it has words due, so its Review button shows.
-  await page.route('**/api/datasets', async route => {
+  await page.route('**/api/decks', async route => {
     const response = await route.fetch()
     const body = await response.json()
     for (const deck of body.datasets) {
@@ -1625,22 +1628,13 @@ test('settings: the session timer is chosen globally, saved, and the Review butt
 test('timed review: the clock runs, pauses and hides the card, and time up ends it after this card', async ({
   page,
 }) => {
-  resetDeck('steps-demo')
+  resetDeck('review-demo')
   await startTimed(page, 5)
   await page.clock.install()
   await page.goto('/')
-  const { items } = await getJson<{ items: DueWord[] }>(
-    page,
-    '/api/lesson/start?dataset=steps-demo'
-  )
-  await page.route(/\/api\/review\/start/, route =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ due: items.slice(0, 3) }),
-    })
-  )
-  await page.goto('/#/review/steps-demo')
+  const { items } = await getJson<{ items: DueWord[] }>(page, '/api/decks/review-demo/lessons/next')
+  await serveReview(page, reviewCards(items.slice(0, 3), ['meaning']))
+  await page.goto('/#/review/review-demo')
 
   // The pill sits next to the count and counts down.
   const pill = page.getByRole('button', { name: /^Time left/ })
@@ -1684,7 +1678,7 @@ test('timed review: the clock runs, pauses and hides the card, and time up ends 
   // Another block of the same length starts over with a fresh clock.
   await page.getByRole('button', { name: 'Keep going' }).click()
   await expect(page.getByRole('button', { name: /^Time left (5:00|4:59)/ })).toBeVisible()
-  resetDeck('steps-demo')
+  resetDeck('review-demo')
 })
 
 test('timed practice: the clock is part of the tally, and time up ends it after this card', async ({

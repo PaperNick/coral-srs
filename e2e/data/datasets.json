@@ -1,82 +1,93 @@
 [
   {
     "id": "hangul",
+    "schemaVersion": 1,
     "name": "Hangul Alphabet",
     "language": "ko",
     "file": "hangul.json",
     "mode": "practice",
     "unit": "characters",
     "description": "Learn to read the Korean Hangul alphabet.",
-    "ask": ["reading"]
+    "ask": ["reading"],
+    "answer": {
+      "default": "type",
+      "allowed": ["check", "type"]
+    }
   },
   {
     "id": "words",
+    "schemaVersion": 1,
     "name": "Korean Words",
     "language": "ko",
     "file": "words.json",
     "mode": "srs",
     "unit": "words",
-    "description": "The most common Korean words, reviewed on a schedule that grows with you."
+    "description": "The most common Korean words, reviewed on a schedule that grows with you.",
+    "srs": {
+      "lessonSize": 5,
+      "desiredRetention": 0.9,
+      "reefAfter": "60d",
+      "labels": {
+        "new": "New",
+        "reef": "Reef words"
+      }
+    },
+    "answer": {
+      "default": "type",
+      "allowed": ["check", "type"]
+    }
   },
   {
     "id": "hangul-seen",
+    "schemaVersion": 1,
     "name": "Hangul - Seen",
     "language": "ko",
     "file": "hangul-seen.json",
     "mode": "practice",
     "unit": "characters",
     "description": "Cards that only need to be seen, with nothing to type.",
-    "ask": ["reading"]
+    "ask": ["reading"],
+    "answer": {
+      "default": "type",
+      "allowed": ["check", "type"]
+    }
   },
   {
-    "id": "steps-demo",
-    "name": "Steps Demo",
+    "id": "review-demo",
+    "schemaVersion": 1,
+    "name": "Review Demo",
     "language": "ko",
-    "file": "steps-demo.json",
+    "file": "review-demo.json",
     "mode": "srs",
     "unit": "words",
     "version": 1,
-    "description": "Six words for the review steps tests, which reset this deck after each test.",
+    "description": "Six words for the review tests, which reset this deck after each test.",
     "srs": {
       "lessonSize": 6,
-      "stages": [
-        {
-          "name": "Step 1",
-          "interval": "1h",
-          "color": "ink"
-        },
-        {
-          "name": "Step 2",
-          "interval": "4h",
-          "color": "ink"
-        },
-        {
-          "name": "Step 3",
-          "interval": "8h",
-          "color": "sun"
-        },
-        {
-          "name": "Step 4",
-          "interval": "1d"
-        }
-      ],
-      "lapse": {
-        "resetTo": 0,
-        "delay": "10m"
-      },
+      "desiredRetention": 0.9,
+      "reefAfter": "1m",
       "labels": {
         "new": "New",
         "reef": "Reef words"
       }
+    },
+    "answer": {
+      "default": "type",
+      "allowed": ["check", "type"]
     }
   },
   {
     "id": "kanji-demo",
+    "schemaVersion": 1,
     "name": "Kanji Demo",
     "language": "ja",
     "file": "kanji-demo.json",
     "mode": "practice",
     "unit": "characters",
-    "description": "Four characters with a meaning and a reading, for the what-to-practice tests."
+    "description": "Four characters with a meaning and a reading, for the what-to-practice tests.",
+    "answer": {
+      "default": "type",
+      "allowed": ["check", "type"]
+    }
   }
 ]

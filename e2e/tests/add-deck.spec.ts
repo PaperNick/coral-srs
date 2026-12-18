@@ -48,7 +48,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 test.afterEach(async ({ page }) => {
-  const response = await page.request.get('/api/datasets')
+  const response = await page.request.get('/api/decks')
   const { datasets } = (await response.json()) as {
     datasets: Array<{ id: string; source: string }>
   }
@@ -76,7 +76,7 @@ const deckSwitch = (page: Page, name: string) =>
   page.getByRole('switch', { name: `Show ${name} on your home screen` })
 
 async function apiDecks(page: Page) {
-  const response = await page.request.get('/api/datasets')
+  const response = await page.request.get('/api/decks')
   return ((await response.json()) as { datasets: Array<Record<string, unknown>> }).datasets
 }
 
@@ -104,11 +104,21 @@ test('adds a deck from a bare list of cards, step by step', async ({ page }) => 
     'aria-pressed',
     'true'
   )
+  // Check yourself is listed first and preselected; the wizard says nothing about scheduling.
+  await expect(dialog(page).getByRole('button', { name: /^Check yourself/ })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  await expect(dialog(page).getByRole('button', { name: /^Type it/ })).toHaveAttribute(
+    'aria-pressed',
+    'false'
+  )
   await dialog(page).getByLabel('Language').selectOption({ label: 'Chinese' })
   await dialog(page).getByRole('radio', { name: 'Words' }).click()
   await dialog(page).getByRole('button', { name: 'Next' }).click()
 
   await expect(dialog(page).getByRole('heading', { name: 'Ready to add' })).toBeVisible()
+  await expect(dialog(page).getByText(/answer by checking yourself/)).toBeVisible()
   await expect(dialog(page).getByText('mandarin-starter', { exact: true })).toBeVisible()
   await expect(dialog(page).getByText(/3 words · asks meaning and reading/)).toBeVisible()
   await expect(
