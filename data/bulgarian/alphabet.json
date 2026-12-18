@@ -1,0 +1,242 @@
+[
+  {
+    "type": "character",
+    "key": "А",
+    "characters": "А",
+    "readings": ["a"],
+    "level": 1,
+    "audio": "/static/audio/bulgarian/alphabet/a.mp3"
+  },
+  {
+    "type": "character",
+    "key": "Е",
+    "characters": "Е",
+    "readings": ["e"],
+    "level": 1,
+    "audio": "/static/audio/bulgarian/alphabet/e.mp3"
+  },
+  {
+    "type": "character",
+    "key": "И",
+    "characters": "И",
+    "readings": ["i"],
+    "level": 1,
+    "audio": "/static/audio/bulgarian/alphabet/i.mp3"
+  },
+  {
+    "type": "character",
+    "key": "О",
+    "characters": "О",
+    "readings": ["o"],
+    "level": 1,
+    "audio": "/static/audio/bulgarian/alphabet/o.mp3"
+  },
+  {
+    "type": "character",
+    "key": "У",
+    "characters": "У",
+    "readings": ["u"],
+    "level": 1,
+    "audio": "/static/audio/bulgarian/alphabet/u.mp3"
+  },
+  {
+    "type": "character",
+    "key": "Ъ",
+    "characters": "Ъ",
+    "readings": ["u", "er golyam", "er goljam"],
+    "level": 1,
+    "audio": "/static/audio/bulgarian/alphabet/er-golyam.mp3"
+  },
+  {
+    "type": "character",
+    "key": "Ю",
+    "characters": "Ю",
+    "readings": ["yu"],
+    "level": 1,
+    "audio": "/static/audio/bulgarian/alphabet/yu.mp3"
+  },
+  {
+    "type": "character",
+    "key": "Я",
+    "characters": "Я",
+    "readings": ["ya"],
+    "level": 1,
+    "audio": "/static/audio/bulgarian/alphabet/ya.mp3"
+  },
+  {
+    "type": "character",
+    "key": "Б",
+    "characters": "Б",
+    "readings": ["b"],
+    "level": 2,
+    "audio": "/static/audio/bulgarian/alphabet/b.mp3"
+  },
+  {
+    "type": "character",
+    "key": "В",
+    "characters": "В",
+    "readings": ["v"],
+    "level": 2,
+    "audio": "/static/audio/bulgarian/alphabet/v.mp3"
+  },
+  {
+    "type": "character",
+    "key": "Г",
+    "characters": "Г",
+    "readings": ["g"],
+    "level": 2,
+    "audio": "/static/audio/bulgarian/alphabet/g.mp3"
+  },
+  {
+    "type": "character",
+    "key": "Д",
+    "characters": "Д",
+    "readings": ["d"],
+    "level": 2,
+    "audio": "/static/audio/bulgarian/alphabet/d.mp3"
+  },
+  {
+    "type": "character",
+    "key": "Ж",
+    "characters": "Ж",
+    "readings": ["zh"],
+    "level": 2,
+    "audio": "/static/audio/bulgarian/alphabet/zh.mp3"
+  },
+  {
+    "type": "character",
+    "key": "З",
+    "characters": "З",
+    "readings": ["z"],
+    "level": 2,
+    "audio": "/static/audio/bulgarian/alphabet/z.mp3"
+  },
+  {
+    "type": "character",
+    "key": "Й",
+    "characters": "Й",
+    "readings": ["y", "i kratko", "ee kratko"],
+    "level": 2,
+    "audio": "/static/audio/bulgarian/alphabet/y.mp3"
+  },
+  {
+    "type": "character",
+    "key": "К",
+    "characters": "К",
+    "readings": ["k"],
+    "level": 2,
+    "audio": "/static/audio/bulgarian/alphabet/k.mp3"
+  },
+  {
+    "type": "character",
+    "key": "Л",
+    "characters": "Л",
+    "readings": ["l"],
+    "level": 2,
+    "audio": "/static/audio/bulgarian/alphabet/l.mp3"
+  },
+  {
+    "type": "character",
+    "key": "М",
+    "characters": "М",
+    "readings": ["m"],
+    "level": 2,
+    "audio": "/static/audio/bulgarian/alphabet/m.mp3"
+  },
+  {
+    "type": "character",
+    "key": "Н",
+    "characters": "Н",
+    "readings": ["n"],
+    "level": 2,
+    "audio": "/static/audio/bulgarian/alphabet/n.mp3"
+  },
+  {
+    "type": "character",
+    "key": "П",
+    "characters": "П",
+    "readings": ["p"],
+    "level": 2,
+    "audio": "/static/audio/bulgarian/alphabet/p.mp3"
+  },
+  {
+    "type": "character",
+    "key": "Р",
+    "characters": "Р",
+    "readings": ["r"],
+    "level": 2,
+    "audio": "/static/audio/bulgarian/alphabet/r.mp3"
+  },
+  {
+    "type": "character",
+    "key": "С",
+    "characters": "С",
+    "readings": ["s"],
+    "level": 2,
+    "audio": "/static/audio/bulgarian/alphabet/s.mp3"
+  },
+  {
+    "type": "character",
+    "key": "Т",
+    "characters": "Т",
+    "readings": ["t"],
+    "level": 2,
+    "audio": "/static/audio/bulgarian/alphabet/t.mp3"
+  },
+  {
+    "type": "character",
+    "key": "Ф",
+    "characters": "Ф",
+    "readings": ["f"],
+    "level": 2,
+    "audio": "/static/audio/bulgarian/alphabet/f.mp3"
+  },
+  {
+    "type": "character",
+    "key": "Х",
+    "characters": "Х",
+    "readings": ["h"],
+    "level": 2,
+    "audio": "/static/audio/bulgarian/alphabet/h.mp3"
+  },
+  {
+    "type": "character",
+    "key": "Ц",
+    "characters": "Ц",
+    "readings": ["ts"],
+    "level": 3,
+    "audio": "/static/audio/bulgarian/alphabet/ts.mp3"
+  },
+  {
+    "type": "character",
+    "key": "Ч",
+    "characters": "Ч",
+    "readings": ["ch"],
+    "level": 3,
+    "audio": "/static/audio/bulgarian/alphabet/ch.mp3"
+  },
+  {
+    "type": "character",
+    "key": "Ш",
+    "characters": "Ш",
+    "readings": ["sh"],
+    "level": 3,
+    "audio": "/static/audio/bulgarian/alphabet/sh.mp3"
+  },
+  {
+    "type": "character",
+    "key": "Щ",
+    "characters": "Щ",
+    "readings": ["sht"],
+    "level": 3,
+    "audio": "/static/audio/bulgarian/alphabet/sht.mp3"
+  },
+  {
+    "type": "character",
+    "key": "Ь",
+    "characters": "Ь",
+    "readings": ["y", "er malak", "er maluk"],
+    "level": 3,
+    "audio": "/static/audio/bulgarian/alphabet/er-malak.mp3"
+  }
+]

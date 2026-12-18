@@ -1,0 +1,49 @@
+[
+  {
+    "id": "coral-bulgarian-alphabet",
+    "schemaVersion": 1,
+    "name": "Bulgarian Alphabet",
+    "language": "bg",
+    "file": "bulgarian/alphabet.json",
+    "mode": "practice",
+    "unit": "characters",
+    "version": 1,
+    "description": "Learn to read the Bulgarian Cyrillic alphabet.",
+    "display": {
+      "glyph": "А"
+    },
+    "answer": {
+      "default": "check",
+      "allowed": ["check", "type"]
+    },
+    "ask": ["reading"]
+  },
+  {
+    "id": "coral-bulgarian-2000-core",
+    "schemaVersion": 1,
+    "name": "Bulgarian Words",
+    "language": "bg",
+    "file": "bulgarian/coral-bulgarian-2000-core.json",
+    "mode": "srs",
+    "unit": "words",
+    "version": 2,
+    "description": "The 2,000 most common Bulgarian words, reviewed on a schedule that grows with you.",
+    "display": {
+      "glyph": "Д"
+    },
+    "answer": {
+      "default": "check",
+      "allowed": ["check", "type"]
+    },
+    "ask": ["meaning", "reading"],
+    "srs": {
+      "lessonSize": 5,
+      "desiredRetention": 0.9,
+      "reefAfter": "60d",
+      "labels": {
+        "new": "New",
+        "reef": "Reef words"
+      }
+    }
+  }
+]
