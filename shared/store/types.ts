@@ -7,38 +7,39 @@ import type {
   LessonCompleteResponse,
   PracticeAnswerResponse,
   QuestionType,
-  ReviewAnswerResponse,
-  ReviewScheduleResponse,
+  RateRequest,
+  RateResponse,
+  ReefResponse,
   ReviewStartResponse,
-  SrsConfigResponse,
-  SrsStageImpactResponse,
-  SrsStepsSaveRequest,
   UpdateDeckRequest,
   UpdateDeckResponse,
 } from '../types'
 
+/** What a review asks: at most `limit` memories, scheduled to the learner's own `retention`. */
+export interface ReviewOptions {
+  limit?: number
+  retention?: number
+}
+
 /**
  * The contract the UI depends on: server mode uses `HttpStore` (REST), web mode uses `LocalStore`
- * (SrsService + IndexedDB). `startReview` takes the oldest due cards up to `limit`;
- * `practiceAnswer` grades the reading unless told otherwise; `installDeck` rejects taken ids or
+ * (SrsService + IndexedDB). `startReview` takes the oldest due memories up to `limit`, with the
+ * learner's own `retention` for the deck if they set one; `rate` schedules one memory of a word;
+ * `practiceAnswer` grades the reading unless told otherwise, and writes nothing; `installDeck` rejects taken ids or
  * links; `updateDeck` applies a newer copy of an added deck, keeping progress on the cards that
  * stay; `removeDeck` deletes an added deck with its progress and never a built-in.
  */
 export interface Store {
   getDatasets(): Promise<DatasetsResponse>
-  getStats(): Promise<DatasetsResponse>
 
   startLesson(dataset: string): Promise<ItemsResponse>
-  completeLesson(itemIds: number[]): Promise<LessonCompleteResponse>
+  completeLesson(dataset: string, itemIds: number[]): Promise<LessonCompleteResponse>
 
-  startReview(dataset: string, limit?: number): Promise<ReviewStartResponse>
-  reviewAnswer(
-    itemId: number,
-    input: string,
-    questionType: QuestionType,
-    recalled?: boolean
-  ): Promise<ReviewAnswerResponse>
-  reviewSchedule(itemId: number, correct: boolean): Promise<ReviewScheduleResponse>
+  startReview(dataset: string, options?: ReviewOptions): Promise<ReviewStartResponse>
+  rate(itemId: number, request: RateRequest): Promise<RateResponse>
+
+  getReefWords(dataset: string): Promise<ReefResponse>
+  requeueWord(itemId: number): Promise<void>
 
   getPracticeItems(dataset: string, options?: ListOptions): Promise<ItemsResponse>
   practiceAnswer(
@@ -46,10 +47,6 @@ export interface Store {
     input: string,
     questionType?: QuestionType
   ): Promise<PracticeAnswerResponse>
-
-  getSrsConfig(dataset: string): Promise<SrsConfigResponse>
-  saveSrsSteps(dataset: string, request: SrsStepsSaveRequest): Promise<SrsConfigResponse>
-  getSrsStageImpact(dataset: string, stageId: number): Promise<SrsStageImpactResponse>
 
   installDeck(request: InstallDeckRequest): Promise<InstallDeckResponse>
   updateDeck(id: string, request: UpdateDeckRequest): Promise<UpdateDeckResponse>

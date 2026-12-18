@@ -1,39 +1,28 @@
-import type {
-  DatasetSrsConfig,
-  ResolvedSrsConfig,
-  ScheduleResult,
-  SrsSeedConfig,
-  SrsSeedStage,
-  SrsStage,
-  SrsStageColor,
-  SrsStageConfig,
-  SrsState,
-} from '../types'
+import type { DatasetSrsConfig, SrsSettings } from '../types'
+import {
+  DEFAULT_DESIRED_RETENTION,
+  MAX_DESIRED_RETENTION,
+  MIN_DESIRED_RETENTION,
+} from '../fsrs7/constants'
+import { DEFAULT_PARAMETERS } from '../fsrs7/defaultParameters'
+import { parameterProblems } from '../fsrs7/parameters'
 
 const MINUTE = 60 * 1000
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
 const WEEK = 7 * DAY
 
-const DEFAULT_STAGES: readonly SrsSeedStage[] = Object.freeze([
-  { name: 'Step 1', interval: 1 * HOUR, color: 'ink' },
-  { name: 'Step 2', interval: 4 * HOUR, color: 'ink' },
-  { name: 'Step 3', interval: 8 * HOUR, color: 'ink' },
-  { name: 'Step 4', interval: 1 * DAY, color: 'ink' },
-  { name: 'Step 5', interval: 2 * DAY, color: 'sun' },
-  { name: 'Step 6', interval: 5 * DAY, color: 'sun' },
-  { name: 'Step 7', interval: 10 * DAY, color: 'sea' },
-  { name: 'Step 8', interval: 20 * DAY, color: 'foam' },
-])
+/** New words per lesson when a deck does not say. */
+export const DEFAULT_LESSON_SIZE = 5
+export const MAX_LESSON_SIZE = 20
 
-/** Seed used when a dataset omits `srs` or declares no stages. */
-export const DEFAULT_SRS_SEED: SrsSeedConfig = Object.freeze({
-  stages: DEFAULT_STAGES,
-  lapseResetPosition: 0,
-  lapseDelay: 10 * MINUTE,
-  newLabel: 'New',
-  reefLabel: 'Reef words',
-})
+/**
+ * From this interval on, a memory counts as mature. Anki calls a card mature at 21 days, so 60
+ * keeps a word in the queue well past that while a new learner still gets a reef within months.
+ */
+export const DEFAULT_REEF_AFTER = 60 * DAY
+
+export const DEFAULT_LABELS = Object.freeze({ new: 'New', reef: 'Reef words' })
 
 type DurationUnit = 'ms' | 's' | 'm' | 'h' | 'd' | 'w'
 
@@ -57,29 +46,17 @@ const FORMAT_UNITS: ReadonlyArray<readonly [DurationUnit, number]> = [
   ['ms', 1],
 ]
 
-/** Colors a stage may use; also the order shown in the stage editor. */
-export const SRS_STAGE_COLORS: readonly SrsStageColor[] = [
-  'ink',
-  'sea',
-  'foam',
-  'sun',
-  'coral',
-  'clay',
-]
-
-const STAGE_COLORS: ReadonlySet<string> = new Set(SRS_STAGE_COLORS)
-
-/** Parse a duration such as "10m", "4h", "1d" into milliseconds. */
+/** Parse a duration such as "10m", "4h", "60d" into milliseconds. */
 export function parseDuration(value: unknown): number {
   const match = typeof value === 'string' ? DURATION_PATTERN.exec(value.trim()) : null
   if (!match) {
-    throw new Error(`Invalid SRS interval '${String(value)}'. Use e.g. 60m, 4h, 1d or 20d.`)
+    throw new Error(`Invalid duration '${String(value)}'. Use e.g. 60m, 4h, 1d or 60d.`)
   }
   const amount = Number(match[1])
   const unit = DURATION_UNITS[match[2].toLowerCase() as DurationUnit]
   const duration = amount * unit
   if (!Number.isFinite(duration) || duration <= 0) {
-    throw new Error(`SRS interval '${value}' must be greater than zero.`)
+    throw new Error(`Duration '${value}' must be greater than zero.`)
   }
   return Math.round(duration)
 }
@@ -94,163 +71,57 @@ export function formatDuration(value: number): string {
   return `${value}ms`
 }
 
-/** Keep only predefined dashboard colors; ignore unknown values from JSON. */
-export function parseSrsColor(value: unknown): SrsStageColor | undefined {
-  return typeof value === 'string' && STAGE_COLORS.has(value) ? (value as SrsStageColor) : undefined
-}
-
-/** Resolve one declared stage, filling in a safe name and validated color. */
-function resolveSeedStage(stage: SrsStageConfig, index: number): SrsSeedStage {
-  const name = typeof stage?.name === 'string' ? stage.name.trim() : ''
-  return {
-    name: name || `Stage ${index + 1}`,
-    interval: parseDuration(stage?.interval),
-    color: parseSrsColor(stage?.color),
-  }
-}
+/** Whether a retention target is one FSRS-7 accepts. */
+export const isDesiredRetention = (value: unknown): value is number =>
+  typeof value === 'number' &&
+  Number.isFinite(value) &&
+  value >= MIN_DESIRED_RETENTION &&
+  value <= MAX_DESIRED_RETENTION
 
 /** Trim a label, falling back when the value is absent or blank. */
 function resolveLabel(value: unknown, fallback: string): string {
   return typeof value === 'string' && value.trim() ? value.trim() : fallback
 }
 
-/** Resolve a dataset's optional SRS seed config, falling back to the built-in ladder. */
-export function resolveSeedConfig(config?: DatasetSrsConfig): SrsSeedConfig {
-  if (!config || !Array.isArray(config.stages) || config.stages.length === 0) {
-    return DEFAULT_SRS_SEED
+function resolveReefAfter(value: unknown): number {
+  if (value === undefined) {
+    return DEFAULT_REEF_AFTER
   }
-
-  const stages = config.stages.map(resolveSeedStage)
-  const resetPosition = config.lapse?.resetTo ?? DEFAULT_SRS_SEED.lapseResetPosition
-  if (!Number.isInteger(resetPosition) || resetPosition < 0 || resetPosition >= stages.length) {
-    throw new Error(
-      `SRS lapse.resetTo must be between 0 and ${stages.length - 1}, got ${resetPosition}`
-    )
-  }
-
-  return {
-    stages,
-    lapseResetPosition: resetPosition,
-    lapseDelay: parseDuration(config.lapse?.delay ?? '10m'),
-    newLabel: resolveLabel(config.labels?.new, DEFAULT_SRS_SEED.newLabel),
-    reefLabel: resolveLabel(config.labels?.reef, DEFAULT_SRS_SEED.reefLabel),
+  try {
+    return parseDuration(value)
+  } catch {
+    return DEFAULT_REEF_AFTER
   }
 }
 
-/** Runtime fallback for items that are not attached to a dataset. */
-export function defaultSrsConfig(dataset = ''): ResolvedSrsConfig {
-  return {
-    dataset,
-    stages: DEFAULT_STAGES.map((stage, index) => ({
-      id: -(index + 1),
-      position: index,
-      ...stage,
-    })),
-    lapse: {
-      resetTo: -(DEFAULT_SRS_SEED.lapseResetPosition + 1),
-      delay: DEFAULT_SRS_SEED.lapseDelay,
-    },
-    labels: {
-      new: DEFAULT_SRS_SEED.newLabel,
-      reef: DEFAULT_SRS_SEED.reefLabel,
-    },
-    version: 0,
-  }
+function resolveLessonSize(value: unknown): number {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0
+    ? Math.min(value, MAX_LESSON_SIZE)
+    : DEFAULT_LESSON_SIZE
 }
 
-/** Find a stage by its stable id, ignoring null ids from new/reef items. */
-function findStage(config: ResolvedSrsConfig, stageId: number | null): SrsStage | undefined {
-  return stageId === null ? undefined : config.stages.find(stage => stage.id === stageId)
-}
-
-/** Human-readable name for an item's current SRS state. */
-export function stageName(
-  config: ResolvedSrsConfig,
-  state: SrsState,
-  stageId: number | null
-): string {
-  if (state === 'new') {
-    return config.labels.new
+function resolveParameters(value: unknown): readonly number[] {
+  if (!Array.isArray(value) || parameterProblems(value as number[]).length > 0) {
+    return DEFAULT_PARAMETERS
   }
-  if (state === 'reef') {
-    return config.labels.reef
-  }
-  return findStage(config, stageId)?.name ?? 'Unknown'
-}
-
-/** Display position for an item's current SRS state. */
-export function stagePosition(
-  config: ResolvedSrsConfig,
-  state: SrsState,
-  stageId: number | null
-): number {
-  if (state === 'new') {
-    return -1
-  }
-  if (state === 'reef') {
-    return config.stages.length
-  }
-  return findStage(config, stageId)?.position ?? -1
-}
-
-/** Build the terminal (reef) schedule for a ladder. */
-function reefSchedule(config: ResolvedSrsConfig): ScheduleResult {
-  return {
-    state: 'reef',
-    stageId: null,
-    stage: config.stages.length,
-    stageName: config.labels.reef,
-    availableAt: null,
-    reef: true,
-  }
-}
-
-/** Build the schedule for an item sitting on a learning stage. */
-function learningSchedule(stage: SrsStage, availableAt: number): ScheduleResult {
-  return {
-    state: 'learning',
-    stageId: stage.id,
-    stage: stage.position,
-    stageName: stage.name,
-    availableAt,
-    reef: false,
-  }
+  return value as number[]
 }
 
 /**
- * Compute the next SRS state for an item after an answer. Pure: the caller is
- * responsible for persisting the returned state and `availableAt`.
+ * A deck's SRS settings with every default filled in. Deck files are validated when they load, so
+ * anything unusable that still arrives here quietly falls back to the default.
  */
-export function nextSchedule(
-  item: { srs_state: SrsState; srs_stage_id: number | null },
-  correct: boolean,
-  config: ResolvedSrsConfig,
-  now = Date.now()
-): ScheduleResult {
-  if (item.srs_state === 'reef') {
-    return reefSchedule(config)
+export function resolveSrsSettings(config?: DatasetSrsConfig): SrsSettings {
+  return {
+    lessonSize: resolveLessonSize(config?.lessonSize),
+    desiredRetention: isDesiredRetention(config?.desiredRetention)
+      ? config.desiredRetention
+      : DEFAULT_DESIRED_RETENTION,
+    reefAfter: resolveReefAfter(config?.reefAfter),
+    parameters: resolveParameters(config?.parameters),
+    labels: {
+      new: resolveLabel(config?.labels?.new, DEFAULT_LABELS.new),
+      reef: resolveLabel(config?.labels?.reef, DEFAULT_LABELS.reef),
+    },
   }
-
-  if (!correct) {
-    const resetStage = findStage(config, config.lapse.resetTo) ?? config.stages[0]
-    return resetStage
-      ? learningSchedule(resetStage, now + config.lapse.delay)
-      : reefSchedule(config)
-  }
-
-  const currentIndex = config.stages.findIndex(stage => stage.id === item.srs_stage_id)
-  const next = currentIndex >= 0 ? config.stages[currentIndex + 1] : config.stages[0]
-  return next ? learningSchedule(next, now + next.interval) : reefSchedule(config)
-}
-
-/** Review steps must each wait longer than the one before. Names the first step that breaks this. */
-export function stepOrderProblem(
-  steps: ReadonlyArray<{ name: string; interval: number }>
-): string | null {
-  for (let index = 1; index < steps.length; index++) {
-    if (steps[index].interval <= steps[index - 1].interval) {
-      return `Step ${index + 1} "${steps[index].name}" must come back later than step ${index} "${steps[index - 1].name}".`
-    }
-  }
-  return null
 }

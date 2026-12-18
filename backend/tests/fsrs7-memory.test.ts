@@ -68,7 +68,9 @@ describe('stability', () => {
 
   it('grows less for a harder card', () => {
     const w = weights.stabilityLong
-    assert.ok(nextStability(10, 2, 0.9, Rating.GotIt, w) > nextStability(10, 9, 0.9, Rating.GotIt, w))
+    assert.ok(
+      nextStability(10, 2, 0.9, Rating.GotIt, w) > nextStability(10, 9, 0.9, Rating.GotIt, w)
+    )
   })
 
   it('never ranks Hard above Got it or Got it above Easy', () => {

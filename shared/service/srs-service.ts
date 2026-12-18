@@ -1,20 +1,20 @@
 import type {
+  CardPreview,
   DatasetConfig,
   DatasetItem,
   DatasetSummary,
   DatasetsResponse,
+  DeckUpdateSummary,
   InstallDeckRequest,
   InstalledDeck,
-  QuestionType,
-  ResolvedSrsConfig,
-  ScheduleResult,
-  SrsStageImpactResponse,
-  SrsStepsSaveRequest,
-  StageSummary,
+  RateRequest,
+  RateResponse,
+  RatingIntervals,
+  ReefWord,
+  ReviewCard,
+  SrsSettings,
   UpdateDeckRequest,
   UpdateDeckResponse,
-  DeckUpdateSummary,
-  CardPreview,
 } from '../types'
 import type { DatasetSource } from '../datasets/types'
 import type {
@@ -22,10 +22,14 @@ import type {
   ItemUpdate,
   ListOptions,
   NewItem,
+  StoredFacet,
   StoredItem,
   Storage,
 } from '../storage/types'
-import { DEFAULT_LESSON_SIZE, normalizeDataset, normalizeRegistry } from '../domain/datasets'
+import { createScheduler, FSRS_VERSION, Rating } from '../fsrs7'
+import type { Scheduler } from '../fsrs7'
+import { ALL_DUE_LIMIT, normalizeLimit } from '../storage/limits'
+import { DECK_SCHEMA_VERSION, normalizeDataset, normalizeRegistry } from '../domain/datasets'
 import {
   askableKinds,
   describeChanges,
@@ -34,12 +38,22 @@ import {
   planDeckUpdate,
   readItems,
 } from '../domain/decks'
+import { toCard } from '../domain/cards'
 import { ConflictError, NotFoundError } from '../domain/errors'
-import { defaultSrsConfig, nextSchedule, resolveSeedConfig, stageName } from '../domain/srs'
-import { planStepsSave } from '../domain/steps'
-
-/** Reserved dataset id used when an item has no dataset. */
-const DEFAULT_CONFIG_DATASET = '__default__'
+import {
+  dueQueue,
+  facetAfter,
+  facetCard,
+  facetInterval,
+  facetKinds,
+  groupByItem,
+  isRecalled,
+  isReefWord,
+  memoryInfo,
+  newFacet,
+  summarizeMemory,
+} from '../domain/memory'
+import { isDesiredRetention, resolveSrsSettings } from '../domain/srs'
 
 export interface AddVocabOptions {
   characters: string
@@ -54,6 +68,23 @@ interface Registry {
   datasets: DatasetConfig[]
   byId: Map<string, DatasetConfig>
   warnings: string[]
+}
+
+export interface ReviewStartOptions {
+  /** The most memories to ask; no limit takes every one that is due. */
+  limit?: number
+  /** The learner's own retention target for the deck, which wins over the deck file. */
+  retention?: number
+}
+
+/** The wait in milliseconds that each rating would schedule, for the labels under the buttons. */
+function ratingIntervals(outcomes: ReturnType<Scheduler['preview']>): RatingIntervals {
+  return {
+    [Rating.NotYet]: outcomes[Rating.NotYet].intervalMs,
+    [Rating.Hard]: outcomes[Rating.Hard].intervalMs,
+    [Rating.GotIt]: outcomes[Rating.GotIt].intervalMs,
+    [Rating.Easy]: outcomes[Rating.Easy].intervalMs,
+  }
 }
 
 function installedSource(value: unknown): InstalledDeck['source'] {
@@ -74,7 +105,8 @@ function declaredIdOf(value: unknown): string | null {
  * Application service for lessons, reviews, practice, and dashboard stats.
  *
  * It depends only on the storage and dataset-source ports, so it is independent
- * of the concrete implementations.
+ * of the concrete implementations. Every smart-review deck is scheduled by FSRS-7, one
+ * memory per thing the deck asks about a word.
  */
 export class SrsService {
   constructor(
@@ -84,13 +116,13 @@ export class SrsService {
   ) {}
 
   private registryCache: Promise<Registry> | null = null
+  private readonly schedulers = new Map<string, Scheduler>()
 
   /** Open the storage and seed any registered dataset that has no items yet. */
   async init(seedDatasets = true): Promise<void> {
     await this.storage.init()
     if (seedDatasets) {
       await this.seed()
-      await this.seedSrsConfigs()
     }
   }
 
@@ -129,16 +161,11 @@ export class SrsService {
       return []
     }
 
-    const stats = await this.storage.datasetStatistics(this.now())
+    const now = this.now()
+    const stats = await this.storage.datasetStatistics()
     const byDataset = new Map(stats.map(entry => [entry.dataset, entry]))
     return Promise.all(
-      registered.map(async dataset => {
-        const config =
-          dataset.mode === 'srs'
-            ? await this.ensureSrsConfig(dataset.id)
-            : defaultSrsConfig(dataset.id)
-        return this.summarize(dataset, byDataset.get(dataset.id), config)
-      })
+      registered.map(dataset => this.datasetSummary(dataset, byDataset.get(dataset.id), now))
     )
   }
 
@@ -148,43 +175,113 @@ export class SrsService {
     return warnings.length > 0 ? { datasets, warnings } : { datasets }
   }
 
-  /** Resolve a dataset's persisted SRS config, seeding it on first use. */
-  async srsConfigFor(datasetId: string | null): Promise<ResolvedSrsConfig> {
-    return this.ensureSrsConfig(datasetId ?? DEFAULT_CONFIG_DATASET)
+  /** A deck's SRS settings, with the defaults filled in. */
+  async settingsFor(datasetId: string | null): Promise<SrsSettings> {
+    const dataset = datasetId === null ? undefined : (await this.registry()).byId.get(datasetId)
+    return resolveSrsSettings(dataset?.srs)
   }
 
   /**
-   * Save a deck's review steps as one storage transaction. The whole ladder is checked first
-   * (names, order, where removed steps' words go), so a bad request writes nothing.
+   * The memories due now, one per word, oldest due first. Each carries what every rating would
+   * schedule, for the interval under the buttons.
    */
-  async saveSrsSteps(datasetId: string, request: SrsStepsSaveRequest): Promise<ResolvedSrsConfig> {
-    const config = await this.ensureSrsConfig(datasetId)
-    const plan = planStepsSave(config, request)
-    if (plan.add.length + plan.update.length + plan.remove.length === 0) {
-      return config
+  async startReview(dataset: string, options: ReviewStartOptions = {}): Promise<ReviewCard[]> {
+    const now = this.now()
+    const settings = await this.settingsFor(dataset)
+    const retention = isDesiredRetention(options.retention)
+      ? options.retention
+      : settings.desiredRetention
+    const scheduler = this.schedulerFor(retention, settings.parameters)
+    const limit = normalizeLimit(options.limit ?? ALL_DUE_LIMIT)
+
+    const queue = dueQueue(await this.storage.listFacets(dataset, 'learning'), now).slice(0, limit)
+    if (queue.length === 0) {
+      return []
     }
-    return this.storage.saveSrsStages(datasetId, plan)
+    const items = new Map(
+      (await this.storage.getItems(queue.map(facet => facet.item_id))).map(item => [item.id, item])
+    )
+    return queue.flatMap((facet): ReviewCard[] => {
+      const item = items.get(facet.item_id)
+      if (!item) {
+        return []
+      }
+      const next = ratingIntervals(scheduler.preview(facetCard(facet), now))
+      return [{ ...toCard(item), question_type: facet.kind, next }]
+    })
   }
 
-  async srsStageImpact(datasetId: string, stageId: number): Promise<SrsStageImpactResponse> {
-    const config = await this.ensureSrsConfig(datasetId)
-    const stage = config.stages.find(candidate => candidate.id === stageId)
-    if (!stage) {
-      throw new NotFoundError(`SRS stage ${stageId} not found in dataset '${datasetId}'`)
+  /**
+   * Rate one memory of a word: the scheduler gives it a new interval, the review is logged, and the
+   * word becomes a reef word when every memory it has is now far enough ahead.
+   */
+  async rate(itemId: number, request: RateRequest): Promise<RateResponse> {
+    const item = await this.storage.getItem(itemId)
+    if (!item) {
+      throw new NotFoundError('item not found')
     }
-    const impact = await this.storage.srsStageImpact(datasetId, stageId, this.now())
-    return { stageId, stageName: stage.name, ...impact }
-  }
+    if (item.srs_state !== 'learning') {
+      throw new Error('Only a word that is being learned can be reviewed.')
+    }
+    const facets = await this.storage.getFacets(itemId)
+    const facet = facets.find(candidate => candidate.kind === request.question_type)
+    if (!facet) {
+      throw new NotFoundError(`The word has no ${request.question_type} memory.`)
+    }
 
-  /** Items currently due for review, oldest due first. */
-  async dueItems(limit: number, dataset: string): Promise<StoredItem[]> {
-    return this.storage.dueItems(dataset, this.now(), limit)
+    const now = this.now()
+    const settings = await this.settingsFor(item.dataset)
+    const retention = isDesiredRetention(request.retention)
+      ? request.retention
+      : settings.desiredRetention
+    const scheduler = this.schedulerFor(retention, settings.parameters)
+    const outcome = scheduler.review(facetCard(facet), request.rating, now)
+    const rated = facetAfter(facet, outcome.card)
+    const previous = facetInterval(facet) ?? 0
+    await this.storage.saveFacets([rated])
+
+    const reef = isReefWord(
+      facets.map(candidate => (candidate === facet ? rated : candidate)),
+      settings.reefAfter
+    )
+    const state = reef ? 'reef' : 'learning'
+    if (state !== item.srs_state) {
+      await this.storage.updateItem(itemId, { srs_state: state })
+    }
+    await this.storage.insertReview({
+      item_id: itemId,
+      dataset: item.dataset,
+      question_type: request.question_type,
+      input: String(request.input ?? ''),
+      correct: isRecalled(request.rating),
+      rating: request.rating,
+      srs_state_after: state,
+      answered_at: now,
+      fsrs_version: FSRS_VERSION,
+      elapsed_days: outcome.elapsedDays,
+      interval_ms: outcome.intervalMs,
+      retrievability: outcome.retrievability,
+      stability_long_before: facet.stability_long,
+      stability_short_before: facet.stability_short,
+      difficulty_before: facet.difficulty,
+      stability_long_after: rated.stability_long,
+      stability_short_after: rated.stability_short,
+      difficulty_after: rated.difficulty,
+    })
+    return {
+      srs_state: state,
+      reef,
+      intervalMs: outcome.intervalMs,
+      dueAt: outcome.card.dueAt,
+      grew: isRecalled(request.rating) && outcome.intervalMs > previous,
+      next: ratingIntervals(scheduler.preview(outcome.card, now)),
+    }
   }
 
   /** The next not-yet-learned items for a lesson, as many as the deck's lesson size. */
   async lessonItems(dataset: string): Promise<StoredItem[]> {
-    const config = (await this.registry()).byId.get(dataset)
-    return this.storage.newItems(dataset, config?.srs?.lessonSize ?? DEFAULT_LESSON_SIZE)
+    const { lessonSize } = await this.settingsFor(dataset)
+    return this.storage.newItems(dataset, lessonSize)
   }
 
   /** Every item in a dataset, in insertion order, optionally paged. */
@@ -196,74 +293,60 @@ export class SrsService {
     return this.storage.getItem(id)
   }
 
-  async scheduleAfterAnswer(
-    item: Pick<StoredItem, 'id' | 'dataset' | 'srs_state' | 'srs_stage_id'>,
-    correct: boolean
-  ): Promise<ScheduleResult> {
-    const config = await this.srsConfigFor(item.dataset)
-    const schedule = nextSchedule(item, correct, config, this.now())
-    await this.storage.updateItem(item.id, {
-      srs_state: schedule.state,
-      srs_stage_id: schedule.stageId,
-      available_at: schedule.availableAt,
-    })
-    return schedule
-  }
+  /** Start learning new items: each gets its memories, due at once, so it shows up in the next review. */
+  async learnItems(ids: number[], dataset?: string, now = this.now()): Promise<number> {
+    const registry = await this.registry()
+    const facets: StoredFacet[] = []
+    const updates: ItemUpdate[] = []
 
-  /** Mark new items as learned and schedule their first review immediately. */
-  async learnItems(ids: number[], now = this.now()): Promise<number> {
-    if (ids.length === 0) {
+    for (const item of await this.storage.getItems(ids)) {
+      if (item.srs_state !== 'new' || item.dataset === null) {
+        continue
+      }
+      if (dataset !== undefined && item.dataset !== dataset) {
+        continue
+      }
+      const ask = registry.byId.get(item.dataset)?.ask
+      for (const kind of facetKinds(item, ask)) {
+        facets.push(newFacet({ id: item.id, dataset: item.dataset }, kind, now))
+      }
+      updates.push({ id: item.id, patch: { srs_state: 'learning' } })
+    }
+
+    if (updates.length === 0) {
       return 0
     }
-
-    const updates: ItemUpdate[] = []
-    const configs = new Map<string, ResolvedSrsConfig>()
-
-    for (const id of ids) {
-      const item = await this.storage.getItem(id)
-      if (!item || item.srs_state !== 'new') {
-        continue
-      }
-
-      const datasetId = item.dataset ?? ''
-      let config = configs.get(datasetId)
-      if (!config) {
-        config = await this.srsConfigFor(item.dataset)
-        configs.set(datasetId, config)
-      }
-
-      const first = config.stages[0]
-      if (!first) {
-        continue
-      }
-      updates.push({
-        id,
-        patch: { srs_state: 'learning', srs_stage_id: first.id, available_at: now },
-      })
-    }
-
+    await this.storage.saveFacets(facets)
     await this.storage.updateItems(updates)
     return updates.length
   }
 
-  async recordReview(
-    item: Pick<StoredItem, 'id' | 'dataset' | 'srs_state' | 'srs_stage_id'>,
-    questionType: QuestionType,
-    input: string,
-    correct: boolean
-  ): Promise<void> {
-    const config = await this.srsConfigFor(item.dataset)
-    await this.storage.insertReview({
-      item_id: item.id,
-      dataset: item.dataset,
-      question_type: questionType,
-      input,
-      correct,
-      srs_state_after: item.srs_state,
-      srs_stage_id: item.srs_stage_id,
-      srs_stage_name: stageName(config, item.srs_state, item.srs_stage_id),
-      answered_at: this.now(),
-    })
+  /** The words that left the queue, with how each of their memories stands. */
+  async reefWords(dataset: string): Promise<ReefWord[]> {
+    const words = groupByItem(await this.storage.listFacets(dataset, 'reef'))
+    const items = await this.storage.getItems([...words.keys()])
+    return items.map(item => ({
+      ...toCard(item),
+      memories: (words.get(item.id) ?? []).map(memoryInfo),
+    }))
+  }
+
+  /**
+   * Bring a reef word back: it is a learning word again and every memory is due now. The memories
+   * keep their stability, so the next answers adjust them instead of starting over.
+   */
+  async requeueWord(itemId: number): Promise<void> {
+    const item = await this.storage.getItem(itemId)
+    if (!item) {
+      throw new NotFoundError('item not found')
+    }
+    if (item.srs_state !== 'reef') {
+      throw new Error('Only a reef word can be brought back.')
+    }
+    const now = this.now()
+    const facets = await this.storage.getFacets(itemId)
+    await this.storage.saveFacets(facets.map(facet => ({ ...facet, due_at: now })))
+    await this.storage.updateItem(itemId, { srs_state: 'learning' })
   }
 
   async addVocab({
@@ -283,8 +366,6 @@ export class SrsService {
       meanings: meanings || [],
       audio: audio || null,
       srs_state: 'new',
-      srs_stage_id: null,
-      available_at: null,
       created_at: this.now(),
     })
   }
@@ -301,8 +382,6 @@ export class SrsService {
       meanings: word.meanings || [],
       audio: word.audio || null,
       srs_state: 'new',
-      srs_stage_id: null,
-      available_at: null,
       created_at: now,
     }))
     return this.storage.replaceDataset(dataset, items)
@@ -311,6 +390,44 @@ export class SrsService {
   /** Bulk item update used by dataset sync scripts. */
   async updateItems(updates: ItemUpdate[]): Promise<void> {
     await this.storage.updateItems(updates)
+  }
+
+  private async datasetSummary(
+    dataset: DatasetConfig,
+    entry: DatasetStatistics | undefined,
+    now: number
+  ): Promise<DatasetSummary> {
+    const total = entry?.total ?? 0
+    if (dataset.mode !== 'srs') {
+      return { ...dataset, total }
+    }
+
+    const newCount = entry?.newCount ?? 0
+    const reef = entry?.reef ?? 0
+    const { memory, due, dueTomorrow } = summarizeMemory(
+      await this.storage.listFacets(dataset.id, 'learning'),
+      now
+    )
+    return {
+      ...dataset,
+      total,
+      new: newCount,
+      reef,
+      learning: total - newCount - reef,
+      due,
+      dueTomorrow,
+      memory,
+    }
+  }
+
+  private schedulerFor(retention: number, parameters: readonly number[]): Scheduler {
+    const key = `${retention}:${parameters.join(',')}`
+    let scheduler = this.schedulers.get(key)
+    if (!scheduler) {
+      scheduler = createScheduler({ desiredRetention: retention, parameters })
+      this.schedulers.set(key, scheduler)
+    }
+    return scheduler
   }
 
   private toNewItem(dataset: DatasetConfig, item: DatasetItem, now: number): NewItem {
@@ -324,55 +441,8 @@ export class SrsService {
       audio: item.audio || null,
       key: item.key ?? null,
       srs_state: 'new',
-      srs_stage_id: null,
-      available_at: null,
       created_at: now,
     }
-  }
-
-  private summarize(
-    dataset: DatasetConfig,
-    stats: DatasetStatistics | undefined,
-    config: ResolvedSrsConfig
-  ): DatasetSummary {
-    const total = stats?.total ?? 0
-    const summary: DatasetSummary = { ...dataset, total }
-    if (dataset.mode !== 'srs') {
-      return summary
-    }
-
-    const newCount = stats?.newCount ?? 0
-    const reef = stats?.reef ?? 0
-    summary.new = newCount
-    summary.reef = reef
-    summary.learning = total - newCount - reef
-    summary.due = stats?.due ?? 0
-    summary.stages = config.stages.map((stage): StageSummary => ({
-      id: stage.id,
-      stage: stage.position,
-      name: stage.name,
-      count: stats?.stageCounts.get(stage.id) ?? 0,
-      interval: stage.interval,
-      color: stage.color,
-    }))
-    return summary
-  }
-
-  private async seedSrsConfigs(): Promise<void> {
-    for (const dataset of (await this.registry()).datasets) {
-      if (dataset.mode === 'srs') {
-        await this.ensureSrsConfig(dataset.id)
-      }
-    }
-  }
-
-  private async ensureSrsConfig(datasetId: string): Promise<ResolvedSrsConfig> {
-    const existing = await this.storage.getSrsConfig(datasetId)
-    if (existing) {
-      return existing
-    }
-    const dataset = (await this.registry()).byId.get(datasetId)
-    return this.storage.seedSrsConfig(datasetId, resolveSeedConfig(dataset?.srs))
   }
 
   /**
@@ -503,6 +573,7 @@ export class SrsService {
         : null
     const entry: DatasetConfig = {
       ...installed.entry,
+      schemaVersion: DECK_SCHEMA_VERSION,
       version: toVersion,
       ...(description ? { description } : {}),
       ...(glyph ? { display: { ...installed.entry.display, glyph } } : {}),
@@ -565,12 +636,14 @@ export class SrsService {
           )
           if (!dataset) {
             warnings.push(...problems)
-          } else if (taken.has(dataset.id)) {
-            warnings.push(`Skipped deck '${dataset.id}': a built-in deck already uses that id.`)
-          } else {
-            taken.add(dataset.id)
-            datasets.push({ ...dataset, source: deck.source, origin: deck.origin })
+            continue
           }
+          if (taken.has(dataset.id)) {
+            warnings.push(`Skipped deck '${dataset.id}': a built-in deck already uses that id.`)
+            continue
+          }
+          taken.add(dataset.id)
+          datasets.push({ ...dataset, source: deck.source, origin: deck.origin })
         }
         return { datasets, warnings, byId: new Map(datasets.map(dataset => [dataset.id, dataset])) }
       })

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import type { DatasetConfig, DatasetItem } from '@shared/types'
 import type { DatasetSource } from '../../shared/datasets'
 import { ConflictError, NotFoundError } from '../../shared/domain'
+import { DEFAULT_PARAMETERS } from '../../shared/fsrs7'
 import { SrsService } from '../../shared/service/srs-service'
 import { SqliteStorage } from '../src/storage/sqlite'
 
@@ -89,11 +90,26 @@ describe('installing a deck', () => {
     assert.equal(stored.source, 'custom')
   })
 
-  it('gives a smart-review deck its review steps', async () => {
+  it('gives a smart-review deck its memory settings', async () => {
     await service.installDeck(REQUEST)
-    const steps = await service.srsConfigFor('mandarin')
+    const settings = await service.settingsFor('mandarin')
 
-    assert.ok(steps.stages.length > 1)
+    assert.equal(settings.desiredRetention, 0.9)
+    assert.equal(settings.reefAfter, 60 * 24 * 60 * 60 * 1000)
+    assert.deepEqual(settings.parameters, DEFAULT_PARAMETERS)
+  })
+
+  it('lets an added deck override the FSRS-7 weights', async () => {
+    const custom = [...DEFAULT_PARAMETERS]
+    custom[0] = 0.25
+    await service.installDeck({
+      ...REQUEST,
+      entry: { ...ENTRY, srs: { parameters: custom, desiredRetention: 0.95 } },
+    })
+    const settings = await service.settingsFor('mandarin')
+
+    assert.equal(settings.desiredRetention, 0.95)
+    assert.deepEqual(settings.parameters, custom)
   })
 
   it('keeps the deck after a restart, without reading its cards from the source again', async () => {
@@ -178,11 +194,13 @@ describe('removing a deck', () => {
     await service.installDeck(REQUEST)
   })
 
-  it('removes the deck with its cards, reviews and steps', async () => {
+  it('removes the deck with its cards, memories and reviews', async () => {
     const [item] = await service.practiceItems('mandarin')
     await service.learnItems([item.id])
-    await service.recordReview(item, 'meaning', 'hello', true)
+    const [memory] = await storage.getFacets(item.id)
+    await service.rate(item.id, { rating: 3, question_type: memory.kind, input: 'hello' })
     assert.equal((await storage.listReviews()).length, 1)
+    assert.ok((await storage.getFacets(item.id)).length > 0)
 
     await service.removeDeck('mandarin')
 
@@ -192,7 +210,7 @@ describe('removing a deck', () => {
     )
     assert.equal(await storage.countItems('mandarin'), 0)
     assert.equal((await storage.listReviews()).length, 0)
-    assert.equal(await storage.getSrsConfig('mandarin'), null)
+    assert.deepEqual(await storage.getFacets(item.id), [])
     assert.deepEqual(await storage.listInstalledDecks(), [])
   })
 
@@ -265,16 +283,15 @@ describe('updating an added deck', () => {
     await service.installDeck({ entry, items: V1, origin: 'https://example.org/u.json' })
     const [, b, c] = await storage.listItems('mandarin')
     await storage.updateItem(b.id, { srs_state: 'reef' })
-    await storage.updateItem(c.id, { srs_state: 'learning', srs_stage_id: null })
+    await storage.updateItem(c.id, { srs_state: 'learning' })
     await storage.insertReview({
       item_id: c.id,
       dataset: 'mandarin',
       question_type: 'meaning',
       input: 'x',
       correct: true,
+      rating: 3,
       srs_state_after: 'learning',
-      srs_stage_id: null,
-      srs_stage_name: null,
       answered_at: 1,
     })
   }
@@ -351,9 +368,8 @@ describe('updating an added deck', () => {
       question_type: 'meaning',
       input: 'x',
       correct: false,
+      rating: 1,
       srs_state_after: 'new',
-      srs_stage_id: null,
-      srs_stage_name: null,
       answered_at: 2,
     })
 

@@ -2,7 +2,14 @@ import path from 'node:path'
 import express from 'express'
 import type { NextFunction, Request, Response } from 'express'
 import { open } from './db'
-import { ConflictError, gradeCard, NotFoundError, toCard, toReviewItem } from '../../shared/domain'
+import {
+  ConflictError,
+  gradeCard,
+  isDesiredRetention,
+  NotFoundError,
+  toCard,
+} from '../../shared/domain'
+import { isRating } from '../../shared/fsrs7'
 import {
   ALL_DUE_LIMIT,
   normalizeAfterId,
@@ -11,8 +18,6 @@ import {
 } from '../../shared/storage'
 import type { StoredItem } from '../../shared/storage/types'
 import type {
-  Card,
-  GradeResult,
   InstallDeckRequest,
   InstallDeckResponse,
   UpdateDeckRequest,
@@ -20,10 +25,10 @@ import type {
   LessonCompleteResponse,
   PracticeAnswerResponse,
   QuestionType,
-  ReviewAnswerResponse,
-  ReviewScheduleResponse,
+  RateRequest,
+  RateResponse,
+  ReefResponse,
   ReviewStartResponse,
-  SrsStepsSaveRequest,
   VocabAddResponse,
 } from '@shared/types'
 
@@ -42,14 +47,11 @@ app.use(express.static(CLIENT_DIST))
 const DATA_DIR = process.env.DATA_DIR || path.join(import.meta.dirname, '..', '..', 'data')
 app.use('/static', express.static(path.join(DATA_DIR, 'static')))
 
-interface ReviewAnswerBody {
+interface RateBody {
+  rating?: unknown
   question_type?: string
-  input?: string
-  recalled?: boolean
-}
-
-interface ReviewScheduleBody {
-  correct?: boolean
+  input?: unknown
+  retention?: unknown
 }
 
 interface VocabAddBody {
@@ -57,7 +59,15 @@ interface VocabAddBody {
   meanings?: string[]
   readings?: string[]
   level?: number
-  dataset?: string
+}
+
+interface LessonCompleteBody {
+  item_ids?: number[]
+}
+
+interface PracticeAnswerBody {
+  input?: string
+  question_type?: string
 }
 
 /** Parse an optional numeric query parameter, leaving absent values undefined. */
@@ -65,23 +75,24 @@ function queryNumber(value: unknown): number | undefined {
   return value === undefined ? undefined : Number(value)
 }
 
-/**
- * Read the required dataset id from the query string, responding with 400 when
- * it's missing. No default/fallback dataset is assumed.
- */
-function datasetFrom(req: Request, res: Response): string | null {
-  const dataset = req.query.dataset
-  if (dataset) {
-    return String(dataset)
+/** Read the deck id from the route, responding with 400 when it is missing. */
+function deckIdFrom(req: Request, res: Response): string | null {
+  const id = req.params.id
+  if (typeof id === 'string' && id) {
+    return id
   }
-  res.status(400).json({ error: 'dataset is required' })
+  res.status(400).json({ error: 'deck id is required' })
   return null
 }
 
-/** Look up the item referenced by a request body, responding with 404 when absent. */
+/** Look up the item named in the route, responding with 400 or 404 when unusable. */
 async function findItemOr404(req: Request, res: Response): Promise<StoredItem | null> {
-  const { item_id } = (req.body as { item_id?: number }) || {}
-  const item = await service.getItem(item_id ?? -1)
+  const itemId = Number(req.params.id)
+  if (!Number.isInteger(itemId) || itemId <= 0) {
+    res.status(400).json({ error: 'valid item id is required' })
+    return null
+  }
+  const item = await service.getItem(itemId)
   if (item) {
     return item
   }
@@ -89,17 +100,18 @@ async function findItemOr404(req: Request, res: Response): Promise<StoredItem | 
   return null
 }
 
-app.get('/api/stats', async (_req, res) => {
+/** Validate a client-supplied question type, returning null when invalid. */
+function parseQuestionType(value: unknown): QuestionType | null {
+  return QUESTION_TYPES.includes(value as QuestionType) ? (value as QuestionType) : null
+}
+
+app.get('/api/decks', async (_req, res) => {
   res.json(await service.stats())
 })
 
-app.get('/api/datasets', async (_req, res) => {
-  res.json(await service.stats())
-})
-
-app.get('/api/practice/items', async (req, res) => {
-  const dataset = datasetFrom(req, res)
-  if (!dataset) {
+app.get('/api/decks/:id/items', async (req, res) => {
+  const deckId = deckIdFrom(req, res)
+  if (!deckId) {
     return
   }
   const offset = normalizeOffset(queryNumber(req.query.offset))
@@ -107,18 +119,34 @@ app.get('/api/practice/items', async (req, res) => {
   const rawLimit = queryNumber(req.query.limit)
   const limit = rawLimit === undefined ? undefined : normalizeLimit(rawLimit)
   const body: ItemsResponse = {
-    items: (await service.practiceItems(dataset, { afterId, offset, limit })).map(toCard),
+    items: (await service.practiceItems(deckId, { afterId, offset, limit })).map(toCard),
   }
   res.json(body)
 })
 
+/** Add a single vocabulary item to a deck. */
+app.post('/api/decks/:id/items', async (req, res) => {
+  const deckId = deckIdFrom(req, res)
+  if (!deckId) {
+    return
+  }
+  const { characters, meanings, readings, level } = (req.body as VocabAddBody) || {}
+  if (!characters) {
+    res.status(400).json({ error: 'characters required' })
+    return
+  }
+  const id = await service.addVocab({ characters, meanings, readings, level, dataset: deckId })
+  const body: VocabAddResponse = { id, stats: await service.stats() }
+  res.status(201).json(body)
+})
+
 /** Grade a practice answer. Reuses the same normalizer but never touches SRS. */
-app.post('/api/practice/answer', async (req, res) => {
+app.post('/api/items/:id/practice-answers', async (req, res) => {
   const item = await findItemOr404(req, res)
   if (!item) {
     return
   }
-  const { input, question_type } = (req.body as { input?: string; question_type?: string }) || {}
+  const { input, question_type } = (req.body as PracticeAnswerBody) || {}
   // The question is the reading unless the card asks the meaning.
   const questionType = question_type === undefined ? 'reading' : parseQuestionType(question_type)
   if (!questionType) {
@@ -130,170 +158,104 @@ app.post('/api/practice/answer', async (req, res) => {
   res.json(body)
 })
 
-/** Add a single vocabulary item. Useful for testing before you supply the dataset. */
-app.post('/api/vocab', async (req, res) => {
-  const { characters, meanings, readings, level, dataset } = (req.body as VocabAddBody) || {}
-  if (!characters) {
-    res.status(400).json({ error: 'characters required' })
+app.get('/api/decks/:id/lessons/next', async (req, res) => {
+  const deckId = deckIdFrom(req, res)
+  if (!deckId) {
     return
   }
-  if (!dataset) {
-    res.status(400).json({ error: 'dataset required' })
-    return
-  }
-  const id = await service.addVocab({ characters, meanings, readings, level, dataset })
-  const body: VocabAddResponse = { id, stats: await service.stats() }
-  res.status(201).json(body)
-})
-
-app.get('/api/lesson/start', async (req, res) => {
-  const dataset = datasetFrom(req, res)
-  if (!dataset) {
-    return
-  }
-  const body: ItemsResponse = { items: (await service.lessonItems(dataset)).map(toCard) }
+  const body: ItemsResponse = { items: (await service.lessonItems(deckId)).map(toCard) }
   res.json(body)
 })
 
 /** Mark the given items as learned and schedule their first review immediately. */
-app.post('/api/lesson/complete', async (req, res) => {
-  const ids = ((req.body as { item_ids?: number[] }) || {}).item_ids || []
-  const learnedCount = await service.learnItems(ids)
+app.post('/api/decks/:id/lessons', async (req, res) => {
+  const deckId = deckIdFrom(req, res)
+  if (!deckId) {
+    return
+  }
+  const ids = ((req.body as LessonCompleteBody) || {}).item_ids || []
+  const learnedCount = await service.learnItems(ids, deckId)
   const body: LessonCompleteResponse = { learned: learnedCount }
   res.json(body)
 })
 
-/** Validate a client-supplied question type, returning null when invalid. */
-function parseQuestionType(value: unknown): QuestionType | null {
-  return QUESTION_TYPES.includes(value as QuestionType) ? (value as QuestionType) : null
-}
-
-app.get('/api/review/start', async (req, res) => {
-  // No limit means every due item; a limit takes that many, oldest due first.
+app.get('/api/decks/:id/review-queue', async (req, res) => {
+  // No limit means every due memory; a limit takes that many, oldest due first.
   const limit = Math.min(
     parseInt(String(req.query.limit ?? ''), 10) || ALL_DUE_LIMIT,
     ALL_DUE_LIMIT
   )
-  const dataset = datasetFrom(req, res)
-  if (!dataset) {
+  const deckId = deckIdFrom(req, res)
+  if (!deckId) {
     return
   }
-  // Return the due items as cards. The client turns each card into its
-  // reading/meaning steps and decides when the item has fully passed.
-  const due: Card[] = (await service.dueItems(limit, dataset)).map(toCard)
+  const retention = queryNumber(req.query.retention)
+  const due = await service.startReview(deckId, {
+    limit,
+    retention: isDesiredRetention(retention) ? retention : undefined,
+  })
   const body: ReviewStartResponse = { due }
   res.json(body)
 })
 
-app.post('/api/review/answer', async (req, res) => {
+/** Rate one memory of a word (1 Not yet, 2 Hard, 3 Got it, 4 Easy); the scheduler sets its next interval. */
+app.post('/api/items/:id/reviews', async (req, res) => {
   const item = await findItemOr404(req, res)
   if (!item) {
     return
   }
-  const body = (req.body as ReviewAnswerBody) || {}
+  const body = (req.body as RateBody) || {}
   const question_type = parseQuestionType(body.question_type)
   if (!question_type) {
     res.status(400).json({ error: 'invalid question_type' })
     return
   }
-  // A self-grade card is graded by the client's accept/reject decision.
-  const result: GradeResult = gradeCard(item, body.input ?? '', question_type, body.recalled)
-  await service.recordReview(item, question_type, String(body.input || ''), result.correct)
-
-  const config = await service.srsConfigFor(item.dataset)
-  const response: ReviewAnswerResponse = {
-    correct: result.correct,
-    expected: result.expectedDisplay,
-    item: toReviewItem(item, config),
+  if (!isRating(body.rating)) {
+    res.status(400).json({ error: 'rating must be 1, 2, 3 or 4' })
+    return
   }
-  res.json(response)
+  const request: RateRequest = {
+    rating: body.rating,
+    question_type,
+    input: typeof body.input === 'string' ? body.input : undefined,
+    retention: typeof body.retention === 'number' ? body.retention : undefined,
+  }
+  try {
+    const response: RateResponse = await service.rate(item.id, request)
+    res.json(response)
+  } catch (error) {
+    sendError(res, error)
+  }
 })
 
-/**
- * Apply the SRS schedule for an item once its review is decided: advance a stage
- * when every required question type was answered correctly, otherwise reset.
- */
-app.post('/api/review/schedule', async (req, res) => {
+app.get('/api/decks/:id/reef', async (req, res) => {
+  const deckId = deckIdFrom(req, res)
+  if (!deckId) {
+    return
+  }
+  const body: ReefResponse = { words: await service.reefWords(deckId) }
+  res.json(body)
+})
+
+/** Take a word out of the reef: it returns to the queue with its memories due now. */
+app.delete('/api/items/:id/reef', async (req, res) => {
   const item = await findItemOr404(req, res)
   if (!item) {
     return
   }
-  const { correct } = (req.body as ReviewScheduleBody) || {}
-  if (typeof correct !== 'boolean') {
-    res.status(400).json({ error: 'correct is required' })
-    return
+  try {
+    await service.requeueWord(item.id)
+    res.status(204).end()
+  } catch (error) {
+    sendError(res, error)
   }
-  const config = await service.srsConfigFor(item.dataset)
-  const schedule = await service.scheduleAfterAnswer(item, correct)
-  const response: ReviewScheduleResponse = {
-    item: toReviewItem(item, config, schedule),
-  }
-  res.json(response)
 })
-
-function datasetParam(req: Request): string {
-  return String(req.params.dataset ?? '')
-}
-
-function stageIdParam(req: Request): number | null {
-  const stageId = Number(req.params.stageId)
-  return Number.isInteger(stageId) && stageId > 0 ? stageId : null
-}
 
 function sendError(res: Response, error: unknown): void {
   const message = error instanceof Error ? error.message : String(error)
   const status = error instanceof NotFoundError ? 404 : error instanceof ConflictError ? 409 : 400
   res.status(status).json({ error: message })
 }
-
-/** Read the dataset/stage ids shared by the stage routes, or respond with 400. */
-function stageParams(req: Request, res: Response): { dataset: string; stageId: number } | null {
-  const dataset = datasetParam(req)
-  const stageId = stageIdParam(req)
-  if (!dataset || stageId === null) {
-    res.status(400).json({ error: 'valid dataset and stageId are required' })
-    return null
-  }
-  return { dataset, stageId }
-}
-
-app.get('/api/datasets/:dataset/srs', async (req, res) => {
-  const dataset = datasetParam(req)
-  if (!dataset) {
-    res.status(400).json({ error: 'dataset is required' })
-    return
-  }
-  try {
-    res.json(await service.srsConfigFor(dataset))
-  } catch (error) {
-    sendError(res, error)
-  }
-})
-
-app.put('/api/datasets/:dataset/srs', async (req, res) => {
-  const dataset = datasetParam(req)
-  if (!dataset) {
-    res.status(400).json({ error: 'dataset is required' })
-    return
-  }
-  try {
-    res.json(await service.saveSrsSteps(dataset, (req.body as SrsStepsSaveRequest) || {}))
-  } catch (error) {
-    sendError(res, error)
-  }
-})
-
-app.get('/api/datasets/:dataset/srs/stages/:stageId/impact', async (req, res) => {
-  const params = stageParams(req, res)
-  if (!params) {
-    return
-  }
-  try {
-    res.json(await service.srsStageImpact(params.dataset, params.stageId))
-  } catch (error) {
-    sendError(res, error)
-  }
-})
 
 /** Add a deck from a link. The cards come in the body; the id and the link must both be new. */
 app.post('/api/decks', async (req, res) => {
@@ -307,10 +269,13 @@ app.post('/api/decks', async (req, res) => {
 })
 
 /** Apply a newer copy of an added deck (or preview it with `dryRun`); progress on kept cards stays. */
-app.post('/api/decks/:id/update', async (req, res) => {
+app.patch('/api/decks/:id', async (req, res) => {
+  const deckId = deckIdFrom(req, res)
+  if (!deckId) {
+    return
+  }
   try {
-    const id = String(req.params.id ?? '')
-    res.json(await service.updateDeck(id, (req.body as UpdateDeckRequest) || { items: [] }))
+    res.json(await service.updateDeck(deckId, (req.body as UpdateDeckRequest) || { items: [] }))
   } catch (error) {
     sendError(res, error)
   }

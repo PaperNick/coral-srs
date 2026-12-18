@@ -3,12 +3,14 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
+  DECK_SCHEMA_VERSION,
   DEFAULT_LESSON_SIZE,
   allowedAnswerModes,
   normalizeDataset,
   normalizeRegistry,
   resolveAnswerMode,
 } from '../../shared/domain'
+import { DEFAULT_PARAMETERS } from '../../shared/fsrs7'
 
 const PRACTICE = {
   id: 'hangul',
@@ -26,8 +28,9 @@ describe('normalizeDataset defaults', () => {
   it('fills a bare practice deck', () => {
     const { dataset, warnings } = normalize(PRACTICE)
     assert.deepEqual(warnings, [])
+    assert.equal(dataset?.schemaVersion, DECK_SCHEMA_VERSION)
     assert.equal(dataset?.version, 1)
-    assert.deepEqual(dataset?.answer, { default: 'type', allowed: ['type', 'check'] })
+    assert.deepEqual(dataset?.answer, { default: 'check', allowed: ['check', 'type'] })
     assert.equal(dataset?.srs, undefined)
     assert.equal(dataset?.ask, undefined)
   })
@@ -35,7 +38,12 @@ describe('normalizeDataset defaults', () => {
   it('fills a bare smart-review deck', () => {
     const { dataset, warnings } = normalize(SRS)
     assert.deepEqual(warnings, [])
-    assert.equal(dataset?.srs?.lessonSize, DEFAULT_LESSON_SIZE)
+    assert.deepEqual(dataset?.srs, {
+      lessonSize: DEFAULT_LESSON_SIZE,
+      desiredRetention: 0.9,
+      reefAfter: '60d',
+      labels: { new: 'New', reef: 'Reef words' },
+    })
   })
 
   it('drops srs settings on a practice deck, and a leftover practice key on any deck', () => {
@@ -47,6 +55,32 @@ describe('normalizeDataset defaults', () => {
   it('keeps unknown keys so newer decks load', () => {
     const { dataset } = normalize({ ...PRACTICE, futureField: { a: 1 } })
     assert.deepEqual((dataset as unknown as Record<string, unknown>).futureField, { a: 1 })
+  })
+
+  it('keeps unknown srs and label keys for newer deck files', () => {
+    const { dataset, warnings } = normalize({
+      ...SRS,
+      srs: {
+        futureSetting: { a: 1 },
+        labels: { new: 'Fresh', futureLabel: 'Soon' },
+      },
+    })
+    assert.deepEqual(warnings, [])
+    const srs = dataset?.srs as unknown as Record<string, unknown>
+    assert.deepEqual(srs.futureSetting, { a: 1 })
+    assert.equal((srs.labels as Record<string, unknown>).futureLabel, 'Soon')
+  })
+
+  it('keeps a newer schemaVersion with a warning, and fixes an unusable one', () => {
+    const newer = normalize({ ...PRACTICE, schemaVersion: DECK_SCHEMA_VERSION + 1 })
+    assert.equal(newer.dataset?.schemaVersion, DECK_SCHEMA_VERSION + 1)
+    assert.match(newer.warnings[0], /newer than this app supports/)
+
+    for (const schemaVersion of [0, -1, '2', null]) {
+      const bad = normalize({ ...PRACTICE, schemaVersion })
+      assert.equal(bad.dataset?.schemaVersion, DECK_SCHEMA_VERSION)
+      assert.equal(bad.warnings.length, 1)
+    }
   })
 })
 
@@ -148,7 +182,7 @@ describe('normalizeDataset optional fields', () => {
       ...PRACTICE,
       answer: { allowed: ['speak', 'speak'] },
     })
-    assert.deepEqual(dataset?.answer?.allowed, ['type', 'check'])
+    assert.deepEqual(dataset?.answer?.allowed, ['check', 'type'])
     assert.match(warnings[0], /answer.allowed/)
   })
 
@@ -192,53 +226,70 @@ describe('normalizeDataset smart review', () => {
     }
   })
 
-  it('leaves stages, lapse and labels as declared', () => {
+  it('keeps the retention, reef threshold and labels as declared', () => {
     const srs = {
       lessonSize: 4,
-      stages: [{ name: 'One', interval: '1h' }],
-      lapse: { resetTo: 0, delay: '10m' },
-      labels: { new: 'New', reef: 'Reef words' },
+      desiredRetention: 0.95,
+      reefAfter: '2w',
+      labels: { new: 'Fresh', reef: 'Deep' },
     }
-    assert.deepEqual(normalize({ ...SRS, srs }).dataset?.srs, srs)
+    const { dataset, warnings } = normalize({ ...SRS, srs })
+    assert.deepEqual(warnings, [])
+    assert.deepEqual(dataset?.srs, { ...srs, reefAfter: '2w' })
   })
 })
 
-describe('normalizeDataset review steps', () => {
-  const steps = (...intervals: string[]) => ({
-    ...SRS,
-    srs: { stages: intervals.map((interval, index) => ({ name: `Step ${index + 1}`, interval })) },
-  })
-
-  it('accepts steps that each wait longer than the one before', () => {
-    const { dataset, warnings } = normalize(steps('1h', '4h', '1d'))
-    assert.deepEqual(warnings, [])
-    assert.equal(dataset?.srs?.stages?.length, 3)
-  })
-
-  it('skips a deck whose steps do not get longer', () => {
-    for (const intervals of [
-      ['4h', '1h'],
-      ['1h', '1h'],
-      ['1h', '4h', '2h'],
-    ]) {
-      const { dataset, warnings } = normalize(steps(...intervals))
-      assert.equal(dataset, null, intervals.join(', '))
-      assert.match(
-        warnings[0],
-        /'words' has review steps that cannot be used\. Step \d "Step \d" must come back later/
-      )
+describe('normalizeDataset memory settings', () => {
+  it('accepts a retention from 0.7 to 0.97', () => {
+    for (const desiredRetention of [0.7, 0.8, 0.9, 0.97]) {
+      const { dataset, warnings } = normalize({ ...SRS, srs: { desiredRetention } })
+      assert.equal(dataset?.srs?.desiredRetention, desiredRetention)
+      assert.deepEqual(warnings, [])
     }
   })
 
-  it('skips a deck with an interval that cannot be read', () => {
-    const { dataset, warnings } = normalize(steps('1h', 'soon'))
-    assert.equal(dataset, null)
-    assert.match(warnings[0], /Step 2: Invalid SRS interval 'soon'/)
+  it('falls back to 0.9 with a warning for a retention it cannot use', () => {
+    for (const desiredRetention of [0.5, 0.99, 1, '0.9', null]) {
+      const { dataset, warnings } = normalize({ ...SRS, srs: { desiredRetention } })
+      assert.equal(dataset?.srs?.desiredRetention, 0.9, String(desiredRetention))
+      assert.match(warnings[0], /srs\.desiredRetention must be a number from 0\.7 to 0\.97/)
+    }
   })
 
-  it('leaves a deck without declared steps alone', () => {
-    assert.ok(normalize(SRS).dataset)
-    assert.ok(normalize({ ...SRS, srs: { stages: [] } }).dataset)
+  it('reads the reef threshold in any duration unit and writes it back in the largest whole unit', () => {
+    assert.equal(normalize({ ...SRS, srs: { reefAfter: '90d' } }).dataset?.srs?.reefAfter, '90d')
+    assert.equal(normalize({ ...SRS, srs: { reefAfter: '1440m' } }).dataset?.srs?.reefAfter, '1d')
+    assert.equal(normalize({ ...SRS, srs: { reefAfter: '8w' } }).dataset?.srs?.reefAfter, '8w')
+  })
+
+  it('falls back to 60d with a warning for a reef threshold it cannot read', () => {
+    for (const reefAfter of ['soon', '', 0, '0d']) {
+      const { dataset, warnings } = normalize({ ...SRS, srs: { reefAfter } })
+      assert.equal(dataset?.srs?.reefAfter, '60d')
+      assert.match(warnings[0], /srs\.reefAfter must be a duration/)
+    }
+  })
+
+  it('accepts custom FSRS-7 parameters and falls back with a warning when they are invalid', () => {
+    const custom = [...DEFAULT_PARAMETERS]
+    custom[0] = 0.25
+    const good = normalize({ ...SRS, srs: { parameters: custom } })
+    assert.deepEqual(good.warnings, [])
+    assert.deepEqual(good.dataset?.srs?.parameters, custom)
+
+    const wrongCount = normalize({ ...SRS, srs: { parameters: [1, 2, 3] } })
+    assert.equal(wrongCount.dataset?.srs?.parameters, undefined)
+    assert.match(wrongCount.warnings[0], /srs\.parameters are not valid FSRS-7 weights/)
+
+    const notList = normalize({ ...SRS, srs: { parameters: 'default' } })
+    assert.equal(notList.dataset?.srs?.parameters, undefined)
+    assert.match(notList.warnings[0], /srs\.parameters must be a list/)
+
+    const unordered = [...DEFAULT_PARAMETERS]
+    unordered[0] = 5
+    const badOrder = normalize({ ...SRS, srs: { parameters: unordered } })
+    assert.equal(badOrder.dataset?.srs?.parameters, undefined)
+    assert.match(badOrder.warnings[0], /must not be smaller/)
   })
 })
 
@@ -291,11 +342,22 @@ describe('the shipped registry', () => {
       assert.ok(Array.isArray(deck.ask), `${String(deck.id)} ask`)
     }
   })
+
+  it('gives every smart-review deck its memory settings', () => {
+    for (const deck of shipped) {
+      if (deck.mode !== 'srs') {
+        continue
+      }
+      const srs = deck.srs as Record<string, unknown>
+      assert.equal(srs.desiredRetention, 0.9, `${String(deck.id)} retention`)
+      assert.equal(srs.reefAfter, '60d', `${String(deck.id)} reefAfter`)
+    }
+  })
 })
 
 describe('answer mode', () => {
   it('offers both modes when the deck does not restrict them', () => {
-    assert.deepEqual(allowedAnswerModes(undefined), ['type', 'check'])
+    assert.deepEqual(allowedAnswerModes(undefined), ['check', 'type'])
   })
 
   it('offers only what the deck allows', () => {
@@ -306,9 +368,9 @@ describe('answer mode', () => {
     assert.equal(resolveAnswerMode({ default: 'type' }, 'check'), 'check')
   })
 
-  it('falls back to the deck default, then to type', () => {
-    assert.equal(resolveAnswerMode({ default: 'check' }), 'check')
-    assert.equal(resolveAnswerMode(undefined), 'type')
+  it('falls back to the deck default, then to Check yourself', () => {
+    assert.equal(resolveAnswerMode({ default: 'type' }), 'type')
+    assert.equal(resolveAnswerMode(undefined), 'check')
   })
 
   it('ignores a choice the deck does not allow', () => {

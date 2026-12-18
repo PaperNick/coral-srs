@@ -1,9 +1,22 @@
 import type { AnswerMode, AskKind, DatasetConfig, DatasetMode, DatasetSrsConfig } from '../types'
-import { parseDuration, stepOrderProblem } from './srs'
+import {
+  DEFAULT_DESIRED_RETENTION,
+  MAX_DESIRED_RETENTION,
+  MIN_DESIRED_RETENTION,
+} from '../fsrs7/constants'
+import { PARAMETER_COUNT, parameterProblems } from '../fsrs7/parameters'
+import {
+  DEFAULT_LABELS,
+  DEFAULT_LESSON_SIZE,
+  DEFAULT_REEF_AFTER,
+  formatDuration,
+  isDesiredRetention,
+  MAX_LESSON_SIZE,
+  parseDuration,
+} from './srs'
 
-/** New words per lesson when a deck does not say. */
-export const DEFAULT_LESSON_SIZE = 5
-const MAX_LESSON_SIZE = 20
+/** The deck-file schema version; kept at 1 during rapid development while the format still moves. */
+export const DECK_SCHEMA_VERSION = 1
 
 /** Deck ids appear in URLs and storage keys: lowercase words joined by hyphens. */
 const ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
@@ -12,7 +25,7 @@ export const isValidDeckId = (id: string): boolean => ID_PATTERN.test(id)
 const LANGUAGE_PATTERN = /^[a-z]{2,3}(?:-[a-z]{4})?(?:-(?:[a-z]{2}|\d{3}))?$/i
 
 const MODES: readonly DatasetMode[] = ['practice', 'srs']
-const ANSWER_MODES: readonly AnswerMode[] = ['type', 'check']
+const ANSWER_MODES: readonly AnswerMode[] = ['check', 'type']
 const ASK_KINDS: readonly AskKind[] = ['meaning', 'reading']
 
 type Raw = Record<string, unknown>
@@ -95,11 +108,27 @@ function normalizeVersion(value: unknown, warn: Warn): number {
   return 1
 }
 
+function normalizeSchemaVersion(value: unknown, warn: Warn): number {
+  if (value === undefined) {
+    return DECK_SCHEMA_VERSION
+  }
+  if (!isCount(value)) {
+    warn(`schemaVersion must be a whole number from 1; using ${DECK_SCHEMA_VERSION}.`)
+    return DECK_SCHEMA_VERSION
+  }
+  if (value > DECK_SCHEMA_VERSION) {
+    warn(
+      `schemaVersion ${value} is newer than this app supports (${DECK_SCHEMA_VERSION}); loading it with the current format.`
+    )
+  }
+  return value
+}
+
 function normalizeAnswer(value: unknown, warn: Warn): NonNullable<DatasetConfig['answer']> {
   const source = isRaw(value) ? value : {}
   const declared = pick(source.allowed, ANSWER_MODES, 'answer.allowed', warn)
   const allowed = declared.length > 0 ? declared : [...ANSWER_MODES]
-  const fallback = allowed.includes('type') ? 'type' : allowed[0]
+  const fallback = allowed.includes('check') ? 'check' : allowed[0]
 
   if (source.default === undefined) {
     return { default: fallback, allowed }
@@ -133,33 +162,73 @@ function normalizeLessonSize(value: unknown, warn: Warn): number {
   return size
 }
 
-/** Why a deck's declared steps cannot be used: an unreadable interval, or steps that do not get longer. */
-function stepsProblem(value: unknown): string | null {
-  const stages = isRaw(value) ? value.stages : undefined
-  if (stages === undefined) {
-    return null
+function normalizeRetention(value: unknown, warn: Warn): number {
+  if (value === undefined) {
+    return DEFAULT_DESIRED_RETENTION
   }
-  if (!Array.isArray(stages)) {
-    return 'srs.stages must be a list of steps.'
+  if (isDesiredRetention(value)) {
+    return value
   }
-  const steps: Array<{ name: string; interval: number }> = []
-  for (const [index, stage] of stages.entries()) {
-    try {
-      steps.push({
-        name: text(stage?.name) || `Step ${index + 1}`,
-        interval: parseDuration(stage?.interval),
-      })
-    } catch (error) {
-      return `Step ${index + 1}: ${error instanceof Error ? error.message : String(error)}`
-    }
-  }
-  return stepOrderProblem(steps)
+  warn(
+    `srs.desiredRetention must be a number from ${MIN_DESIRED_RETENTION} to ${MAX_DESIRED_RETENTION}; using ${DEFAULT_DESIRED_RETENTION}.`
+  )
+  return DEFAULT_DESIRED_RETENTION
 }
 
-/** Lapse and labels are validated when the SRS config is seeded. */
+const DEFAULT_REEF_AFTER_TEXT = formatDuration(DEFAULT_REEF_AFTER)
+
+function normalizeReefAfter(value: unknown, warn: Warn): string {
+  if (value === undefined) {
+    return DEFAULT_REEF_AFTER_TEXT
+  }
+  try {
+    return formatDuration(parseDuration(value))
+  } catch {
+    warn(`srs.reefAfter must be a duration such as "60d"; using ${DEFAULT_REEF_AFTER_TEXT}.`)
+    return DEFAULT_REEF_AFTER_TEXT
+  }
+}
+
+function normalizeLabels(value: unknown): NonNullable<DatasetSrsConfig['labels']> {
+  const source = isRaw(value) ? value : {}
+  return {
+    ...source,
+    new: text(source.new) || DEFAULT_LABELS.new,
+    reef: text(source.reef) || DEFAULT_LABELS.reef,
+  }
+}
+
+function normalizeParameters(value: unknown, warn: Warn): number[] | undefined {
+  if (value === undefined) {
+    return undefined
+  }
+  if (!Array.isArray(value)) {
+    warn(`srs.parameters must be a list of ${PARAMETER_COUNT} FSRS-7 numbers; using the defaults.`)
+    return undefined
+  }
+  const problems = parameterProblems(value as number[])
+  if (problems.length > 0) {
+    warn(`srs.parameters are not valid FSRS-7 weights (${problems.join(' ')}); using the defaults.`)
+    return undefined
+  }
+  return [...(value as number[])]
+}
+
 function normalizeSrs(value: unknown, warn: Warn): DatasetSrsConfig {
   const source = isRaw(value) ? value : {}
-  return { ...source, lessonSize: normalizeLessonSize(source.lessonSize, warn) }
+  const rest: Raw = { ...source }
+  for (const key of ['lessonSize', 'desiredRetention', 'reefAfter', 'parameters', 'labels']) {
+    delete rest[key]
+  }
+  const parameters = normalizeParameters(source.parameters, warn)
+  return {
+    ...rest,
+    lessonSize: normalizeLessonSize(source.lessonSize, warn),
+    desiredRetention: normalizeRetention(source.desiredRetention, warn),
+    reefAfter: normalizeReefAfter(source.reefAfter, warn),
+    ...(parameters ? { parameters } : {}),
+    labels: normalizeLabels(source.labels),
+  }
 }
 
 /**
@@ -190,10 +259,6 @@ export function normalizeDataset(raw: unknown, fallbackLabel = 'deck'): Normaliz
   if (!oneOf(mode, MODES)) {
     return skip(`'${id}' needs a mode (practice or srs).`)
   }
-  const problem = mode === 'srs' ? stepsProblem(raw.srs) : null
-  if (problem) {
-    return skip(`'${id}' has review steps that cannot be used. ${problem}`)
-  }
   const warn: Warn = message => warnings.push(`${label}: ${message}`)
 
   const rest: Raw = { ...raw }
@@ -204,6 +269,7 @@ export function normalizeDataset(raw: unknown, fallbackLabel = 'deck'): Normaliz
   const dataset = compact({
     ...rest,
     id,
+    schemaVersion: normalizeSchemaVersion(raw.schemaVersion, warn),
     name,
     file,
     mode,

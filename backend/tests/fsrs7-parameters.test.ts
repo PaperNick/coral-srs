@@ -1,11 +1,11 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  DEFAULT_PARAMETER_VERSION,
   DEFAULT_PARAMETERS,
-  PARAMETER_COUNT,
-  parameterProblems,
-  resolveWeights,
-} from '../../shared/fsrs7/parameters'
+  FSRS_VERSION,
+} from '../../shared/fsrs7/defaultParameters'
+import { PARAMETER_COUNT, parameterProblems, resolveWeights } from '../../shared/fsrs7/parameters'
 
 function withValue(index: number, value: number): number[] {
   const copy = [...DEFAULT_PARAMETERS]
@@ -19,6 +19,8 @@ describe('FSRS-7 parameters', () => {
     assert.equal(DEFAULT_PARAMETERS.length, 34)
     assert.deepEqual(parameterProblems(DEFAULT_PARAMETERS), [])
     assert.ok(Object.isFrozen(DEFAULT_PARAMETERS))
+    assert.equal(FSRS_VERSION, 7)
+    assert.equal(DEFAULT_PARAMETER_VERSION, 1)
   })
 
   it('rejects the wrong number of parameters with a single clear message', () => {

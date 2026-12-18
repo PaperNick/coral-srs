@@ -1,18 +1,8 @@
 import Database from 'better-sqlite3'
-import type {
-  InstalledDeck,
-  ItemType,
-  QuestionType,
-  ResolvedSrsConfig,
-  SrsSeedConfig,
-  SrsStage,
-  SrsStageChanges,
-  SrsStageImpact,
-  SrsStageRemoval,
-  SrsState,
-} from '@shared/types'
+import type { InstalledDeck, ItemType, QuestionType, SrsState } from '@shared/types'
+import { FSRS_VERSION } from '@shared/fsrs7'
+import type { Rating } from '@shared/fsrs7'
 import { normalizeAfterId, normalizeLimit, normalizeOffset } from '@shared/storage'
-import { NotFoundError } from '@shared/domain'
 import type {
   DatasetStatistics,
   DeckChange,
@@ -22,6 +12,7 @@ import type {
   NewItem,
   NewReview,
   ReviewRecord,
+  StoredFacet,
   StoredItem,
   Storage,
 } from '../../../shared/storage/types'
@@ -40,9 +31,20 @@ interface ItemRow {
   audio: string | null
   item_key: string | null
   srs_state: string
-  srs_stage_id: number | null
-  available_at: number | null
   created_at: number
+}
+
+interface FacetRow {
+  item_id: number
+  dataset: string
+  kind: string
+  due_at: number
+  reviewed_at: number | null
+  stability_long: number | null
+  stability_short: number | null
+  difficulty: number | null
+  reps: number
+  lapses: number
 }
 
 interface DeckRow {
@@ -61,45 +63,37 @@ interface ReviewRow {
   question_type: string
   input: string | null
   correct: number
+  rating: number | null
   srs_state_after: string
-  srs_stage_id: number | null
-  srs_stage_name: string | null
   answered_at: number
+  fsrs_version: number
+  elapsed_days: number | null
+  interval_ms: number | null
+  retrievability: number | null
+  stability_long_before: number | null
+  stability_short_before: number | null
+  difficulty_before: number | null
+  stability_long_after: number | null
+  stability_short_after: number | null
+  difficulty_after: number | null
 }
 
-interface StageCountRow {
+interface StateCountRow {
   dataset: string
   srs_state: string
-  srs_stage_id: number | null
   total: number
-  due: number
 }
 
-interface SrsStageRow {
-  id: number
-  dataset: string
-  position: number
-  name: string
-  interval: number
-  color: string | null
-}
-
-interface SrsSettingsRow {
-  dataset: string
-  lapse_reset_stage_id: number | null
-  lapse_delay: number
-  new_label: string
-  reef_label: string
-  version: number
-}
+/** The schema version; kept at 1 during rapid development, with no automatic migrations. */
+const SCHEMA_VERSION = 1
 
 // Rows per multi-row INSERT; kept under SQLite's 32766 bound-parameter limit.
 const BULK_INSERT_CHUNK = 500
 
 const ITEM_COLUMNS =
-  'dataset, type, level, characters, readings, meanings, audio, item_key, srs_state, srs_stage_id, available_at, created_at'
+  'dataset, type, level, characters, readings, meanings, audio, item_key, srs_state, created_at'
 
-const ITEM_PLACEHOLDERS = '(?,?,?,?,?,?,?,?,?,?,?,?)'
+const ITEM_PLACEHOLDERS = '(?,?,?,?,?,?,?,?,?,?)'
 
 /**
  * SQLite implementation of the Storage port.
@@ -120,26 +114,9 @@ export class SqliteStorage implements Storage {
   async init(): Promise<void> {
     this.db.pragma('journal_mode = WAL')
     this.db.pragma('foreign_keys = ON')
+    // Create missing tables only; existing data is never deleted automatically. Delete a
+    // local development database by hand when its schema is older than this code.
     this.db.exec(`
-      CREATE TABLE IF NOT EXISTS srs_stages (
-        id       INTEGER PRIMARY KEY AUTOINCREMENT,
-        dataset  TEXT    NOT NULL,
-        position INTEGER NOT NULL,
-        name     TEXT    NOT NULL,
-        interval INTEGER NOT NULL,
-        color TEXT,
-        UNIQUE (dataset, position)
-      );
-
-      CREATE TABLE IF NOT EXISTS dataset_srs (
-        dataset              TEXT PRIMARY KEY,
-        lapse_reset_stage_id INTEGER REFERENCES srs_stages(id) ON DELETE SET NULL,
-        lapse_delay          INTEGER NOT NULL,
-        new_label            TEXT    NOT NULL,
-        reef_label         TEXT    NOT NULL,
-        version              INTEGER NOT NULL DEFAULT 0
-      );
-
       CREATE TABLE IF NOT EXISTS items (
         id           INTEGER PRIMARY KEY AUTOINCREMENT,
         type         TEXT    NOT NULL,
@@ -151,9 +128,21 @@ export class SqliteStorage implements Storage {
         audio        TEXT,
         item_key     TEXT,
         srs_state    TEXT    NOT NULL DEFAULT 'new',
-        srs_stage_id INTEGER REFERENCES srs_stages(id) ON DELETE SET NULL,
-        available_at INTEGER,
         created_at   INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS facets (
+        item_id         INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+        kind            TEXT    NOT NULL,
+        dataset         TEXT    NOT NULL,
+        due_at          INTEGER NOT NULL,
+        reviewed_at     INTEGER,
+        stability_long  REAL,
+        stability_short REAL,
+        difficulty      REAL,
+        reps            INTEGER NOT NULL DEFAULT 0,
+        lapses          INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (item_id, kind)
       );
 
       CREATE TABLE IF NOT EXISTS installed_decks (
@@ -166,35 +155,35 @@ export class SqliteStorage implements Storage {
       );
 
       CREATE TABLE IF NOT EXISTS reviews (
-        id              INTEGER PRIMARY KEY AUTOINCREMENT,
-        item_id         INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
-        dataset         TEXT,
-        question_type   TEXT    NOT NULL,
-        input           TEXT,
-        correct         INTEGER NOT NULL,
-        srs_state_after TEXT    NOT NULL,
-        srs_stage_id    INTEGER REFERENCES srs_stages(id) ON DELETE SET NULL,
-        srs_stage_name  TEXT,
-        answered_at     INTEGER NOT NULL
+        id                     INTEGER PRIMARY KEY AUTOINCREMENT,
+        item_id                INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+        dataset                TEXT,
+        question_type          TEXT    NOT NULL,
+        input                  TEXT,
+        correct                INTEGER NOT NULL,
+        rating                 INTEGER,
+        srs_state_after        TEXT    NOT NULL,
+        answered_at            INTEGER NOT NULL,
+        fsrs_version           INTEGER NOT NULL DEFAULT 7,
+        elapsed_days           REAL,
+        interval_ms            INTEGER,
+        retrievability         REAL,
+        stability_long_before  REAL,
+        stability_short_before REAL,
+        difficulty_before      REAL,
+        stability_long_after   REAL,
+        stability_short_after  REAL,
+        difficulty_after       REAL
       );
 
-      CREATE INDEX IF NOT EXISTS idx_srs_stages_dataset
-        ON srs_stages (dataset, position);
       CREATE INDEX IF NOT EXISTS idx_items_dataset ON items (dataset);
-      CREATE INDEX IF NOT EXISTS idx_items_dataset_state_available
-        ON items (dataset, srs_state, available_at);
       CREATE INDEX IF NOT EXISTS idx_items_dataset_state_level
         ON items (dataset, srs_state, level, id);
-      CREATE INDEX IF NOT EXISTS idx_items_dataset_state_stage_available
-        ON items (dataset, srs_state, srs_stage_id, available_at);
+      CREATE INDEX IF NOT EXISTS idx_facets_dataset ON facets (dataset);
       CREATE INDEX IF NOT EXISTS idx_reviews_item ON reviews (item_id);
       CREATE INDEX IF NOT EXISTS idx_reviews_dataset ON reviews (dataset);
     `)
-    // Existing dev databases predate item keys; CREATE TABLE IF NOT EXISTS does not add columns.
-    const columns = this.db.prepare('PRAGMA table_info(items)').all() as Array<{ name: string }>
-    if (!columns.some(column => column.name === 'item_key')) {
-      this.db.exec('ALTER TABLE items ADD COLUMN item_key TEXT')
-    }
+    this.db.pragma(`user_version = ${SCHEMA_VERSION}`)
   }
 
   async close(): Promise<void> {
@@ -224,21 +213,6 @@ export class SqliteStorage implements Storage {
     return this.listItemsAll(dataset)
   }
 
-  async dueItems(dataset: string, now: number, limit: number): Promise<StoredItem[]> {
-    const rows = this.statement(
-      `
-      SELECT * FROM items
-      WHERE dataset = ?
-        AND srs_state = 'learning'
-        AND available_at IS NOT NULL
-        AND available_at <= ?
-      ORDER BY available_at ASC, id ASC
-      LIMIT ?
-    `
-    ).all(dataset, now, normalizeLimit(limit)) as ItemRow[]
-    return rows.map(toStoredItem)
-  }
-
   async newItems(dataset: string, limit: number): Promise<StoredItem[]> {
     const rows = this.statement(
       `
@@ -252,59 +226,48 @@ export class SqliteStorage implements Storage {
     return rows.map(toStoredItem)
   }
 
-  async datasetStatistics(now: number): Promise<DatasetStatistics[]> {
+  async datasetStatistics(): Promise<DatasetStatistics[]> {
     const rows = this.statement(
-      `
-      SELECT
-        dataset,
-        srs_state,
-        srs_stage_id,
-        count(*) AS total,
-        sum(case when srs_state = 'learning'
-                      AND available_at IS NOT NULL
-                      AND available_at <= ? then 1 else 0 end) AS due
-      FROM items
-      WHERE dataset IS NOT NULL
-      GROUP BY dataset, srs_state, srs_stage_id
-    `
-    ).all(now) as StageCountRow[]
+      `SELECT dataset, srs_state, count(*) AS total
+       FROM items
+       WHERE dataset IS NOT NULL
+       GROUP BY dataset, srs_state`
+    ).all() as StateCountRow[]
 
     const byDataset = new Map<string, DatasetStatistics>()
     for (const row of rows) {
       let entry = byDataset.get(row.dataset)
       if (!entry) {
-        entry = {
-          dataset: row.dataset,
-          total: 0,
-          newCount: 0,
-          reef: 0,
-          due: 0,
-          stageCounts: new Map(),
-        }
+        entry = { dataset: row.dataset, total: 0, newCount: 0, reef: 0 }
         byDataset.set(row.dataset, entry)
       }
-
       const count = Number(row.total)
       entry.total += count
       if (row.srs_state === 'new') {
         entry.newCount += count
       } else if (row.srs_state === 'reef') {
         entry.reef += count
-      } else if (row.srs_state === 'learning' && row.srs_stage_id !== null) {
-        entry.stageCounts.set(
-          row.srs_stage_id,
-          (entry.stageCounts.get(row.srs_stage_id) ?? 0) + count
-        )
-        entry.due += Number(row.due)
       }
     }
-
     return [...byDataset.values()]
   }
 
   async getItem(id: number): Promise<StoredItem | undefined> {
     const row = this.statement('SELECT * FROM items WHERE id = ?').get(id) as ItemRow | undefined
     return row ? toStoredItem(row) : undefined
+  }
+
+  async getItems(ids: number[]): Promise<StoredItem[]> {
+    if (ids.length === 0) {
+      return []
+    }
+    const found: StoredItem[] = []
+    for (let start = 0; start < ids.length; start += BULK_INSERT_CHUNK) {
+      const chunk = ids.slice(start, start + BULK_INSERT_CHUNK)
+      const marks = chunk.map(() => '?').join(', ')
+      found.push(...this.queryItems(`SELECT * FROM items WHERE id IN (${marks})`, ...chunk))
+    }
+    return found
   }
 
   async insertItem(item: NewItem): Promise<number> {
@@ -418,119 +381,75 @@ export class SqliteStorage implements Storage {
     remove()
   }
 
-  async getSrsConfig(dataset: string): Promise<ResolvedSrsConfig | null> {
-    return this.getSrsConfigSync(dataset)
+  async listFacets(dataset: string, state: SrsState): Promise<StoredFacet[]> {
+    const rows = this.statement(
+      `SELECT facets.* FROM facets
+       JOIN items ON items.id = facets.item_id
+       WHERE facets.dataset = ? AND items.srs_state = ?`
+    ).all(dataset, state) as FacetRow[]
+    return rows.map(toStoredFacet)
   }
 
-  async seedSrsConfig(dataset: string, seed: SrsSeedConfig): Promise<ResolvedSrsConfig> {
-    const run = this.db.transaction(() => {
-      const existing = this.getSrsConfigSync(dataset)
-      if (existing) {
-        return existing
-      }
-
-      const insertStage = this.statement(
-        'INSERT INTO srs_stages (dataset, position, name, interval, color) VALUES (?, ?, ?, ?, ?)'
-      )
-      const stageIds: number[] = []
-      for (const [position, stage] of seed.stages.entries()) {
-        const info = insertStage.run(
-          dataset,
-          position,
-          stage.name,
-          stage.interval,
-          stage.color ?? null
-        )
-        stageIds.push(Number(info.lastInsertRowid))
-      }
-
-      const resetId = stageIds[seed.lapseResetPosition] ?? stageIds[0] ?? null
-      this.statement(
-        `INSERT INTO dataset_srs
-          (dataset, lapse_reset_stage_id, lapse_delay, new_label, reef_label, version)
-         VALUES (?, ?, ?, ?, ?, 1)`
-      ).run(dataset, resetId, seed.lapseDelay, seed.newLabel, seed.reefLabel)
-
-      return this.requireSrsConfigSync(dataset)
-    })
-    return run()
+  async getFacets(itemId: number): Promise<StoredFacet[]> {
+    const rows = this.statement('SELECT * FROM facets WHERE item_id = ?').all(itemId) as FacetRow[]
+    return rows.map(toStoredFacet)
   }
 
-  async saveSrsStages(dataset: string, changes: SrsStageChanges): Promise<ResolvedSrsConfig> {
-    const run = this.db.transaction(() => {
-      const config = this.requireSrsConfigSync(dataset)
-      const insertStage = this.statement(
-        'INSERT INTO srs_stages (dataset, position, name, interval, color) VALUES (?, ?, ?, ?, ?)'
-      )
-      let position = config.stages.length
-
-      for (const stage of changes.add) {
-        insertStage.run(dataset, position++, stage.name, stage.interval, stage.color ?? null)
-      }
-
-      for (const { id, patch } of changes.update) {
-        const stage = this.getSrsStageSync(dataset, id)
-        if (!stage) {
-          throw new NotFoundError(`SRS stage ${id} not found in dataset '${dataset}'`)
-        }
-        this.statement(
-          'UPDATE srs_stages SET name = ?, interval = ?, color = ? WHERE id = ? AND dataset = ?'
-        ).run(
-          patch.name ?? stage.name,
-          patch.interval ?? stage.interval,
-          patch.color !== undefined ? (patch.color ?? null) : stage.color,
-          id,
-          dataset
-        )
-      }
-
-      for (const { id, removal } of changes.remove) {
-        this.deleteSrsStageSync(dataset, id, removal)
-      }
-
-      if (changes.add.length + changes.update.length + changes.remove.length > 0) {
-        this.bumpSrsVersion(dataset)
-      }
-      return this.requireSrsConfigSync(dataset)
-    })
-    return run()
-  }
-
-  async srsStageImpact(dataset: string, stageId: number, now: number): Promise<SrsStageImpact> {
-    const row = this.statement(
-      `
-      SELECT
-        count(*) AS learning,
-        sum(case when available_at IS NOT NULL AND available_at <= ? then 1 else 0 end) AS due
-      FROM items
-      WHERE dataset = ?
-        AND srs_state = 'learning'
-        AND srs_stage_id = ?
-    `
-    ).get(now, dataset, stageId) as { learning: number; due: number }
-    return {
-      learning: Number(row.learning),
-      due: Number(row.due ?? 0),
+  async saveFacets(facets: StoredFacet[]): Promise<void> {
+    if (facets.length === 0) {
+      return
     }
+    const save = this.db.transaction((rows: StoredFacet[]) => {
+      const upsert = this.statement(
+        `INSERT OR REPLACE INTO facets
+          (item_id, kind, dataset, due_at, reviewed_at, stability_long, stability_short, difficulty, reps, lapses)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      for (const facet of rows) {
+        upsert.run(
+          facet.item_id,
+          facet.kind,
+          facet.dataset,
+          facet.due_at,
+          facet.reviewed_at,
+          facet.stability_long,
+          facet.stability_short,
+          facet.difficulty,
+          facet.reps,
+          facet.lapses
+        )
+      }
+    })
+    save(facets)
   }
 
   async insertReview(review: NewReview): Promise<void> {
     this.statement(
-      `
-      INSERT INTO reviews
-        (item_id, dataset, question_type, input, correct, srs_state_after, srs_stage_id, srs_stage_name, answered_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `
+      `INSERT INTO reviews
+        (item_id, dataset, question_type, input, correct, rating, srs_state_after, answered_at,
+         fsrs_version, elapsed_days, interval_ms, retrievability, stability_long_before,
+         stability_short_before, difficulty_before, stability_long_after, stability_short_after,
+         difficulty_after)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       review.item_id,
       review.dataset,
       review.question_type,
       review.input,
       review.correct ? 1 : 0,
+      review.rating,
       review.srs_state_after,
-      review.srs_stage_id,
-      review.srs_stage_name,
-      review.answered_at
+      review.answered_at,
+      review.fsrs_version ?? FSRS_VERSION,
+      review.elapsed_days ?? null,
+      review.interval_ms ?? null,
+      review.retrievability ?? null,
+      review.stability_long_before ?? null,
+      review.stability_short_before ?? null,
+      review.difficulty_before ?? null,
+      review.stability_long_after ?? null,
+      review.stability_short_after ?? null,
+      review.difficulty_after ?? null
     )
   }
 
@@ -546,9 +465,8 @@ export class SqliteStorage implements Storage {
   async clear(): Promise<void> {
     const clear = this.db.transaction(() => {
       this.statement('DELETE FROM reviews').run()
+      this.statement('DELETE FROM facets').run()
       this.statement('DELETE FROM items').run()
-      this.statement('DELETE FROM dataset_srs').run()
-      this.statement('DELETE FROM srs_stages').run()
       this.statement('DELETE FROM installed_decks').run()
     })
     clear()
@@ -626,125 +544,12 @@ export class SqliteStorage implements Storage {
        WHERE dataset = ?
           OR item_id IN (SELECT id FROM items WHERE dataset = ?)`
     ).run(dataset, dataset)
+    // Their memories go with them (ON DELETE CASCADE).
     this.statement('DELETE FROM items WHERE dataset = ?').run(dataset)
   }
 
   private deleteDatasetSync(dataset: string): void {
     this.deleteItemsAndReviewsSync(dataset)
-    this.statement('DELETE FROM dataset_srs WHERE dataset = ?').run(dataset)
-    this.statement('DELETE FROM srs_stages WHERE dataset = ?').run(dataset)
-  }
-
-  private getSrsConfigSync(dataset: string): ResolvedSrsConfig | null {
-    const settings = this.statement('SELECT * FROM dataset_srs WHERE dataset = ?').get(dataset) as
-      SrsSettingsRow | undefined
-    if (!settings) {
-      return null
-    }
-
-    const stages = (
-      this.statement('SELECT * FROM srs_stages WHERE dataset = ? ORDER BY position ASC').all(
-        dataset
-      ) as SrsStageRow[]
-    ).map(toSrsStage)
-
-    return {
-      dataset,
-      stages,
-      lapse: {
-        resetTo: settings.lapse_reset_stage_id,
-        delay: settings.lapse_delay,
-      },
-      labels: {
-        new: settings.new_label,
-        reef: settings.reef_label,
-      },
-      version: settings.version,
-    }
-  }
-
-  private requireSrsConfigSync(dataset: string): ResolvedSrsConfig {
-    const config = this.getSrsConfigSync(dataset)
-    if (!config) {
-      throw new Error(`SRS config not found for dataset '${dataset}'`)
-    }
-    return config
-  }
-
-  private getSrsStageSync(dataset: string, stageId: number): SrsStage | undefined {
-    const row = this.statement('SELECT * FROM srs_stages WHERE id = ? AND dataset = ?').get(
-      stageId,
-      dataset
-    ) as SrsStageRow | undefined
-    return row ? toSrsStage(row) : undefined
-  }
-
-  /**
-   * Close the gap left by a deleted stage. Positions are negated first so the
-   * unique `(dataset, position)` constraint never collides mid-update.
-   */
-  private compactStagePositionsSync(dataset: string, deletedPosition: number): void {
-    this.statement(
-      'UPDATE srs_stages SET position = -position WHERE dataset = ? AND position > ?'
-    ).run(dataset, deletedPosition)
-    this.statement(
-      'UPDATE srs_stages SET position = -position - 1 WHERE dataset = ? AND position < 0'
-    ).run(dataset)
-  }
-
-  private bumpSrsVersion(dataset: string): void {
-    this.statement('UPDATE dataset_srs SET version = version + 1 WHERE dataset = ?').run(dataset)
-  }
-
-  private deleteSrsStageSync(dataset: string, stageId: number, removal: SrsStageRemoval): void {
-    const config = this.requireSrsConfigSync(dataset)
-    const stage = config.stages.find(candidate => candidate.id === stageId)
-    if (!stage) {
-      throw new NotFoundError(`SRS stage ${stageId} not found in dataset '${dataset}'`)
-    }
-    if (config.stages.length <= 1) {
-      throw new Error('Cannot delete the last SRS stage')
-    }
-    const resetWasDeleted = config.lapse.resetTo === stageId
-
-    if (removal.action === 'move') {
-      const target = config.stages.find(candidate => candidate.id === removal.targetStageId)
-      if (!target) {
-        throw new NotFoundError(`Target SRS stage ${removal.targetStageId} not found`)
-      }
-      if (target.id === stageId) {
-        throw new Error('Cannot move items to the stage being deleted')
-      }
-      this.statement(
-        `UPDATE items SET srs_stage_id = ?
-         WHERE dataset = ? AND srs_state = 'learning' AND srs_stage_id = ?`
-      ).run(target.id, dataset, stageId)
-    } else if (removal.action === 'reef') {
-      this.statement(
-        `UPDATE items
-         SET srs_state = 'reef', srs_stage_id = NULL, available_at = NULL
-         WHERE dataset = ? AND srs_state = 'learning' AND srs_stage_id = ?`
-      ).run(dataset, stageId)
-    } else {
-      this.statement(
-        `UPDATE items
-         SET srs_state = 'new', srs_stage_id = NULL, available_at = NULL
-         WHERE dataset = ? AND srs_state = 'learning' AND srs_stage_id = ?`
-      ).run(dataset, stageId)
-    }
-
-    this.statement('DELETE FROM srs_stages WHERE id = ? AND dataset = ?').run(stageId, dataset)
-    this.compactStagePositionsSync(dataset, stage.position)
-
-    if (resetWasDeleted) {
-      const reset = this.statement(
-        'SELECT id FROM srs_stages WHERE dataset = ? ORDER BY position ASC LIMIT 1'
-      ).get(dataset) as { id: number }
-      this.statement('UPDATE dataset_srs SET lapse_reset_stage_id = ? WHERE dataset = ?').run(
-        reset.id,
-        dataset
-      )
-    }
   }
 
   private applyUpdate(id: number, patch: ItemPatch): void {
@@ -754,14 +559,6 @@ export class SqliteStorage implements Storage {
     if (patch.srs_state !== undefined) {
       fields.push('srs_state = ?')
       params.push(patch.srs_state)
-    }
-    if (patch.srs_stage_id !== undefined) {
-      fields.push('srs_stage_id = ?')
-      params.push(patch.srs_stage_id)
-    }
-    if (patch.available_at !== undefined) {
-      fields.push('available_at = ?')
-      params.push(patch.available_at)
     }
     if (fields.length === 0) {
       return
@@ -782,8 +579,6 @@ function itemParams(item: NewItem): unknown[] {
     item.audio || null,
     item.key ?? null,
     item.srs_state ?? 'new',
-    item.srs_stage_id ?? null,
-    item.available_at ?? null,
     item.created_at,
   ]
 }
@@ -800,9 +595,22 @@ function toStoredItem(row: ItemRow): StoredItem {
     audio: row.audio,
     key: row.item_key,
     srs_state: row.srs_state as SrsState,
-    srs_stage_id: row.srs_stage_id,
-    available_at: row.available_at,
     created_at: row.created_at,
+  }
+}
+
+function toStoredFacet(row: FacetRow): StoredFacet {
+  return {
+    item_id: row.item_id,
+    dataset: row.dataset,
+    kind: row.kind as QuestionType,
+    due_at: row.due_at,
+    reviewed_at: row.reviewed_at,
+    stability_long: row.stability_long,
+    stability_short: row.stability_short,
+    difficulty: row.difficulty,
+    reps: row.reps,
+    lapses: row.lapses,
   }
 }
 
@@ -825,20 +633,19 @@ function toReviewRecord(row: ReviewRow): ReviewRecord {
     question_type: row.question_type as QuestionType,
     input: row.input ?? '',
     correct: row.correct !== 0,
+    rating: row.rating as Rating | null,
     srs_state_after: row.srs_state_after as SrsState,
-    srs_stage_id: row.srs_stage_id,
-    srs_stage_name: row.srs_stage_name,
     answered_at: row.answered_at,
-  }
-}
-
-function toSrsStage(row: SrsStageRow): SrsStage {
-  return {
-    id: row.id,
-    position: row.position,
-    name: row.name,
-    interval: row.interval,
-    color: (row.color as SrsStage['color']) ?? undefined,
+    fsrs_version: row.fsrs_version,
+    elapsed_days: row.elapsed_days,
+    interval_ms: row.interval_ms,
+    retrievability: row.retrievability,
+    stability_long_before: row.stability_long_before,
+    stability_short_before: row.stability_short_before,
+    difficulty_before: row.difficulty_before,
+    stability_long_after: row.stability_long_after,
+    stability_short_after: row.stability_short_after,
+    difficulty_after: row.difficulty_after,
   }
 }
 

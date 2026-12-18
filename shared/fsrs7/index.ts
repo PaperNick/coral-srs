@@ -4,7 +4,8 @@
  */
 export { createScheduler } from './scheduler'
 export type { Scheduler, SchedulerConfig } from './scheduler'
-export { DEFAULT_PARAMETERS, PARAMETER_COUNT, parameterProblems } from './parameters'
-export { DAY_MS, MINUTE_MS } from './constants'
+export { DEFAULT_PARAMETER_VERSION, DEFAULT_PARAMETERS, FSRS_VERSION } from './defaultParameters'
+export { PARAMETER_COUNT, parameterProblems, resolveWeights } from './parameters'
+export { DAY_MS, DEFAULT_DESIRED_RETENTION, MINUTE_MS } from './constants'
 export { NEW_CARD, RATINGS, Rating, isRating } from './types'
 export type { Card, MemoryState, NewCard, ReviewOutcome, ReviewedCard } from './types'

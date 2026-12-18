@@ -5,8 +5,10 @@ import type {
   DatasetConfig,
   DatasetItem,
   DatasetMode,
+  DatasetSrsConfig,
 } from '../types'
-import { DEFAULT_LESSON_SIZE, DEFAULT_UNIT, isValidDeckId } from './datasets'
+import { DECK_SCHEMA_VERSION, DEFAULT_UNIT, isValidDeckId } from './datasets'
+import { DEFAULT_LESSON_SIZE } from './srs'
 
 /** A deck bigger than this is refused: it would not fit comfortably in the browser's storage. */
 export const MAX_DECK_ITEMS = 50_000
@@ -372,10 +374,16 @@ export function firstGlyph(items: readonly DatasetItem[]): string | undefined {
 export function deckEntry(
   choices: DeckChoices,
   file: string,
-  declared: { description?: string; glyph?: string; version?: number } = {}
+  declared: {
+    description?: string
+    glyph?: string
+    version?: number
+    srs?: DatasetSrsConfig
+  } = {}
 ): DatasetConfig {
   return {
     id: choices.id,
+    schemaVersion: DECK_SCHEMA_VERSION,
     name: choices.name.trim(),
     language: choices.language,
     file,
@@ -386,6 +394,8 @@ export function deckEntry(
     ...(declared.glyph ? { display: { glyph: declared.glyph } } : {}),
     answer: { default: choices.answer, allowed: ['type', 'check'] },
     ask: choices.ask,
-    ...(choices.mode === 'srs' ? { srs: { lessonSize: DEFAULT_LESSON_SIZE } } : {}),
+    ...(choices.mode === 'srs'
+      ? { srs: { lessonSize: DEFAULT_LESSON_SIZE, ...declared.srs } }
+      : {}),
   }
 }

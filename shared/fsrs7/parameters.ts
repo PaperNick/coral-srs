@@ -1,16 +1,14 @@
+import { DEFAULT_PARAMETERS } from './defaultParameters'
+
+export { DEFAULT_PARAMETER_VERSION, DEFAULT_PARAMETERS, FSRS_VERSION } from './defaultParameters'
+
 /**
- * The 34 FSRS-7 parameters, their ranges, and a named view of them. Defaults and ranges follow
+ * The 34 FSRS-7 parameters, their ranges, and a named view of them. Ranges follow
  * `models/fsrs_v7.py` in open-spaced-repetition/srs-benchmark. Parameters are plain arrays, as
  * optimizers produce; formulas read them through `Weights` under readable names.
  */
 
 export const PARAMETER_COUNT = 34
-
-export const DEFAULT_PARAMETERS: readonly number[] = Object.freeze([
-  0.1104, 2.2395, 3.9221, 11.7841, 6.1686, 0.6457, 3.6807, 1.9795, 0.0, 1.3826, 0.7024, 0.5999,
-  0.8146, 0.6398, 1.0, 1.3207, 0.6707, 3.8668, 0.4416, 0.0934, 1.8631, 0.6162, 1.0869, 0.1567,
-  0.0801, 0.2421, 0.9464, 0.1433, 0.7145, 0.0, 0.5667, 0.3734, 0.5333, 0.3048,
-])
 
 /** Inclusive `[min, max]` per parameter index. */
 const BOUNDS: readonly (readonly [number, number])[] = [

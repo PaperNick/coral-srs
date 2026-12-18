@@ -1,50 +1,23 @@
 import { describe, it, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import Database from 'better-sqlite3'
 import { SqliteStorage } from '../src/storage/sqlite'
-import type { NewItem } from '../../shared/storage/types'
-import type { SrsSeedConfig, SrsStage, SrsStageChanges } from '../../shared/types'
-
-const HOUR = 60 * 60 * 1000
-
-const SEED: SrsSeedConfig = {
-  stages: [
-    { name: 'One', interval: 1 * HOUR, color: 'ink' },
-    { name: 'Two', interval: 2 * HOUR, color: 'sun' },
-    { name: 'Three', interval: 3 * HOUR, color: 'sea' },
-  ],
-  lapseResetPosition: 0,
-  lapseDelay: 10 * 60 * 1000,
-  newLabel: 'New',
-  reefLabel: 'Reef words',
-}
+import type { NewItem, StoredFacet } from '../../shared/storage/types'
 
 describe('SqliteStorage', () => {
   let storage: SqliteStorage
-  let stages: Record<string, SrsStage[]>
 
   beforeEach(async () => {
     storage = new SqliteStorage(':memory:')
     await storage.init()
-    stages = {}
-    for (const dataset of ['korean', 'japanese']) {
-      await storage.seedSrsConfig(dataset, SEED)
-      stages[dataset] = (await storage.getSrsConfig(dataset))?.stages ?? []
-    }
   })
 
   afterEach(async () => {
     await storage.close()
   })
-
-  function stageId(dataset: string, position: number): number {
-    const stage = stages[dataset][position]
-    assert.ok(stage, `missing ${dataset} stage ${position}`)
-    return stage.id
-  }
-
-  function saveStages(dataset: string, changes: Partial<SrsStageChanges>) {
-    return storage.saveSrsStages(dataset, { add: [], update: [], remove: [], ...changes })
-  }
 
   function item(dataset: string, characters: string, overrides: Partial<NewItem> = {}): NewItem {
     return {
@@ -56,15 +29,29 @@ describe('SqliteStorage', () => {
       meanings: ['go'],
       audio: null,
       srs_state: 'new',
-      srs_stage_id: null,
-      available_at: null,
       created_at: 1,
       ...overrides,
     }
   }
 
-  function learning(dataset: string, position: number): Partial<NewItem> {
-    return { srs_state: 'learning', srs_stage_id: stageId(dataset, position) }
+  function facet(
+    itemId: number,
+    dataset: string,
+    overrides: Partial<StoredFacet> = {}
+  ): StoredFacet {
+    return {
+      item_id: itemId,
+      dataset,
+      kind: 'meaning',
+      due_at: 100,
+      reviewed_at: null,
+      stability_long: null,
+      stability_short: null,
+      difficulty: null,
+      reps: 0,
+      lapses: 0,
+      ...overrides,
+    }
   }
 
   it('round-trips items with decoded readings/meanings', async () => {
@@ -74,7 +61,6 @@ describe('SqliteStorage', () => {
     assert.deepEqual(row.readings, ['ga'])
     assert.deepEqual(row.meanings, ['go'])
     assert.equal(row.srs_state, 'new')
-    assert.equal(row.srs_stage_id, null)
   })
 
   it('counts and filters items by dataset', async () => {
@@ -84,6 +70,15 @@ describe('SqliteStorage', () => {
       (await storage.listItems('korean')).map(row => row.characters),
       ['가', '나']
     )
+  })
+
+  it('gets several items by id and skips unknown ids', async () => {
+    const first = await storage.insertItem(item('korean', '가'))
+    const second = await storage.insertItem(item('korean', '나'))
+    await storage.insertItem(item('korean', '다'))
+    const found = await storage.getItems([second, first, 999])
+    assert.deepEqual(found.map(row => row.id).sort(), [first, second].sort())
+    assert.deepEqual(await storage.getItems([]), [])
   })
 
   it('pages dataset items in insertion order', async () => {
@@ -112,246 +107,118 @@ describe('SqliteStorage', () => {
     assert.deepEqual(await storage.listItems('korean', { limit: 0 }), [])
   })
 
-  it('updates SRS state and available_at, including null available_at', async () => {
-    const id = await storage.insertItem(item('korean', '가'))
-    await storage.updateItem(id, {
-      srs_state: 'learning',
-      srs_stage_id: stageId('korean', 2),
-      available_at: 123,
-    })
-    const updated = await storage.getItem(id)
-    assert.equal(updated?.srs_state, 'learning')
-    assert.equal(updated?.srs_stage_id, stageId('korean', 2))
-    assert.equal(updated?.available_at, 123)
-    await storage.updateItem(id, { available_at: null })
-    assert.equal((await storage.getItem(id))?.available_at, null)
-  })
-
-  it('updates many items in one call', async () => {
+  it('updates the SRS state of one or many items', async () => {
     const first = await storage.insertItem(item('korean', '가'))
     const second = await storage.insertItem(item('korean', '나'))
-
-    await storage.updateItems([
-      { id: first, patch: { ...learning('korean', 1), available_at: 100 } },
-      { id: second, patch: { ...learning('korean', 2), available_at: 200 } },
-    ])
-
-    assert.equal((await storage.getItem(first))?.srs_stage_id, stageId('korean', 1))
-    assert.equal((await storage.getItem(first))?.available_at, 100)
-    assert.equal((await storage.getItem(second))?.srs_stage_id, stageId('korean', 2))
-    assert.equal((await storage.getItem(second))?.available_at, 200)
+    await storage.updateItem(first, { srs_state: 'learning' })
+    await storage.updateItems([{ id: second, patch: { srs_state: 'reef' } }])
+    assert.equal((await storage.getItem(first))?.srs_state, 'learning')
+    assert.equal((await storage.getItem(second))?.srs_state, 'reef')
   })
 
-  it('queries due, new, and per-dataset items in SQLite', async () => {
-    const dueLater = await storage.insertItem(
-      item('korean', '가', { ...learning('korean', 0), available_at: 20 })
-    )
-    const dueSooner = await storage.insertItem(
-      item('korean', '나', { ...learning('korean', 1), available_at: 10 })
-    )
-    const dueFirst = await storage.insertItem(
-      item('korean', '다', { ...learning('korean', 2), available_at: 1 })
-    )
-    const fresh = await storage.insertItem(item('korean', '라'))
-    await storage.insertItem(
-      item('japanese', 'あ', { ...learning('japanese', 0), available_at: 1 })
-    )
+  it('lists new items in level order and clamps bad limits', async () => {
+    const later = await storage.insertItem(item('korean', '가', { level: 2 }))
+    const sooner = await storage.insertItem(item('korean', '나', { level: 1 }))
+    await storage.insertItem(item('korean', '다', { srs_state: 'learning' }))
 
-    assert.deepEqual(
-      (await storage.dueItems('korean', 100, 10)).map(row => row.id),
-      [dueFirst, dueSooner, dueLater]
-    )
     assert.deepEqual(
       (await storage.newItems('korean', 10)).map(row => row.id),
-      [fresh]
+      [sooner, later]
     )
-    assert.deepEqual(
-      (await storage.listItems('korean')).map(row => row.characters),
-      ['가', '나', '다', '라']
-    )
-  })
-
-  it('clamps negative or non-finite limits instead of returning unlimited rows', async () => {
-    for (let index = 0; index < 5; index++) {
-      await storage.insertItem(
-        item('korean', `due-${index}`, { ...learning('korean', 0), available_at: 1 })
-      )
-    }
-    await storage.insertItem(item('korean', 'fresh'))
-
-    assert.deepEqual(await storage.dueItems('korean', 100, -1), [])
-    assert.deepEqual(await storage.dueItems('korean', 100, Number.NaN), [])
     assert.deepEqual(await storage.newItems('korean', -1), [])
+    assert.deepEqual(await storage.newItems('korean', Number.NaN), [])
   })
 
-  it('aggregates dataset statistics by state and stage', async () => {
+  it('counts items by state for each dataset', async () => {
     await storage.insertItem(item('korean', 'new'))
-    await storage.insertItem(item('korean', 'due', { ...learning('korean', 0), available_at: 10 }))
-    await storage.insertItem(
-      item('korean', 'future', { ...learning('korean', 1), available_at: 200 })
-    )
+    await storage.insertItem(item('korean', 'learning', { srs_state: 'learning' }))
     await storage.insertItem(item('korean', 'reef', { srs_state: 'reef' }))
-    await storage.insertItem(
-      item('japanese', 'other', { ...learning('japanese', 0), available_at: 10 })
-    )
+    await storage.insertItem(item('japanese', 'other', { srs_state: 'learning' }))
 
-    const stats = await storage.datasetStatistics(100)
+    const stats = await storage.datasetStatistics()
     const korean = stats.find(entry => entry.dataset === 'korean')
-    assert.ok(korean)
-    assert.equal(korean.total, 4)
-    assert.equal(korean.newCount, 1)
-    assert.equal(korean.reef, 1)
-    assert.equal(korean.due, 1)
-    assert.equal(korean.stageCounts.get(stageId('korean', 0)), 1)
-    assert.equal(korean.stageCounts.get(stageId('korean', 1)), 1)
-
+    assert.deepEqual(korean, { dataset: 'korean', total: 3, newCount: 1, reef: 1 })
     const japanese = stats.find(entry => entry.dataset === 'japanese')
-    assert.ok(japanese)
-    assert.equal(japanese.total, 1)
-    assert.equal(japanese.reef, 0)
-    assert.equal(japanese.due, 1)
-    assert.equal(japanese.stageCounts.get(stageId('japanese', 0)), 1)
+    assert.deepEqual(japanese, { dataset: 'japanese', total: 1, newCount: 0, reef: 0 })
   })
 
-  it('creates and updates stages with a bumped config version', async () => {
-    const before = await storage.getSrsConfig('korean')
-    assert.ok(before)
+  describe('memories', () => {
+    it('saves and replaces a memory, matched on word and kind', async () => {
+      const id = await storage.insertItem(item('korean', '가', { srs_state: 'learning' }))
+      await storage.saveFacets([facet(id, 'korean'), facet(id, 'korean', { kind: 'reading' })])
+      assert.equal((await storage.getFacets(id)).length, 2)
 
-    const added = await saveStages('korean', {
-      add: [{ name: 'Four', interval: 4 * HOUR, color: 'sea' }],
-    })
-    assert.equal(added.stages.length, 4)
-    assert.ok(added.version > before.version)
-    const last = added.stages[3]
-    assert.equal(last.position, 3)
-    assert.equal(last.name, 'Four')
-
-    const updated = await saveStages('korean', {
-      update: [{ id: last.id, patch: { name: 'Four (slow)', interval: 8 * HOUR } }],
-    })
-    const changed = updated.stages.find(stage => stage.id === last.id)
-    assert.equal(changed?.name, 'Four (slow)')
-    assert.equal(changed?.interval, 8 * HOUR)
-    assert.equal(changed?.color, 'sea')
-  })
-
-  it('applies a mixed set of changes in one version bump', async () => {
-    const before = await storage.getSrsConfig('korean')
-    assert.ok(before)
-    const after = await saveStages('korean', {
-      add: [{ name: 'Four', interval: 4 * HOUR }],
-      update: [{ id: stageId('korean', 0), patch: { name: 'One (slow)' } }],
-      remove: [{ id: stageId('korean', 2), removal: { action: 'reef' } }],
-    })
-    assert.equal(after.version, before.version + 1)
-    assert.deepEqual(
-      after.stages.map(stage => stage.name),
-      ['One (slow)', 'Two', 'Four']
-    )
-  })
-
-  it('reports stage impact and moves items when a stage is deleted', async () => {
-    const first = await storage.insertItem(
-      item('korean', 'moved', { ...learning('korean', 1), available_at: 10 })
-    )
-    await storage.insertItem(item('korean', 'other', { ...learning('korean', 0) }))
-
-    const impact = await storage.srsStageImpact('korean', stageId('korean', 1), 100)
-    assert.deepEqual(impact, { learning: 1, due: 1 })
-
-    const config = await saveStages('korean', {
-      remove: [
-        {
-          id: stageId('korean', 1),
-          removal: { action: 'move', targetStageId: stageId('korean', 2) },
-        },
-      ],
-    })
-    assert.equal(config.stages.length, 2)
-    assert.deepEqual(
-      config.stages.map(stage => [stage.position, stage.name]),
-      [
-        [0, 'One'],
-        [1, 'Three'],
-      ]
-    )
-    assert.equal((await storage.getItem(first))?.srs_stage_id, stageId('korean', 2))
-  })
-
-  it('turns items into reef words or resets them when a stage is deleted', async () => {
-    const reef = await storage.insertItem(item('korean', 'reef', { ...learning('korean', 1) }))
-    const reset = await storage.insertItem(
-      item('japanese', 'reset', { ...learning('japanese', 1), available_at: 5 })
-    )
-
-    await saveStages('korean', {
-      remove: [{ id: stageId('korean', 1), removal: { action: 'reef' } }],
-    })
-    await saveStages('japanese', {
-      remove: [{ id: stageId('japanese', 1), removal: { action: 'reset-new' } }],
-    })
-
-    const reefRow = await storage.getItem(reef)
-    assert.equal(reefRow?.srs_state, 'reef')
-    assert.equal(reefRow?.srs_stage_id, null)
-    assert.equal(reefRow?.available_at, null)
-
-    const resetRow = await storage.getItem(reset)
-    assert.equal(resetRow?.srs_state, 'new')
-    assert.equal(resetRow?.srs_stage_id, null)
-    assert.equal(resetRow?.available_at, null)
-  })
-
-  it('moves the lapse reset target when the reset stage is deleted', async () => {
-    const before = await storage.getSrsConfig('korean')
-    assert.ok(before)
-    assert.equal(before.lapse.resetTo, before.stages[0].id)
-
-    const after = await saveStages('korean', {
-      remove: [{ id: before.stages[0].id, removal: { action: 'reef' } }],
-    })
-    assert.equal(after.lapse.resetTo, before.stages[1].id)
-  })
-
-  it('rejects deleting the last stage', async () => {
-    await saveStages('korean', {
-      remove: [{ id: stageId('korean', 1), removal: { action: 'reef' } }],
-    })
-    await saveStages('korean', {
-      remove: [{ id: stageId('korean', 2), removal: { action: 'reef' } }],
-    })
-    await assert.rejects(
-      () =>
-        saveStages('korean', {
-          remove: [{ id: stageId('korean', 0), removal: { action: 'reef' } }],
+      await storage.saveFacets([
+        facet(id, 'korean', {
+          due_at: 500,
+          reviewed_at: 400,
+          stability_long: 2.5,
+          stability_short: 2,
+          difficulty: 5,
+          reps: 1,
         }),
-      /last SRS stage/
-    )
-  })
-
-  it('rolls back the whole save when one change fails', async () => {
-    const before = await storage.getSrsConfig('korean')
-    await assert.rejects(() =>
-      saveStages('korean', {
-        add: [{ name: 'Four', interval: 4 * HOUR }],
-        update: [{ id: 999999, patch: { name: 'Ghost' } }],
+      ])
+      const memories = await storage.getFacets(id)
+      assert.equal(memories.length, 2)
+      const meaning = memories.find(entry => entry.kind === 'meaning')
+      assert.deepEqual(meaning, {
+        item_id: id,
+        dataset: 'korean',
+        kind: 'meaning',
+        due_at: 500,
+        reviewed_at: 400,
+        stability_long: 2.5,
+        stability_short: 2,
+        difficulty: 5,
+        reps: 1,
+        lapses: 0,
       })
-    )
-    assert.deepEqual(await storage.getSrsConfig('korean'), before)
+    })
+
+    it('lists the memories of a dataset by the state of their word', async () => {
+      const learning = await storage.insertItem(item('korean', '가', { srs_state: 'learning' }))
+      const reef = await storage.insertItem(item('korean', '나', { srs_state: 'reef' }))
+      const other = await storage.insertItem(item('japanese', 'あ', { srs_state: 'learning' }))
+      await storage.saveFacets([
+        facet(learning, 'korean'),
+        facet(reef, 'korean'),
+        facet(other, 'japanese'),
+      ])
+
+      assert.deepEqual(
+        (await storage.listFacets('korean', 'learning')).map(entry => entry.item_id),
+        [learning]
+      )
+      assert.deepEqual(
+        (await storage.listFacets('korean', 'reef')).map(entry => entry.item_id),
+        [reef]
+      )
+    })
+
+    it('removes memories with their word', async () => {
+      const id = await storage.insertItem(item('korean', '가', { srs_state: 'learning' }))
+      const keep = await storage.insertItem(item('japanese', 'あ', { srs_state: 'learning' }))
+      await storage.saveFacets([facet(id, 'korean'), facet(keep, 'japanese')])
+
+      await storage.deleteDataset('korean')
+
+      assert.deepEqual(await storage.getFacets(id), [])
+      assert.equal((await storage.getFacets(keep)).length, 1)
+    })
   })
 
-  it('replaces a dataset atomically and keeps its SRS config', async () => {
-    const oldId = await storage.insertItem(item('korean', 'old'))
+  it('replaces a dataset atomically with its memories and reviews', async () => {
+    const oldId = await storage.insertItem(item('korean', 'old', { srs_state: 'learning' }))
     const otherId = await storage.insertItem(item('japanese', 'other'))
+    await storage.saveFacets([facet(oldId, 'korean')])
     await storage.insertReview({
       item_id: oldId,
       dataset: 'korean',
       question_type: 'reading',
       input: 'ga',
       correct: true,
-      srs_state_after: 'new',
-      srs_stage_id: null,
-      srs_stage_name: 'New',
+      rating: 3,
+      srs_state_after: 'learning',
       answered_at: 10,
     })
 
@@ -361,9 +228,9 @@ describe('SqliteStorage', () => {
     assert.equal(await storage.countItems('korean'), 1)
     assert.equal(await storage.countItems('japanese'), 1)
     assert.equal((await storage.listReviews()).length, 0)
+    assert.deepEqual(await storage.getFacets(oldId), [])
     assert.ok(await storage.getItem(otherId))
     assert.equal((await storage.listItems('korean'))[0].characters, 'new')
-    assert.equal((await storage.getSrsConfig('korean'))?.stages.length, 3)
   })
 
   it('rolls back a failed dataset replacement', async () => {
@@ -377,7 +244,7 @@ describe('SqliteStorage', () => {
     )
   })
 
-  it('stores reviews with boolean correctness and stage snapshots', async () => {
+  it('stores reviews with their rating', async () => {
     const id = await storage.insertItem(item('korean', '가'))
     await storage.insertReview({
       item_id: id,
@@ -385,18 +252,34 @@ describe('SqliteStorage', () => {
       question_type: 'reading',
       input: 'ga',
       correct: true,
+      rating: 4,
       srs_state_after: 'learning',
-      srs_stage_id: stageId('korean', 0),
-      srs_stage_name: 'One',
       answered_at: 10,
+      fsrs_version: 7,
+      elapsed_days: 2.5,
+      interval_ms: 86_400_000,
+      retrievability: 0.88,
+      stability_long_before: 2.3,
+      stability_short_before: 1.8,
+      difficulty_before: 5.2,
+      stability_long_after: 14.4,
+      stability_short_after: 11.5,
+      difficulty_after: 4.1,
     })
     const reviews = await storage.listReviews(id)
     assert.equal(reviews.length, 1)
     assert.equal(reviews[0].correct, true)
-    assert.equal(reviews[0].srs_stage_name, 'One')
+    assert.equal(reviews[0].rating, 4)
+    assert.equal(reviews[0].fsrs_version, 7)
+    assert.equal(reviews[0].elapsed_days, 2.5)
+    assert.equal(reviews[0].interval_ms, 86_400_000)
+    assert.equal(reviews[0].retrievability, 0.88)
+    assert.equal(reviews[0].stability_long_before, 2.3)
+    assert.equal(reviews[0].stability_short_after, 11.5)
+    assert.equal(reviews[0].difficulty_after, 4.1)
   })
 
-  it('deletes a dataset, its SRS config, and its reviews but leaves other datasets', async () => {
+  it('deletes a dataset and its reviews but leaves other datasets', async () => {
     const korean = await storage.insertItem(item('korean', '가'))
     const japanese = await storage.insertItem(item('japanese', 'あ'))
     await storage.insertReview({
@@ -405,9 +288,8 @@ describe('SqliteStorage', () => {
       question_type: 'reading',
       input: 'ga',
       correct: true,
+      rating: 3,
       srs_state_after: 'new',
-      srs_stage_id: null,
-      srs_stage_name: 'New',
       answered_at: 10,
     })
 
@@ -417,7 +299,40 @@ describe('SqliteStorage', () => {
     assert.equal(await storage.countItems('japanese'), 1)
     assert.equal((await storage.listReviews()).length, 0)
     assert.ok(await storage.getItem(japanese))
-    assert.equal(await storage.getSrsConfig('korean'), null)
-    assert.ok(await storage.getSrsConfig('japanese'))
+  })
+
+  it('never drops existing tables or data automatically on init', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'coral-srs-schema-'))
+    const file = path.join(dir, 'old.sqlite')
+    try {
+      const first = new SqliteStorage(file)
+      await first.init()
+      const id = await first.insertItem(item('korean', '가'))
+      await first.saveFacets([facet(id, 'korean')])
+      await first.close()
+
+      const old = new Database(file)
+      old.exec(`
+        CREATE TABLE existing_table (id INTEGER PRIMARY KEY, label TEXT);
+        INSERT INTO existing_table (id, label) VALUES (1, 'keep me');
+        PRAGMA user_version = 0;
+      `)
+      old.close()
+
+      const reopened = new SqliteStorage(file)
+      await reopened.init()
+      assert.equal(await reopened.countItems('korean'), 1)
+      assert.equal((await reopened.getFacets(id)).length, 1)
+      await reopened.close()
+
+      const check = new Database(file)
+      const tables = check
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+        .all() as Array<{ name: string }>
+      check.close()
+      assert.ok(tables.some(table => table.name === 'existing_table'))
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

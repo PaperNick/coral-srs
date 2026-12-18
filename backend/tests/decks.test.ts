@@ -212,7 +212,7 @@ describe('deckEntry', () => {
     answer: 'type' as const,
   }
 
-  it('builds an entry the registry accepts, on the standard steps', () => {
+  it('builds an entry the registry accepts, with the standard memory settings', () => {
     const entry = deckEntry(choices, 'https://example.org/a.json')
     const { dataset, warnings } = normalizeDataset(entry)
     assert.deepEqual(warnings, [])
@@ -220,10 +220,11 @@ describe('deckEntry', () => {
     assert.equal(dataset?.unit, 'words')
     assert.equal(dataset?.mode, 'srs')
     assert.deepEqual(dataset?.ask, ['meaning', 'reading'])
-    assert.equal(dataset?.srs?.stages, undefined)
+    assert.equal(dataset?.srs?.desiredRetention, 0.9)
+    assert.equal(dataset?.srs?.reefAfter, '60d')
   })
 
-  it('leaves review steps out of a practice deck and keeps what the file declared', () => {
+  it('leaves SRS settings out of a practice deck and keeps what the file declared', () => {
     const entry = deckEntry({ ...choices, mode: 'practice' }, 'cards.json', {
       description: 'Hello',
       glyph: '你',

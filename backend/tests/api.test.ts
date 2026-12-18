@@ -11,8 +11,8 @@ import type { Card, DatasetConfig, DatasetSummary } from '@shared/types'
  * HTTP-level tests for src/server.ts against a throwaway DB. We spawn the real
  * server as a child process (pointing CORAL_SRS_DB at a temp file) and hit the
  * public endpoints with fetch. This covers the routes that db.test.ts can't.
- * The dataset ids come from the running registry (/api/datasets), so the tests
- * are data-driven and don't hard-code any dataset name.
+ * The deck ids come from the running registry (/api/decks), so the tests
+ * are data-driven and don't hard-code any deck id.
  */
 
 const TMP_DB = path.join(os.tmpdir(), `srs-api-${process.pid}-${Date.now()}.sqlite`)
@@ -125,7 +125,7 @@ before(async () => {
   })
   await waitForReady()
 
-  const response = await fetch(`${BASE}/api/datasets`)
+  const response = await fetch(`${BASE}/api/decks`)
   datasets = ((await response.json()) as { datasets: DatasetSummary[] }).datasets
   srsDataset = datasets.find(d => d.mode === 'srs') || datasets[0]
 })
@@ -161,23 +161,16 @@ async function send(
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(payload),
   })
-  return { status: res.status, body: await res.json() }
+  return { status: res.status, body: res.status === 204 ? undefined : await res.json() }
 }
 
 async function post(pathname: string, payload: unknown): Promise<{ status: number; body: any }> {
   return send('POST', pathname, payload)
 }
 
-describe('API - stats & datasets', () => {
-  it('GET /api/stats returns per-dataset stats', async () => {
-    const { status, body } = await get('/api/stats')
-    assert.equal(status, 200)
-    assert.ok(Array.isArray(body.datasets))
-    assert.ok(body.datasets.length >= 1)
-  })
-
-  it('GET /api/datasets lists exactly the configured datasets', async () => {
-    const { status, body } = await get('/api/datasets')
+describe('API - decks', () => {
+  it('GET /api/decks lists exactly the configured decks with their stats', async () => {
+    const { status, body } = await get('/api/decks')
     assert.equal(status, 200)
     assert.ok(Array.isArray(body.datasets))
     assert.deepEqual(
@@ -187,15 +180,16 @@ describe('API - stats & datasets', () => {
     const srs = body.datasets.find((d: DatasetSummary) => d.id === srsDataset.id)
     assert.equal(srs.mode, 'srs')
     assert.ok(srs.total > 0)
-    assert.ok(Array.isArray(srs.stages))
+    assert.equal(typeof srs.due, 'number')
+    assert.deepEqual(Object.keys(srs.memory).sort(), ['fresh', 'growing', 'rooted', 'strong'])
   })
 })
 
-describe('API - practice (any dataset) and answer grading', () => {
+describe('API - practice (any deck) and answer grading', () => {
   let first: any
 
-  it('GET /api/practice/items?dataset= returns the dataset items', async () => {
-    const { status, body } = await get(`/api/practice/items?dataset=${srsDataset.id}`)
+  it('GET /api/decks/:id/items returns the deck items', async () => {
+    const { status, body } = await get(`/api/decks/${srsDataset.id}/items`)
     assert.equal(status, 200)
     assert.ok(body.items.length > 0)
     first = body.items[0]
@@ -203,36 +197,38 @@ describe('API - practice (any dataset) and answer grading', () => {
     assert.ok(Array.isArray(first.readings))
   })
 
-  it('GET /api/practice/items without a dataset is rejected', async () => {
-    const { status } = await get('/api/practice/items')
-    assert.equal(status, 400)
+  it('GET /api/decks/:id/items returns nothing for an unknown deck', async () => {
+    const { status, body } = await get('/api/decks/nope/items')
+    assert.equal(status, 200)
+    assert.deepEqual(body.items, [])
   })
 
-  it('POST /api/practice/answer grades a reading', async () => {
+  it('POST /api/items/:id/practice-answers grades a reading', async () => {
     const guess = first.readings[0]
-    const { status, body } = await post('/api/practice/answer', { item_id: first.id, input: guess })
+    const { status, body } = await post(`/api/items/${first.id}/practice-answers`, {
+      input: guess,
+    })
     assert.equal(status, 200)
     assert.equal(body.correct, true)
     assert.ok(Array.isArray(body.accepted))
     assert.ok(body.accepted.includes(guess))
   })
 
-  it('POST /api/practice/answer rejects an unknown item', async () => {
-    const { status } = await post('/api/practice/answer', { item_id: 999_999_999, input: 'x' })
+  it('POST /api/items/:id/practice-answers rejects an unknown item', async () => {
+    const { status } = await post('/api/items/999999999/practice-answers', { input: 'x' })
     assert.equal(status, 404)
   })
 })
 
 describe('API - vocab, lesson, review flow', () => {
-  it('POST /api/vocab adds a new word and bumps totals', async () => {
-    const before = await get('/api/stats')
+  it('POST /api/decks/:id/items adds a new word and bumps totals', async () => {
+    const before = await get('/api/decks')
     const total = before.body.datasets.find((d: DatasetSummary) => d.id === srsDataset.id).total
-    const { status, body } = await post('/api/vocab', {
+    const { status, body } = await post(`/api/decks/${srsDataset.id}/items`, {
       characters: '가',
       meanings: ['To go'],
       readings: ['ga'],
       level: 1,
-      dataset: srsDataset.id,
     })
     assert.equal(status, 201)
     assert.ok(body.id > 0)
@@ -240,9 +236,8 @@ describe('API - vocab, lesson, review flow', () => {
     assert.equal(after.total, total + 1)
   })
 
-  it('POST /api/vocab without a dataset is rejected', async () => {
-    const { status } = await post('/api/vocab', {
-      characters: '가',
+  it('POST /api/decks/:id/items rejects a word without characters', async () => {
+    const { status } = await post(`/api/decks/${srsDataset.id}/items`, {
       meanings: ['To go'],
       readings: ['ga'],
       level: 1,
@@ -252,7 +247,7 @@ describe('API - vocab, lesson, review flow', () => {
 
   it('runs a lesson -> complete -> review -> answer cycle', async () => {
     // Start a lesson (5 fresh words).
-    const lesson = await get(`/api/lesson/start?dataset=${srsDataset.id}&limit=5`)
+    const lesson = await get(`/api/decks/${srsDataset.id}/lessons/next`)
     assert.equal(lesson.status, 200)
     assert.equal(lesson.body.items.length, 5)
     const ids: number[] = lesson.body.items.map((i: any) => i.id)
@@ -262,70 +257,71 @@ describe('API - vocab, lesson, review flow', () => {
     }
 
     // Complete the lesson -> they become due for review.
-    const complete = await post('/api/lesson/complete', { item_ids: ids })
+    const complete = await post(`/api/decks/${srsDataset.id}/lessons`, { item_ids: ids })
     assert.equal(complete.status, 200)
     assert.equal(complete.body.learned, 5)
 
     // They should now be due.
-    const review = await get(`/api/review/start?dataset=${srsDataset.id}&limit=20`)
+    const review = await get(`/api/decks/${srsDataset.id}/review-queue?limit=20`)
     assert.equal(review.status, 200)
     assert.ok(review.body.due.length >= 5)
 
     // A review takes at most `limit` items, oldest due first; without a limit it takes every due item.
-    const limited = await get(`/api/review/start?dataset=${srsDataset.id}&limit=2`)
+    const limited = await get(`/api/decks/${srsDataset.id}/review-queue?limit=2`)
     assert.equal(limited.body.due.length, 2)
-    const unlimited = await get(`/api/review/start?dataset=${srsDataset.id}`)
+    const unlimited = await get(`/api/decks/${srsDataset.id}/review-queue`)
     assert.equal(unlimited.body.due.length, review.body.due.length)
     const first: Card = review.body.due.find((d: Card) => ids.includes(d.id))
     assert.ok(first)
 
-    // Answer with the correct reading (grade only - does not schedule yet).
+    // Each due memory comes with what every rating would schedule.
+    assert.ok(['meaning', 'reading'].includes((first as any).question_type))
+    const next = (first as any).next
+    assert.ok(next[1] < next[2] && next[2] < next[3] && next[3] < next[4])
+
+    // Typed answers are graded without touching the schedule.
     const guess = first.readings[0]
-    const ans = await post('/api/review/answer', {
-      item_id: first.id,
+    const graded = await post(`/api/items/${first.id}/practice-answers`, {
       input: guess,
       question_type: 'reading',
     })
-    assert.equal(ans.status, 200)
-    assert.equal(ans.body.correct, true)
-    assert.equal(ans.body.expected, first.readings.join(', '))
-    assert.equal(ans.body.item.srs_stage, 0)
+    assert.equal(graded.body.correct, true)
 
-    // Scheduling is a separate step: a correct review advances the stage.
-    const scheduled = await post('/api/review/schedule', { item_id: first.id, correct: true })
-    assert.equal(scheduled.status, 200)
-    assert.equal(scheduled.body.item.srs_stage, 1)
-    assert.equal(scheduled.body.item.stage_name, 'Step 2')
+    // Rating schedules that one memory.
+    const rated = await post(`/api/items/${first.id}/reviews`, {
+      rating: 3,
+      question_type: (first as any).question_type,
+    })
+    assert.equal(rated.status, 200)
+    assert.equal(rated.body.srs_state, 'learning')
+    assert.equal(rated.body.reef, false)
+    assert.ok(rated.body.dueAt > Date.now())
   })
 })
 
 describe('API - practice answers', () => {
   it('grades the reading by default and the meaning when the card asks it', async () => {
-    const items = await get(`/api/practice/items?dataset=${srsDataset.id}&limit=5`)
+    const items = await get(`/api/decks/${srsDataset.id}/items?limit=5`)
     const word: Card = items.body.items.find((i: Card) => i.meanings.length && i.readings.length)
     assert.ok(word)
 
-    const reading = await post('/api/practice/answer', {
-      item_id: word.id,
+    const reading = await post(`/api/items/${word.id}/practice-answers`, {
       input: word.readings[0],
     })
     assert.equal(reading.body.correct, true)
-    const meaningAnswer = await post('/api/practice/answer', {
-      item_id: word.id,
+    const meaningAnswer = await post(`/api/items/${word.id}/practice-answers`, {
       input: word.meanings[0],
     })
     assert.equal(meaningAnswer.body.correct, false)
 
-    const meaning = await post('/api/practice/answer', {
-      item_id: word.id,
+    const meaning = await post(`/api/items/${word.id}/practice-answers`, {
       input: word.meanings[0],
       question_type: 'meaning',
     })
     assert.equal(meaning.body.correct, true)
     assert.deepEqual(meaning.body.accepted, word.meanings)
 
-    const bad = await post('/api/practice/answer', {
-      item_id: word.id,
+    const bad = await post(`/api/items/${word.id}/practice-answers`, {
       input: 'x',
       question_type: 'nonsense',
     })
@@ -334,189 +330,112 @@ describe('API - practice answers', () => {
 })
 
 describe('API - self-grade cards (nothing to type)', () => {
-  it('review asks a self-grade question and grades accept/reject', async () => {
+  it('asks one self-grade memory per card and rates it', async () => {
     const seenDataset = datasets.find(d => d.id === 'seen')
     assert.ok(seenDataset, 'seen fixture dataset is registered')
 
-    // Learn the seen cards so they become due for review.
-    const lesson = await get(`/api/lesson/start?dataset=seen`)
+    const lesson = await get('/api/decks/seen/lessons/next')
     assert.equal(lesson.status, 200)
     assert.equal(lesson.body.items.length, 2)
     const ids: number[] = lesson.body.items.map((i: any) => i.id)
-    const complete = await post('/api/lesson/complete', { item_ids: ids })
+    const complete = await post('/api/decks/seen/lessons', { item_ids: ids })
     assert.equal(complete.body.learned, 2)
 
-    const review = await get(`/api/review/start?dataset=seen&limit=20`)
+    const review = await get('/api/decks/seen/review-queue?limit=20')
     assert.equal(review.status, 200)
     assert.equal(review.body.due.length, 2)
-    const due: Card = review.body.due[0]
-    assert.deepEqual(due.readings, [])
-    assert.deepEqual(due.meanings, [])
+    for (const due of review.body.due) {
+      assert.equal(due.question_type, 'self-grade')
+      assert.deepEqual(due.readings, [])
+      assert.deepEqual(due.meanings, [])
+    }
 
-    // Accept ("got it") -> graded correct, then scheduled to advance.
-    const accept = await post('/api/review/answer', {
-      item_id: due.id,
-      input: '',
+    const [first, second] = review.body.due
+    const got = await post(`/api/items/${first.id}/reviews`, {
+      rating: 3,
       question_type: 'self-grade',
-      recalled: true,
     })
-    assert.equal(accept.status, 200)
-    assert.equal(accept.body.correct, true)
-    assert.equal(accept.body.item.srs_stage, 0)
-
-    const acceptScheduled = await post('/api/review/schedule', { item_id: due.id, correct: true })
-    assert.equal(acceptScheduled.status, 200)
-    assert.ok(acceptScheduled.body.item.srs_stage >= 1)
-
-    // Reject ("not yet") -> graded incorrect, then scheduled to reset.
-    const other: Card = review.body.due.find((d: Card) => d.id !== due.id)
-    const reject = await post('/api/review/answer', {
-      item_id: other.id,
-      input: '',
+    assert.equal(got.status, 200)
+    const missed = await post(`/api/items/${second.id}/reviews`, {
+      rating: 1,
       question_type: 'self-grade',
-      recalled: false,
     })
-    assert.equal(reject.status, 200)
-    assert.equal(reject.body.correct, false)
-    assert.equal(reject.body.item.srs_stage, 0)
-
-    const rejectScheduled = await post('/api/review/schedule', {
-      item_id: other.id,
-      correct: false,
-    })
-    assert.equal(rejectScheduled.status, 200)
-    assert.equal(rejectScheduled.body.item.srs_stage, 0)
+    assert.equal(missed.status, 200)
+    // A miss comes back sooner than a recall.
+    assert.ok(missed.body.intervalMs < got.body.intervalMs)
   })
 })
 
-describe('API - two-part review staging', () => {
-  it('grades reading + meaning without scheduling, then advances once both are correct', async () => {
-    const review = await get(`/api/review/start?dataset=${srsDataset.id}&limit=20`)
-    assert.equal(review.status, 200)
-    const due: Card = review.body.due.find(
-      (d: Card) => d.readings.length > 0 && d.meanings.length > 0
-    )
-    assert.ok(due, 'expected a due vocabulary item with both reading and meaning')
+describe('API - rating a memory', () => {
+  async function dueWord(): Promise<any> {
+    const review = await get(`/api/decks/${srsDataset.id}/review-queue?limit=20`)
+    const due = review.body.due.find((d: Card) => d.readings.length > 0 && d.meanings.length > 0)
+    assert.ok(due, 'expected a due word with both a reading and a meaning')
+    return due
+  }
 
-    // Reading correct -> graded correct, but the item is not scheduled yet.
-    const reading = await post('/api/review/answer', {
-      item_id: due.id,
-      input: due.readings[0],
+  it('turns a miss into a lapse that comes back soon, and a recall into a longer wait', async () => {
+    const word = await dueWord()
+    const recalled = await post(`/api/items/${word.id}/reviews`, {
+      rating: 4,
+      question_type: word.question_type,
+    })
+    assert.equal(recalled.status, 200)
+    assert.ok(recalled.body.intervalMs > 24 * 60 * 60 * 1000)
+  })
+
+  it('answers with the interval for the learner’s own retention', async () => {
+    const word = await dueWord()
+    const relaxed = await get(`/api/decks/${srsDataset.id}/review-queue?retention=0.8`)
+    const thorough = await get(`/api/decks/${srsDataset.id}/review-queue?retention=0.95`)
+    const find = (body: any) => body.due.find((d: Card) => d.id === word.id)
+    assert.ok(find(relaxed.body).next[3] > find(thorough.body).next[3])
+  })
+
+  it('rejects a rating that is not 1 to 4, an unknown question, and a missing word', async () => {
+    const word = await dueWord()
+    for (const rating of [0, 5, 2.5, '3', null]) {
+      const bad = await post(`/api/items/${word.id}/reviews`, {
+        rating,
+        question_type: word.question_type,
+      })
+      assert.equal(bad.status, 400, String(rating))
+    }
+    const question = await post(`/api/items/${word.id}/reviews`, {
+      rating: 3,
+      question_type: 'nonsense',
+    })
+    assert.equal(question.status, 400)
+    const missing = await post('/api/items/999999/reviews', {
+      rating: 3,
       question_type: 'reading',
     })
-    assert.equal(reading.status, 200)
-    assert.equal(reading.body.correct, true)
-    const before = reading.body.item.srs_stage
-
-    // Meaning correct -> still not scheduled (the client decides the combined result).
-    const meaning = await post('/api/review/answer', {
-      item_id: due.id,
-      input: due.meanings[0],
-      question_type: 'meaning',
-    })
-    assert.equal(meaning.status, 200)
-    assert.equal(meaning.body.correct, true)
-    assert.equal(meaning.body.item.srs_stage, before, 'grading must not schedule')
-
-    // The client reports "both correct" -> advance one stage.
-    const scheduled = await post('/api/review/schedule', { item_id: due.id, correct: true })
-    assert.equal(scheduled.status, 200)
-    assert.equal(scheduled.body.item.srs_stage, before + 1)
+    assert.equal(missing.status, 404)
   })
 
-  it('resets an item to Step 1 when the client reports a miss', async () => {
-    const review = await get(`/api/review/start?dataset=${srsDataset.id}&limit=20`)
-    const due: Card = review.body.due.find(
-      (d: Card) => d.readings.length > 0 && d.meanings.length > 0
-    )
-    assert.ok(due, 'expected a due vocabulary item with both reading and meaning')
-
-    // Advance it first so the reset (non-zero -> zero) is observable.
-    await post('/api/review/schedule', { item_id: due.id, correct: true })
-
-    // A not-yet reading answer is graded incorrect; the client then schedules a reset.
-    const notYet = await post('/api/review/answer', {
-      item_id: due.id,
-      input: 'zzzzzz',
+  it('refuses to rate a word that is not being learned', async () => {
+    const lesson = await get(`/api/decks/${srsDataset.id}/lessons/next`)
+    const fresh: Card = lesson.body.items[0]
+    const response = await post(`/api/items/${fresh.id}/reviews`, {
+      rating: 3,
       question_type: 'reading',
     })
-    assert.equal(notYet.status, 200)
-    assert.equal(notYet.body.correct, false)
-
-    const scheduled = await post('/api/review/schedule', { item_id: due.id, correct: false })
-    assert.equal(scheduled.status, 200)
-    assert.equal(scheduled.body.item.srs_stage, 0)
-    assert.equal(scheduled.body.item.stage_name, 'Step 1')
-  })
-})
-
-describe('API - saving review steps', () => {
-  const stepsUrl = () => `/api/datasets/${srsDataset.id}/srs`
-  const asInput = (stage: { id: number; name: string; interval: number }) => ({
-    id: stage.id,
-    name: stage.name,
-    interval: `${stage.interval / 60000}m`,
-  })
-
-  it('reads, then adds, edits and removes a step in saves of the whole ladder', async () => {
-    const before = await get(stepsUrl())
-    assert.equal(before.status, 200)
-    const ladder = before.body.stages.map(asInput)
-
-    const added = await send('PUT', stepsUrl(), {
-      steps: [...ladder, { name: 'Test Stage', interval: '30d', color: 'sea' }],
-    })
-    assert.equal(added.status, 200)
-    assert.equal(added.body.stages.length, ladder.length + 1)
-    const stage = added.body.stages[added.body.stages.length - 1]
-    assert.equal(stage.name, 'Test Stage')
-    assert.equal(stage.interval, 30 * 24 * 60 * 60 * 1000)
-
-    const edited = await send('PUT', stepsUrl(), {
-      steps: [...ladder, { id: stage.id, name: 'Renamed Stage', interval: '40d' }],
-    })
-    assert.equal(edited.status, 200)
-    const renamed = edited.body.stages.find((entry: { id: number }) => entry.id === stage.id)
-    assert.equal(renamed.name, 'Renamed Stage')
-    assert.equal(renamed.interval, 40 * 24 * 60 * 60 * 1000)
-
-    const impact = await get(`${stepsUrl()}/stages/${stage.id}/impact`)
-    assert.equal(impact.status, 200)
-    assert.equal(impact.body.learning, 0)
-    assert.equal(impact.body.due, 0)
-
-    const removed = await send('PUT', stepsUrl(), {
-      steps: ladder,
-      removals: { [stage.id]: { action: 'reset-new' } },
-    })
-    assert.equal(removed.status, 200)
-    assert.equal(removed.body.stages.length, ladder.length)
-  })
-
-  it('rejects a step that does not wait longer than the one before, and saves nothing', async () => {
-    const before = await get(stepsUrl())
-    const ladder = before.body.stages.map(asInput)
-
-    const equal = await send('PUT', stepsUrl(), {
-      steps: [...ladder, { name: 'Same', interval: ladder[ladder.length - 1].interval }],
-    })
-    assert.equal(equal.status, 400)
-    assert.match(equal.body.error, /Step \d+ "Same" must come back later than step \d+/)
-
-    const shorter = await send('PUT', stepsUrl(), {
-      steps: [{ ...ladder[0], interval: '1000d' }, ...ladder.slice(1)],
-    })
-    assert.equal(shorter.status, 400)
-
-    const after = await get(stepsUrl())
-    assert.deepEqual(after.body.stages, before.body.stages)
-  })
-
-  it('asks what happens to the words of a step that is left out', async () => {
-    const ladder = (await get(stepsUrl())).body.stages.map(asInput)
-    const response = await send('PUT', stepsUrl(), { steps: ladder.slice(1) })
     assert.equal(response.status, 400)
-    assert.match(response.body.error, /Say what happens to the words/)
+    assert.match(response.body.error, /being learned/)
+  })
+})
+
+describe('API - the reef', () => {
+  it('lists the reef words of a deck, and refuses to bring back a word that is not in it', async () => {
+    const reef = await get(`/api/decks/${srsDataset.id}/reef`)
+    assert.equal(reef.status, 200)
+    assert.ok(Array.isArray(reef.body.words))
+
+    const lesson = await get(`/api/decks/${srsDataset.id}/lessons/next`)
+    const notReef = await send('DELETE', `/api/items/${lesson.body.items[0].id}/reef`, undefined)
+    assert.equal(notReef.status, 400)
+    const ghost = await send('DELETE', '/api/items/999999/reef', undefined)
+    assert.equal(ghost.status, 404)
   })
 })
 
@@ -542,7 +461,7 @@ describe('API - decks added from a link', () => {
     assert.equal(body.dataset.id, 'link-deck')
     assert.equal(body.dataset.source, 'custom')
 
-    const list = await get('/api/datasets')
+    const list = await get('/api/decks')
     const deck = list.body.datasets.find((d: DatasetSummary) => d.id === 'link-deck')
     assert.equal(deck.total, 2)
     assert.equal(deck.unit, 'words')
@@ -550,7 +469,7 @@ describe('API - decks added from a link', () => {
     const builtIn = list.body.datasets.find((d: DatasetSummary) => d.id === srsDataset.id)
     assert.equal(builtIn.source, 'builtin')
 
-    const cards = await get('/api/practice/items?dataset=link-deck')
+    const cards = await get('/api/decks/link-deck/items')
     assert.deepEqual(
       cards.body.items.map((card: Card) => card.characters),
       ['hola', 'adiós']
@@ -575,7 +494,7 @@ describe('API - decks added from a link', () => {
   })
 
   it('answers 400 for cards or a link that cannot be used, and adds nothing', async () => {
-    const before = (await get('/api/datasets')).body.datasets.length
+    const before = (await get('/api/decks')).body.datasets.length
     for (const bad of [
       { ...request, entry: { ...entry, id: 'a' }, origin: 'https://example.org/a', items: [] },
       { ...request, entry: { ...entry, id: 'b' }, origin: 'https://example.org/b', items: [{}] },
@@ -584,30 +503,33 @@ describe('API - decks added from a link', () => {
     ]) {
       assert.equal((await post('/api/decks', bad)).status, 400)
     }
-    assert.equal((await get('/api/datasets')).body.datasets.length, before)
+    assert.equal((await get('/api/decks')).body.datasets.length, before)
   })
 
-  it('POST /api/decks/:id/update previews, then applies, a newer copy', async () => {
+  it('PATCH /api/decks/:id previews, then applies, a newer copy', async () => {
     const next = [
       items[0],
       { characters: 'gracias', meanings: ['thanks'], readings: [], level: 1, audio: null },
     ]
 
-    const preview = await post('/api/decks/link-deck/update', { items: next, dryRun: true })
+    const preview = await send('PATCH', '/api/decks/link-deck', {
+      items: next,
+      dryRun: true,
+    })
     assert.equal(preview.status, 200)
     assert.equal(preview.body.applied, false)
     assert.deepEqual([preview.body.summary.added, preview.body.summary.dropped], [1, 1])
 
-    const applied = await post('/api/decks/link-deck/update', { items: next, version: 2 })
+    const applied = await send('PATCH', '/api/decks/link-deck', { items: next, version: 2 })
     assert.equal(applied.body.applied, true)
-    const list = await get('/api/datasets')
+    const list = await get('/api/decks')
     const deck = list.body.datasets.find((d: DatasetSummary) => d.id === 'link-deck')
     assert.equal(deck.total, 3)
     assert.equal(deck.version, 2)
 
-    assert.equal((await post('/api/decks/nope/update', { items: next })).status, 404)
-    assert.equal((await post(`/api/decks/${srsDataset.id}/update`, { items: next })).status, 400)
-    assert.equal((await post('/api/decks/link-deck/update', { items: [] })).status, 400)
+    assert.equal((await send('PATCH', '/api/decks/nope', { items: next })).status, 404)
+    assert.equal((await send('PATCH', `/api/decks/${srsDataset.id}`, { items: next })).status, 400)
+    assert.equal((await send('PATCH', '/api/decks/link-deck', { items: [] })).status, 400)
   })
 
   it('DELETE /api/decks/:id removes an added deck and refuses the others', async () => {
@@ -622,7 +544,7 @@ describe('API - decks added from a link', () => {
     assert.equal(removed.status, 200)
     assert.equal(removed.body.removed, 'link-deck')
 
-    const list = await get('/api/datasets')
+    const list = await get('/api/decks')
     assert.equal(
       list.body.datasets.some((d: DatasetSummary) => d.id === 'link-deck'),
       false

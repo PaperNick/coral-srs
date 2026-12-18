@@ -5,25 +5,26 @@
  * The backend builds them (in `server.ts`) and the frontend consumes them (in
  * `frontend/src/store/http.ts`), so a shape drift is a compile error on both sides.
  */
+import type { Rating } from '../fsrs7'
 import type {
   Card,
   DatasetConfig,
   DatasetItem,
   DatasetSummary,
-  ResolvedSrsConfig,
-  SrsStageColor,
-  SrsStageImpact,
-  SrsStageRemoval,
+  QuestionType,
+  RatingIntervals,
+  ReefWord,
+  ReviewCard,
   SrsState,
 } from './domain'
 
-/** A list of dataset summaries, returned by `/api/stats` and `/api/datasets`. */
+/** A list of deck summaries, returned by `/api/decks`. */
 export interface DatasetsResponse {
   datasets: DatasetSummary[]
   warnings?: string[]
 }
 
-/** A list of cards, returned by `/api/practice/items` and `/api/lesson/start`. */
+/** A list of cards, returned by `/api/decks/:id/items` and `/api/decks/:id/lessons/next`. */
 export interface ItemsResponse {
   items: Card[]
 }
@@ -37,48 +38,38 @@ export interface LessonCompleteResponse {
   learned: number
 }
 
+/** One entry per memory that is due; a word with two memories due is asked one of them. */
 export interface ReviewStartResponse {
-  due: Card[]
+  due: ReviewCard[]
 }
 
-/** A review answer's card payload (a card plus the resulting SRS state). */
-export interface ReviewAnswerItem extends Card {
-  srs_stage: number
+/**
+ * Rate one memory of a word. `rating` runs from 1 (Not yet) to 4 (Easy); `retention` is the
+ * learner's own target for the deck and wins over the deck file; `input` is what was typed, if anything.
+ */
+export interface RateRequest {
+  rating: Rating
+  question_type: QuestionType
+  input?: string
+  retention?: number
+}
+
+/**
+ * What a rating did: the word's new state, when this memory is next due, whether a recall pushed
+ * that further away than it was ("got stronger"; a miss never does), and what each rating would schedule next, for a memory that
+ * is asked again in the same session.
+ */
+export interface RateResponse {
   srs_state: SrsState
-  srs_stage_id: number | null
-  stage_name: string
   reef: boolean
+  intervalMs: number
+  dueAt: number
+  grew: boolean
+  next: RatingIntervals
 }
 
-export type SrsConfigResponse = ResolvedSrsConfig
-
-/** One step as it should be after saving. A step with an `id` is a stored step; without one it is new. */
-export interface SrsStepInput {
-  id?: number
-  name: string
-  interval: string
-  color?: SrsStageColor | null
-}
-
-/** Save a deck's review steps in one go: `steps` is the whole ladder, in order. */
-export interface SrsStepsSaveRequest {
-  steps: SrsStepInput[]
-  removals?: Record<number, SrsStageRemoval>
-}
-
-export interface SrsStageImpactResponse extends SrsStageImpact {
-  stageId: number
-  stageName: string
-}
-
-export interface ReviewAnswerResponse {
-  correct: boolean
-  expected: string
-  item: ReviewAnswerItem
-}
-
-export interface ReviewScheduleResponse {
-  item: ReviewAnswerItem
+export interface ReefResponse {
+  words: ReefWord[]
 }
 
 export interface PracticeAnswerResponse {

@@ -3,39 +3,19 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
-import type {
-  DatasetConfig,
-  DatasetSummary,
-  ItemType,
-  SrsSeedConfig,
-  SrsStage,
-} from '@shared/types'
-import { DEFAULT_LESSON_SIZE } from '../../shared/domain/datasets'
+import type { DatasetConfig, DatasetSummary, ItemType } from '@shared/types'
+import { DEFAULT_LESSON_SIZE } from '../../shared/domain/srs'
 import * as grading from '../../shared/domain/grading'
 import { FsDatasetSource } from '../src/datasets/fs-source'
 import { SqliteStorage } from '../src/storage/sqlite'
 import { SrsService } from '../../shared/service/srs-service'
 
-const HOUR = 60 * 60 * 1000
-const TEST_SEED: SrsSeedConfig = {
-  stages: [
-    { name: 'One', interval: 1 * HOUR },
-    { name: 'Two', interval: 2 * HOUR },
-    { name: 'Three', interval: 3 * HOUR },
-    { name: 'Four', interval: 4 * HOUR },
-  ],
-  lapseResetPosition: 0,
-  lapseDelay: 10 * 60 * 1000,
-  newLabel: 'New',
-  reefLabel: 'Reef words',
-}
 const TMP_DB = path.join(os.tmpdir(), `srs-db-${process.pid}-${Date.now()}.sqlite`)
 const DATA_DIR = path.join(import.meta.dirname, '..', '..', 'data')
 const TEST_DATASET = 'test-words'
 
 let storage: SqliteStorage
 let service: SrsService
-let testStages: SrsStage[]
 
 before(async () => {
   storage = new SqliteStorage(TMP_DB)
@@ -56,8 +36,6 @@ after(async () => {
 
 beforeEach(async () => {
   await storage.clear()
-  await storage.seedSrsConfig(TEST_DATASET, TEST_SEED)
-  testStages = (await storage.getSrsConfig(TEST_DATASET))?.stages ?? []
 })
 
 describe('parseReadings', () => {
@@ -104,8 +82,6 @@ describe('item queries', () => {
       meanings?: string[]
       audio?: string | null
       srsState?: 'new' | 'learning' | 'reef'
-      stagePosition?: number
-      available_at?: number | null
     } = {}
   ): Promise<number> {
     const {
@@ -117,8 +93,6 @@ describe('item queries', () => {
       meanings = [],
       audio = null,
       srsState = 'new',
-      stagePosition,
-      available_at = null,
     } = row
     return storage.insertItem({
       dataset,
@@ -129,8 +103,6 @@ describe('item queries', () => {
       meanings,
       audio,
       srs_state: srsState,
-      srs_stage_id: srsState === 'learning' ? (testStages[stagePosition ?? 0]?.id ?? null) : null,
-      available_at,
       created_at: Date.now(),
     })
   }
@@ -139,7 +111,7 @@ describe('item queries', () => {
     await insertRow({ characters: 'ㄱ', level: 3 })
     await insertRow({ characters: 'ㄴ', level: 1 })
     await insertRow({ characters: 'ㄷ', level: 2 })
-    await insertRow({ characters: 'ㄹ', level: 1, srsState: 'learning', stagePosition: 2 })
+    await insertRow({ characters: 'ㄹ', level: 1, srsState: 'learning' })
 
     const rows = await service.lessonItems(TEST_DATASET)
     assert.equal(rows.length, 3)
@@ -185,30 +157,6 @@ describe('item queries', () => {
       [a, b]
     )
   })
-
-  it('dueItems returns only past-due, non-reef, learned items', async () => {
-    const now = Date.now()
-    const pastDue = await insertRow({
-      characters: '가',
-      srsState: 'learning',
-      stagePosition: 1,
-      available_at: now - 1000,
-    })
-    await insertRow({
-      characters: '나',
-      srsState: 'learning',
-      stagePosition: 2,
-      available_at: now + 60_000,
-    }) // future => not due
-    await insertRow({ characters: '다', available_at: now - 1000 }) // new => not due
-    await insertRow({ characters: '라', srsState: 'reef', available_at: now - 1000 }) // reef => not due
-
-    const rows = await service.dueItems(20, TEST_DATASET)
-    assert.deepEqual(
-      rows.map(r => r.id),
-      [pastDue]
-    )
-  })
 })
 
 describe('addVocab / replaceVocab / stats', () => {
@@ -228,7 +176,6 @@ describe('addVocab / replaceVocab / stats', () => {
     assert.equal(row.type, 'vocabulary')
     assert.equal(row.dataset, TEST_DATASET)
     assert.equal(row.srs_state, 'new')
-    assert.equal(row.srs_stage_id, null)
   })
 
   it('replaceVocab clears old words + reviews and inserts the new list', async () => {
@@ -244,9 +191,8 @@ describe('addVocab / replaceVocab / stats', () => {
       question_type: 'reading',
       input: 'gada',
       correct: true,
+      rating: 3,
       srs_state_after: 'new',
-      srs_stage_id: null,
-      srs_stage_name: 'New',
       answered_at: Date.now(),
     })
 
@@ -278,7 +224,7 @@ describe('addVocab / replaceVocab / stats', () => {
     assert.equal(reviews, 0)
   })
 
-  it('datasets/stats report new, learning, due and reef counts', async () => {
+  it('datasets/stats report new, learning, due and reef words, and the memory bands', async () => {
     // datasets()/stats() only report configured (registered) datasets, so scope
     // the assertions to a dataset that actually exists in the registry.
     const datasetsFile = path.join(DATA_DIR, 'datasets.json')
@@ -292,36 +238,44 @@ describe('addVocab / replaceVocab / stats', () => {
     }
 
     const now = Date.now()
-    const config = await service.srsConfigFor(target.id)
-    const insert = (
-      chars: string,
-      state: 'new' | 'learning' | 'reef',
-      stagePosition: number | null,
-      avail: number | null
-    ) =>
+    const insert = (chars: string, state: 'new' | 'learning' | 'reef') =>
       storage.insertItem({
         dataset: target.id,
         type: 'vocabulary',
         level: 1,
         characters: chars,
-        readings: [],
+        readings: ['r'],
         meanings: [],
         audio: null,
         srs_state: state,
-        srs_stage_id:
-          state === 'learning' && stagePosition !== null
-            ? (config.stages[stagePosition]?.id ?? null)
-            : null,
-        available_at: avail,
         created_at: now,
       })
+    const memory = (itemId: number, dueAt: number, reviewedAt: number | null) => ({
+      item_id: itemId,
+      dataset: target.id,
+      kind: 'reading' as const,
+      due_at: dueAt,
+      reviewed_at: reviewedAt,
+      stability_long: reviewedAt === null ? null : 1,
+      stability_short: reviewedAt === null ? null : 1,
+      difficulty: reviewedAt === null ? null : 5,
+      reps: reviewedAt === null ? 0 : 1,
+      lapses: 0,
+    })
 
-    await insert('new1', 'new', null, null)
-    await insert('new2', 'new', null, null)
-    await insert('learn1', 'learning', 0, now - 1000) // due
-    await insert('learn2', 'learning', 1, now - 1000) // due
-    await insert('learn3', 'learning', 2, now + 60000) // not due yet
-    await insert('reef', 'reef', null, now - 1000) // reef
+    await insert('new1', 'new')
+    await insert('new2', 'new')
+    const day = 24 * 60 * 60 * 1000
+    const fresh = await insert('learn1', 'learning') // never reviewed: due, fresh
+    const due = await insert('learn2', 'learning') // reviewed 2 days ago for 2 days: due, growing
+    const waiting = await insert('learn3', 'learning') // reviewed now for 40 days: not due, rooted
+    const reef = await insert('reef', 'reef')
+    await storage.saveFacets([
+      memory(fresh, now - 1000, null),
+      memory(due, now - 1000, now - 2 * day + 1000),
+      memory(waiting, now + 40 * day, now),
+      memory(reef, now + 100 * day, now),
+    ])
 
     const s = await service.stats()
     const words = s.datasets.find(d => d.id === target.id) as DatasetSummary
@@ -331,10 +285,6 @@ describe('addVocab / replaceVocab / stats', () => {
     assert.equal(words.learning, 3)
     assert.equal(words.reef, 1)
     assert.equal(words.due, 2)
-    // stage distribution: 0->1, 1->1, 2->1, rest 0
-    const stage0 = words.stages?.find(st => st.stage === 0)
-    const stage1 = words.stages?.find(st => st.stage === 1)
-    assert.equal(stage0?.count, 1)
-    assert.equal(stage1?.count, 1)
+    assert.deepEqual(words.memory, { fresh: 1, growing: 1, strong: 0, rooted: 1 })
   })
 })
