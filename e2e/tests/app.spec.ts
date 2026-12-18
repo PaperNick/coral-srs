@@ -1296,19 +1296,38 @@ test('check yourself review: show the answer, then rate; the rating is sent only
   await page.waitForTimeout(300)
   expect(sent).toHaveLength(0)
 
-  // Rate it for real (4 is Easy), then rate the next card: now the first rating is final and goes out.
+  // Rate it for real (4 is Easy), then rate the last card: now the first rating is final and goes out.
   await page.keyboard.press('4')
   await expect(page.getByRole('button', { name: 'Show answer' })).toBeVisible()
   await page.keyboard.press('Space')
   await expect(page.getByRole('status')).toContainText('Here it is')
-  await page.keyboard.press('1')
+  await page.keyboard.press('3')
   await expect.poll(() => sent.length).toBe(1)
   expect(sent[0]).toMatchObject({ rating: 4 })
+  await expect(page.getByRole('button', { name: /^Got it/ })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
+  await expect(page.getByRole('heading', { name: /Anchored|reef grew|got stronger/ })).toHaveCount(
+    0
+  )
+  await expect(page.getByRole('button', { name: 'Undo Got it' })).toBeEnabled()
 
-  // Finishing sends the last (held) rating too, then the summary opens.
-  await page.getByRole('button', { name: 'Finish review' }).click()
+  // Undo takes the last held rating back without sending it, and the card can be rated again.
+  await page.keyboard.press('z')
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeHidden()
+  await expect(page.getByRole('status')).toContainText('Here it is')
+  await expect(page.getByRole('button', { name: /^Got it/ })).toHaveAttribute(
+    'aria-pressed',
+    'false'
+  )
+  expect(sent).toHaveLength(1)
+  await page.keyboard.press('3')
+
+  // Enter on the last rated card works like Finish review: it sends the held rating and shows the summary.
+  await page.keyboard.press('Enter')
   await expect.poll(() => sent.length).toBe(2)
-  expect(sent[1]).toMatchObject({ rating: 1 })
+  expect(sent[1]).toMatchObject({ rating: 3 })
   await expect(page.getByRole('heading', { name: /Anchored|reef grew|got stronger/ })).toBeVisible()
 
   resetDeck('review-demo')

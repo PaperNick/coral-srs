@@ -88,6 +88,7 @@ interface HeldRating {
 
 interface UndoPoint {
   label: string
+  card: ReviewCardType
   queue: ReviewCardType[]
   index: number
   words: Map<number, WordState>
@@ -311,6 +312,7 @@ export default function ReviewSession({
   }, [dataset, onDone, limit, target])
 
   const current = queue[index]
+  const isLastCard = current !== undefined && index === queue.length - 1
 
   const next = useCallback(() => setIndex(position => position + 1), [])
 
@@ -355,6 +357,7 @@ export default function ReviewSession({
     sendHeld()
     const point: UndoPoint = {
       label: RATING_LABELS[rating],
+      card: current,
       queue,
       index,
       words,
@@ -369,7 +372,7 @@ export default function ReviewSession({
       return
     }
     // On the last card, stay on it instead of auto-finishing, so Undo can still take the rating back.
-    if (!isRecalled(rating) || index + 1 < queue.length) {
+    if (!isRecalled(rating) || !isLastCard) {
       setIndex(index + 1)
     }
   }
@@ -387,11 +390,8 @@ export default function ReviewSession({
     setReturned(true)
     setReturns(count => count + 1)
   }
-  useShortcut(
-    SHORTCUTS.undo,
-    undoLast,
-    undoPoint !== null && !summary && !finishing && !timer.paused
-  )
+  const shortcutsActive = !loading && !summary && !finishing && !timer.paused
+  useShortcut(SHORTCUTS.undo, undoLast, shortcutsActive && undoPoint !== null)
 
   const finishReviewEarly = useCallback(() => {
     reviewCardRef.current?.commit()
@@ -401,6 +401,16 @@ export default function ReviewSession({
     }
     finish(timer.up)
   }, [finish, onDone, timer.up])
+
+  // On the last check-yourself card the rating stays on screen so it can still be undone; Enter
+  // then acts like the Finish review button and closes the session.
+  const lastCardRated =
+    shortcutsActive &&
+    isLastCard &&
+    undoPoint !== null &&
+    undoPoint.index === index &&
+    undoPoint.card === current
+  useShortcut(SHORTCUTS.next, finishReviewEarly, lastCardRated)
 
   useEffect(() => {
     if (loading || queue.length === 0 || index < queue.length) {
@@ -449,7 +459,7 @@ export default function ReviewSession({
       <Pausable paused={timer.paused}>
         {checkFlow ? (
           <CheckCard
-            key={`${current.id}:${current.question_type}:${returns}`}
+            key={`${current.id}:${current.question_type}:${index}:${returns}`}
             item={current}
             variant={question.variant}
             prompt={question.prompt}
