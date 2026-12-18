@@ -1,0 +1,322 @@
+[
+  {
+    "type": "character",
+    "key": "ㄱ",
+    "characters": "ㄱ",
+    "readings": ["g", "k"],
+    "level": 1,
+    "audio": "/static/audio/korean/hangul/g.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㄴ",
+    "characters": "ㄴ",
+    "readings": ["n"],
+    "level": 1,
+    "audio": "/static/audio/korean/hangul/n.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㄷ",
+    "characters": "ㄷ",
+    "readings": ["d", "t"],
+    "level": 1,
+    "audio": "/static/audio/korean/hangul/d.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㄹ",
+    "characters": "ㄹ",
+    "readings": ["r", "l"],
+    "level": 1,
+    "audio": "/static/audio/korean/hangul/r.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㅁ",
+    "characters": "ㅁ",
+    "readings": ["m"],
+    "level": 1,
+    "audio": "/static/audio/korean/hangul/m.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㅂ",
+    "characters": "ㅂ",
+    "readings": ["b", "p"],
+    "level": 1,
+    "audio": "/static/audio/korean/hangul/b.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㅅ",
+    "characters": "ㅅ",
+    "readings": ["s", "t"],
+    "level": 1,
+    "audio": "/static/audio/korean/hangul/s.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㅇ",
+    "characters": "ㅇ",
+    "readings": ["ng", "silent", "no sound"],
+    "level": 1,
+    "audio": "/static/audio/korean/hangul/ng.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㅈ",
+    "characters": "ㅈ",
+    "readings": ["j", "t"],
+    "level": 1,
+    "audio": "/static/audio/korean/hangul/j.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㅊ",
+    "characters": "ㅊ",
+    "readings": ["ch", "t"],
+    "level": 1,
+    "audio": "/static/audio/korean/hangul/ch.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㅋ",
+    "characters": "ㅋ",
+    "readings": ["k"],
+    "level": 1,
+    "audio": "/static/audio/korean/hangul/k.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㅌ",
+    "characters": "ㅌ",
+    "readings": ["t"],
+    "level": 1,
+    "audio": "/static/audio/korean/hangul/t.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㅍ",
+    "characters": "ㅍ",
+    "readings": ["p"],
+    "level": 1,
+    "audio": "/static/audio/korean/hangul/p.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㅎ",
+    "characters": "ㅎ",
+    "readings": ["h"],
+    "level": 1,
+    "audio": "/static/audio/korean/hangul/h.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㅏ",
+    "characters": "ㅏ",
+    "readings": ["a"],
+    "level": 2,
+    "audio": "/static/audio/korean/hangul/a.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㅑ",
+    "characters": "ㅑ",
+    "readings": ["ya"],
+    "level": 2,
+    "audio": "/static/audio/korean/hangul/ya.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㅓ",
+    "characters": "ㅓ",
+    "readings": ["eo"],
+    "level": 2,
+    "audio": "/static/audio/korean/hangul/eo.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㅕ",
+    "characters": "ㅕ",
+    "readings": ["yeo"],
+    "level": 2,
+    "audio": "/static/audio/korean/hangul/yeo.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㅗ",
+    "characters": "ㅗ",
+    "readings": ["o"],
+    "level": 2,
+    "audio": "/static/audio/korean/hangul/o.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㅛ",
+    "characters": "ㅛ",
+    "readings": ["yo"],
+    "level": 2,
+    "audio": "/static/audio/korean/hangul/yo.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㅜ",
+    "characters": "ㅜ",
+    "readings": ["u"],
+    "level": 2,
+    "audio": "/static/audio/korean/hangul/u.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㅠ",
+    "characters": "ㅠ",
+    "readings": ["yu"],
+    "level": 2,
+    "audio": "/static/audio/korean/hangul/yu.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㅡ",
+    "characters": "ㅡ",
+    "readings": ["eu"],
+    "level": 2,
+    "audio": "/static/audio/korean/hangul/eu.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㅣ",
+    "characters": "ㅣ",
+    "readings": ["i"],
+    "level": 2,
+    "audio": "/static/audio/korean/hangul/i.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㄲ",
+    "characters": "ㄲ",
+    "readings": ["kk"],
+    "level": 3,
+    "audio": "/static/audio/korean/hangul/kk.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㄸ",
+    "characters": "ㄸ",
+    "readings": ["tt"],
+    "level": 3,
+    "audio": "/static/audio/korean/hangul/tt.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㅃ",
+    "characters": "ㅃ",
+    "readings": ["pp"],
+    "level": 3,
+    "audio": "/static/audio/korean/hangul/pp.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㅆ",
+    "characters": "ㅆ",
+    "readings": ["ss", "t"],
+    "level": 3,
+    "audio": "/static/audio/korean/hangul/ss.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㅉ",
+    "characters": "ㅉ",
+    "readings": ["jj"],
+    "level": 3,
+    "audio": "/static/audio/korean/hangul/jj.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㅐ",
+    "characters": "ㅐ",
+    "readings": ["ae"],
+    "level": 4,
+    "audio": "/static/audio/korean/hangul/ae.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㅒ",
+    "characters": "ㅒ",
+    "readings": ["yae"],
+    "level": 4,
+    "audio": "/static/audio/korean/hangul/yae.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㅔ",
+    "characters": "ㅔ",
+    "readings": ["e"],
+    "level": 4,
+    "audio": "/static/audio/korean/hangul/e.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㅖ",
+    "characters": "ㅖ",
+    "readings": ["ye"],
+    "level": 4,
+    "audio": "/static/audio/korean/hangul/ye.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㅘ",
+    "characters": "ㅘ",
+    "readings": ["wa"],
+    "level": 4,
+    "audio": "/static/audio/korean/hangul/wa.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㅙ",
+    "characters": "ㅙ",
+    "readings": ["wae"],
+    "level": 4,
+    "audio": "/static/audio/korean/hangul/wae.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㅚ",
+    "characters": "ㅚ",
+    "readings": ["oe"],
+    "level": 4,
+    "audio": "/static/audio/korean/hangul/oe.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㅝ",
+    "characters": "ㅝ",
+    "readings": ["wo"],
+    "level": 4,
+    "audio": "/static/audio/korean/hangul/wo.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㅞ",
+    "characters": "ㅞ",
+    "readings": ["we"],
+    "level": 4,
+    "audio": "/static/audio/korean/hangul/we.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㅟ",
+    "characters": "ㅟ",
+    "readings": ["wi"],
+    "level": 4,
+    "audio": "/static/audio/korean/hangul/wi.mp3"
+  },
+  {
+    "type": "character",
+    "key": "ㅢ",
+    "characters": "ㅢ",
+    "readings": ["ui"],
+    "level": 4,
+    "audio": "/static/audio/korean/hangul/ui.mp3"
+  }
+]

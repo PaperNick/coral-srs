@@ -102,7 +102,7 @@ describe('normalizeDataset required fields', () => {
   })
 
   it('accepts ids with a language prefix and digits', () => {
-    for (const id of ['hangul', 'ja-kanji-n5', 'words-6000', 'a1']) {
+    for (const id of ['hangul', 'ja-kanji-n5', 'coral-korean-2000-core', 'a1']) {
       assert.equal(normalize({ ...PRACTICE, id }).dataset?.id, id)
     }
   })
@@ -320,9 +320,7 @@ describe('normalizeRegistry', () => {
 
 describe('the shipped registry', () => {
   const file = path.join(import.meta.dirname, '..', '..', 'data', 'datasets.json')
-  const shipped = fs.existsSync(file)
-    ? (JSON.parse(fs.readFileSync(file, 'utf8')) as Array<Record<string, unknown>>)
-    : []
+  const shipped = JSON.parse(fs.readFileSync(file, 'utf8')) as Array<Record<string, unknown>>
 
   it('is valid, with no warnings and no skipped decks', () => {
     const { datasets, warnings } = normalizeRegistry(shipped)

@@ -45,5 +45,52 @@
         "reef": "Reef words"
       }
     }
+  },
+  {
+    "id": "coral-hangul",
+    "schemaVersion": 1,
+    "name": "Hangul Alphabet",
+    "language": "ko",
+    "file": "korean/hangul.json",
+    "mode": "practice",
+    "unit": "characters",
+    "version": 4,
+    "description": "Learn to read the Korean Hangul alphabet.",
+    "display": {
+      "glyph": "한"
+    },
+    "answer": {
+      "default": "check",
+      "allowed": ["check", "type"]
+    },
+    "ask": ["reading"]
+  },
+  {
+    "id": "coral-korean-2000-core",
+    "schemaVersion": 1,
+    "name": "Korean Words",
+    "language": "ko",
+    "file": "korean/coral-korean-2000-core.json",
+    "mode": "srs",
+    "unit": "words",
+    "version": 3,
+    "description": "The 2,000 most common Korean words, reviewed on a schedule that grows with you.",
+    "display": {
+      "glyph": "봄"
+    },
+    "answer": {
+      "default": "check",
+      "allowed": ["check", "type"]
+    },
+    "ask": ["meaning", "reading"],
+    "srs": {
+      "lessonSize": 5,
+      "desiredRetention": 0.9,
+      "reefAfter": "60d",
+      "labels": {
+        "new": "New",
+        "reef": "Reef words"
+      }
+    }
   }
 ]

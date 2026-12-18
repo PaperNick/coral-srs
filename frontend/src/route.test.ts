@@ -15,10 +15,10 @@ describe('parseRoute', () => {
       mode: 'review',
       dataset: 'words',
     })
-    expect(parseRoute('#/lesson/words-6000')).toEqual({
+    expect(parseRoute('#/lesson/coral-korean-2000-core')).toEqual({
       name: 'session',
       mode: 'lesson',
-      dataset: 'words-6000',
+      dataset: 'coral-korean-2000-core',
     })
     expect(parseRoute('#/practice/hangul')).toEqual({ name: 'practice', dataset: 'hangul' })
   })
