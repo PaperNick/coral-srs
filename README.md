@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/PaperNick/coral-srs/actions/workflows/ci.yml/badge.svg)](https://github.com/PaperNick/coral-srs/actions)
 
-A dataset-driven spaced-repetition and practice app for learning vocabulary. Seven built-in decks cover Bulgarian, Korean and Japanese; any deck JSON can also be added from a link.
+A dataset-driven spaced-repetition and practice app for learning vocabulary. Eight built-in decks cover Bulgarian, Korean, Japanese and Spanish; any deck JSON can also be added from a link.
 
 ## Features
 
@@ -69,6 +69,7 @@ npm --prefix backend start
 | Hiragana           | Japanese  | Practice | characters |
 | Katakana           | Japanese  | Practice | characters |
 | Japanese Words     | Japanese  | SRS      | words      |
+| Spanish Words      | Spanish   | SRS      | words      |
 
 Optional WaniKani decks can be generated with `backend/scripts/japanese/build-wanikani.ts`.
 
@@ -77,6 +78,7 @@ Sources and audio:
 - **Bulgarian** - Cyrillic alphabet and the 2,000 most common words (five levels of 400), from [wordfreq](https://github.com/rspeer/wordfreq), [FrequencyWords](https://github.com/hermitdave/FrequencyWords), [Rechko](https://github.com/bgospodinov/bulgarian_dictionary) and [English Wiktionary](https://en.wiktionary.org/) via [Kaikki.org](https://kaikki.org/dictionary/Bulgarian/); audio by ElevenLabs.
 - **Korean** - Hangul alphabet and the 2,000 most common words from the [TOPIK 6000 frequency list](https://github.com/johnahnz0rs/frequency-lists); audio by ElevenLabs.
 - **Japanese** - Hiragana, Katakana and the 2,000 most common words (five levels of 400), from the [BCCWJ frequency list](https://clrd.ninjal.ac.jp/bccwj/en/freq-list.html), [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project) and [JPDB frequency data](https://github.com/Kuuuube/yomitan-dictionaries); audio by ElevenLabs.
+- **Spanish** - the 2,000-word beginner deck (the full A1–A2 core plus 300 common B1 words), from [Spanish Forge Phrases Data](https://github.com/SpanishForge/phrases-data) (CC BY-SA 4.0), [FrequencyWords](https://github.com/hermitdave/FrequencyWords) and English Wiktionary via [Kaikki.org](https://kaikki.org/); audio by ElevenLabs.
 
 ### Deck files
 

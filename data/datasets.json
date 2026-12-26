@@ -158,5 +158,33 @@
         "reef": "Reef words"
       }
     }
+  },
+  {
+    "id": "coral-spanish-2000-core",
+    "schemaVersion": 1,
+    "name": "Spanish Words",
+    "language": "es",
+    "file": "spanish/coral-spanish-2000-core.json",
+    "mode": "srs",
+    "unit": "words",
+    "version": 2,
+    "description": "The 2,000 most common beginner Spanish words (A1–A2 core plus common B1), reviewed on a schedule that grows with you.",
+    "display": {
+      "glyph": "ñ"
+    },
+    "answer": {
+      "default": "check",
+      "allowed": ["check", "type"]
+    },
+    "ask": ["meaning", "reading"],
+    "srs": {
+      "lessonSize": 5,
+      "desiredRetention": 0.9,
+      "reefAfter": "60d",
+      "labels": {
+        "new": "New",
+        "reef": "Reef words"
+      }
+    }
   }
 ]
