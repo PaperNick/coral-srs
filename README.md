@@ -7,7 +7,7 @@ A dataset-driven spaced-repetition and practice app for learning vocabulary. Eig
 ## Features
 
 - **Practice** - rounds or endless sessions of meaning and reading cards. Answer by typing or with Check yourself (Show answer, then Not yet / Got it); misses return later, with audio and a running tally.
-- **Smart review** - lessons plus FSRS-7 reviews with one memory per meaning or reading. Check yourself (default) rates Not yet or Got it, or all four of Not yet, Hard, Got it and Easy (Settings → Grading), with next-interval previews; Type it is optional. Misses return later, Undo takes the last grade back, and sessions end with a summary (a few seconds after the last rating, unless you stay on the card).
+- **Smart review** - lessons teach new words. FSRS-7 reviews give each meaning and reading its own memory, and any word you already know can go straight to the reef. Check yourself is the default, with Not yet and Got it, or all four grades of Not yet, Hard, Got it and Easy in Settings → Grading, plus next-interval previews. Typing answers is optional. Misses return later, Undo takes back the last grade, and sessions end with a summary a few seconds after the last rating unless you stay on the card.
 - **Reef words** - a word becomes a reef word once every memory is scheduled far enough ahead (60 days by default). Reef words leave the review queue and can be brought back at any time.
 - **Decks** - grouped by language, hide or show decks without losing progress, add custom decks from a JSON link, check for updates, and remove added decks.
 - **Settings** - light/dark/system theme, Calm motion, audio autoplay, Mark Correct, session card limit and optional session timer. Per-deck settings cover answer mode, practice focus, session length and memory target (Relaxed, Balanced or Thorough).
@@ -85,7 +85,15 @@ Sources and audio:
 Built-in decks are registered in `data/datasets.json` and seeded automatically on start. Each deck JSON is an array of cards:
 
 ```json
-{ "key": "optional-stable-id", "type": "vocabulary", "characters": "가", "meanings": ["to go"], "readings": ["ga"], "level": 1, "audio": "/static/audio/korean/..." }
+{
+  "key": "optional-stable-id",
+  "type": "vocabulary",
+  "characters": "가",
+  "meanings": ["to go"],
+  "readings": ["ga"],
+  "level": 1,
+  "audio": "/static/audio/korean/..."
+}
 ```
 
 `key` keeps card progress through deck updates (without it, cards match by `characters`). Deck entries carry `id`, `name`, `language`, `mode` (`practice` or `srs`), `unit`, `version`, optional `answer` modes, `ask` focus, and an `srs` block for FSRS-7 settings (`lessonSize`, `desiredRetention`, `reefAfter`, `labels`, optional 34-weight `parameters`). See the [backend README](backend/README.md) for the full schema and [SRS algorithms](docs/srs-algorithms.md) for scheduling details.

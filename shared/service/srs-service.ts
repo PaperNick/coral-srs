@@ -295,13 +295,27 @@ export class SrsService {
     return this.storage.getItem(id)
   }
 
-  /** Start learning new items: each gets its memories, due at once, so it shows up in the next review. */
-  async learnItems(ids: number[], dataset?: string, now = this.now()): Promise<number> {
+  /**
+   * Start learning new items: each gets its memories, due at once, so it shows up in the next review.
+   * The ones in `knownIds`, which the person already knows, go straight to the reef instead; bringing
+   * one back makes it due like any reef word.
+   */
+  async learnItems(
+    ids: number[],
+    dataset?: string,
+    knownIds: number[] = [],
+    now = this.now()
+  ): Promise<number> {
+    if (ids.length === 0 && knownIds.length === 0) {
+      return 0
+    }
     const registry = await this.registry()
     const facets: StoredFacet[] = []
     const updates: ItemUpdate[] = []
+    const known = new Set(knownIds)
+    const itemIds = [...new Set([...ids, ...knownIds])]
 
-    for (const item of await this.storage.getItems(ids)) {
+    for (const item of await this.storage.getItems(itemIds)) {
       if (item.srs_state !== 'new' || item.dataset === null) {
         continue
       }
@@ -312,7 +326,10 @@ export class SrsService {
       for (const kind of facetKinds(item, ask)) {
         facets.push(newFacet({ id: item.id, dataset: item.dataset }, kind, now))
       }
-      updates.push({ id: item.id, patch: { srs_state: 'learning' } })
+      updates.push({
+        id: item.id,
+        patch: { srs_state: known.has(item.id) ? 'reef' : 'learning' },
+      })
     }
 
     if (updates.length === 0) {

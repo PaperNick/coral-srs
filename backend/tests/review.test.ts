@@ -63,6 +63,28 @@ describe('reviewing with FSRS-7', () => {
     await service.close()
   })
 
+  it('sends a word the person already knows to the reef, out of the queue', async () => {
+    await open(deck(), [word('a'), word('b')])
+    const [known, taught] = ids
+
+    assert.equal(await service.learnItems([taught], 'words', [known]), 2)
+
+    const due = await service.startReview('words')
+    assert.deepEqual(
+      due.map(card => card.id),
+      [taught]
+    )
+    const reef = await service.reefWords('words')
+    assert.deepEqual(
+      reef.map(entry => entry.id),
+      [known]
+    )
+
+    // Brought back, it is due like any reef word.
+    await service.requeueWord(known)
+    assert.equal((await service.startReview('words')).length, 2)
+  })
+
   it('gives each word a memory for every question the deck asks, due at once', async () => {
     await open(deck(), [
       word('가'),

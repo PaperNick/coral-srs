@@ -6,7 +6,7 @@ import type { AnswerMode, SessionMode } from '@shared/types'
 
 /**
  * `reviewLimit` undefined takes every due item; `retention` is the learner's own memory target
- * for the deck, if they set one; `onMore` offers another review.
+ * for the deck, if they set one; `onMore` offers another lesson or review.
  */
 interface SessionProps {
   mode: SessionMode
@@ -53,6 +53,7 @@ export default function Session({
         autoplay={autoplayLesson}
         onDone={onDone}
         onReview={onReview}
+        onMore={onMore}
       />
     )
   }

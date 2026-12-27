@@ -44,9 +44,13 @@ export class LocalStore implements Store {
     }))
   }
 
-  completeLesson(dataset: string, itemIds: number[]): Promise<LessonCompleteResponse> {
+  completeLesson(
+    dataset: string,
+    itemIds: number[],
+    knownIds?: number[]
+  ): Promise<LessonCompleteResponse> {
     return this.withService(async service => {
-      const learned = await service.learnItems(itemIds, dataset)
+      const learned = await service.learnItems(itemIds, dataset, knownIds)
       return { learned }
     })
   }

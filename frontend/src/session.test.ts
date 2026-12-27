@@ -4,6 +4,7 @@ import {
   budRow,
   expandSteps,
   lessonSegments,
+  nextLessonSize,
   RETURN_GAP,
   returnMissed,
   reviewEnding,
@@ -207,6 +208,18 @@ describe('lessonSegments', () => {
 
   it('counts a one-step word as up as soon as it is revealed', () => {
     expect(lessonSegments(steps, 4, true)[2]).toEqual({ state: 'up', now: true })
+  })
+})
+
+describe('nextLessonSize', () => {
+  it('caps the deck lesson size at the number of new words', () => {
+    expect(nextLessonSize({ new: 8, srs: { lessonSize: 5 } })).toBe(5)
+    expect(nextLessonSize({ new: 2, srs: { lessonSize: 5 } })).toBe(2)
+  })
+
+  it('uses the default lesson size and treats a missing new count as zero', () => {
+    expect(nextLessonSize({ new: 12 })).toBe(5)
+    expect(nextLessonSize({})).toBe(0)
   })
 })
 

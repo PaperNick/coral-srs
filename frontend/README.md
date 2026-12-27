@@ -47,7 +47,7 @@ npm run preview:server
 ## Features
 
 - **Practice** - rounds or endless sessions over a deck's meaning/reading cards. Answer by typing or Check yourself (Show answer, then Not yet / Got it); misses return after a few cards. Tally, round progress bar, timer and summary.
-- **Lessons and reviews** - lessons teach new words; FSRS-7 reviews schedule each meaning and reading as its own memory. Check yourself (default) shows Not yet and Got it (keys 1 and 2, the practice shortcuts), or four ratings if chosen in Settings → Grading, with next intervals and Undo; Type it grades typed answers automatically. Cards with nothing to type grade directly. Reef words leave the queue and can be brought back from the reef list.
+- **Lessons and reviews** - lessons teach new words, and one you already know can go straight to the reef; FSRS-7 reviews schedule each meaning and reading as its own memory. Check yourself (default) shows Not yet and Got it (keys 1 and 2, the practice shortcuts), or four ratings if chosen in Settings → Grading, with next intervals and Undo; Type it grades typed answers automatically. Cards with nothing to type grade directly. Reef words leave the queue and can be brought back from the reef list.
 - **Decks and settings** - Decks page groups decks by language, hides/shows them without losing progress, adds decks from a link, checks for updates and removes added decks. Global Settings cover theme, Calm motion, audio autoplay, Mark Correct, session length and the optional session timer; per-deck settings cover answer mode, practice focus, session length override and memory retention (Relaxed/Balanced/Thorough).
 - **Sessions** - a card limit or all due/endless, optional countdown timer that pauses with the tab, time's-up summaries with another-session actions, and keyboard shortcuts throughout.
 
@@ -75,6 +75,7 @@ Shortcuts live in `src/shortcuts.ts` and single-key shortcuts can be rebound wit
 | Got it (4-button review)          | `3`     | `VITE_KEY_FOUR_BUTTON_GOT_IT`  |
 | Easy (4-button review)            | `4`     | `VITE_KEY_FOUR_BUTTON_EASY`    |
 | Undo                              | `z`     | `VITE_KEY_UNDO`                |
+| I know this (lesson)              | `k`     | `VITE_KEY_KNOW_THIS`           |
 | Submit / Reveal / Next            | `Enter` | not configurable               |
 
 Space also reveals Check yourself cards. Single-character shortcuts are ignored while typing in a text field.

@@ -15,6 +15,10 @@ function key(name: string, fallback: string): string {
   return String(env['VITE_KEY_' + name] || fallback).toLowerCase()
 }
 
+/**
+ * @property knowThis - A new card in a lesson that the person already knows.
+ * @property revealAlt - Space also shows the answer on a Check yourself card.
+ */
 export const SHORTCUTS = {
   playAudio: key('PLAY_AUDIO', 'p'),
   expandDetails: key('EXPAND_DETAILS', 'e'),
@@ -25,9 +29,9 @@ export const SHORTCUTS = {
   fourButtonGotIt: key('FOUR_BUTTON_GOT_IT', '3'),
   fourButtonEasy: key('FOUR_BUTTON_EASY', '4'),
   undo: key('UNDO', 'z'),
+  knowThis: key('KNOW_THIS', 'k'),
   submit: 'Enter',
   reveal: 'Enter',
-  /** Space also shows the answer on a Check yourself card. */
   revealAlt: ' ',
   next: 'Enter',
 } as const

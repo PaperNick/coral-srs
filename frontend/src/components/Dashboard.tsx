@@ -1,13 +1,9 @@
 import { Fragment, useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
-import {
-  DEFAULT_LESSON_SIZE,
-  emptyBands,
-  resolveAnswerMode,
-  resolveSrsSettings,
-} from '@shared/domain'
+import { emptyBands, resolveAnswerMode, resolveSrsSettings } from '@shared/domain'
 import type { AnswerMode, DatasetSummary } from '@shared/types'
 import { ANSWER_MODE_LABELS } from '../answerModes'
+import { nextLessonSize } from '../session'
 import { formatCount, formatItems, itemNounPlural } from '../format'
 import { deckGlyph, groupByLanguage, languageGlyph, languageName } from '../lang'
 import { reviewBatch } from '../sessionLength'
@@ -126,7 +122,7 @@ function DeckActions({
 }) {
   const due = dataset.due ?? 0
   const newCount = dataset.new ?? 0
-  const learnCount = Math.min(dataset.srs?.lessonSize ?? DEFAULT_LESSON_SIZE, newCount)
+  const learnCount = nextLessonSize(dataset)
 
   const batch = reviewBatch(due, reviewLimit)
   const hasDue = due > 0

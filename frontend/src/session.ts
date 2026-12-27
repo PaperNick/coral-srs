@@ -1,4 +1,5 @@
-import type { Card, LessonStep, ReviewCard } from '@shared/types'
+import { DEFAULT_LESSON_SIZE } from '@shared/domain'
+import type { Card, DatasetSummary, LessonStep, ReviewCard } from '@shared/types'
 
 /** Meaning and reading steps, or one self-grade step if the item has neither. */
 export function expandSteps(items: Card[]): LessonStep[] {
@@ -137,4 +138,9 @@ export function reviewEnding(reviewed: number, grew: number): ReviewEnding {
     return 'none'
   }
   return grew === reviewed ? 'perfect' : 'some'
+}
+
+/** How many words the deck's next lesson teaches; 0 when none are new. */
+export function nextLessonSize(deck: Pick<DatasetSummary, 'new' | 'srs'>): number {
+  return Math.min(deck.srs?.lessonSize ?? DEFAULT_LESSON_SIZE, deck.new ?? 0)
 }

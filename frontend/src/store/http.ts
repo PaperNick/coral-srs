@@ -70,10 +70,14 @@ export class HttpStore implements Store {
     return request<ItemsResponse>(deckPath(dataset, '/lessons/next'))
   }
 
-  completeLesson(dataset: string, itemIds: number[]): Promise<LessonCompleteResponse> {
+  completeLesson(
+    dataset: string,
+    itemIds: number[],
+    knownIds?: number[]
+  ): Promise<LessonCompleteResponse> {
     return request<LessonCompleteResponse>(
       deckPath(dataset, '/lessons'),
-      jsonRequest('POST', { item_ids: itemIds })
+      jsonRequest('POST', { item_ids: itemIds, known_ids: knownIds })
     )
   }
 

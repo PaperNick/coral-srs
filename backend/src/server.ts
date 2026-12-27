@@ -64,6 +64,7 @@ interface VocabAddBody {
 
 interface LessonCompleteBody {
   item_ids?: number[]
+  known_ids?: number[]
 }
 
 interface PracticeAnswerBody {
@@ -168,14 +169,14 @@ app.get('/api/decks/:id/lessons/next', async (req, res) => {
   res.json(body)
 })
 
-/** Mark the given items as learned and schedule their first review immediately. */
+/** Mark items as learned, due for review at once; already known ones go straight to the reef. */
 app.post('/api/decks/:id/lessons', async (req, res) => {
   const deckId = deckIdFrom(req, res)
   if (!deckId) {
     return
   }
-  const ids = ((req.body as LessonCompleteBody) || {}).item_ids || []
-  const learnedCount = await service.learnItems(ids, deckId)
+  const { item_ids = [], known_ids = [] } = (req.body ?? {}) as LessonCompleteBody
+  const learnedCount = await service.learnItems(item_ids, deckId, known_ids)
   const body: LessonCompleteResponse = { learned: learnedCount }
   res.json(body)
 })

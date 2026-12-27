@@ -33,7 +33,11 @@ export interface Store {
   getDatasets(): Promise<DatasetsResponse>
 
   startLesson(dataset: string): Promise<ItemsResponse>
-  completeLesson(dataset: string, itemIds: number[]): Promise<LessonCompleteResponse>
+  completeLesson(
+    dataset: string,
+    itemIds: number[],
+    knownIds?: number[]
+  ): Promise<LessonCompleteResponse>
 
   startReview(dataset: string, options?: ReviewOptions): Promise<ReviewStartResponse>
   rate(itemId: number, request: RateRequest): Promise<RateResponse>

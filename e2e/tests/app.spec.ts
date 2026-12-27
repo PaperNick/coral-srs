@@ -1421,6 +1421,61 @@ test('check yourself review: two buttons by default, rating like a typed answer'
   resetDeck('review-demo')
 })
 
+test('lesson: "I know this" sends the word to the reef, and Undo takes it back', async ({
+  page,
+}) => {
+  resetDeck('review-demo')
+  await page.goto('/')
+  const { items } = await getJson<{ items: DueWord[] }>(page, '/api/decks/review-demo/lessons/next')
+  await page.goto('/#/lesson/review-demo')
+  const onScreen = page.getByTestId('study-word')
+  await expect(onScreen).toHaveText(items[0].characters)
+
+  // Both steps of the word are passed over; Undo brings the word back.
+  await page.getByRole('button', { name: /^I know this/ }).click()
+  await expect(onScreen).toHaveText(items[1].characters)
+  const notice = page.getByRole('status').filter({ hasText: 'is on your reef' })
+  await expect(notice).toContainText(`${items[0].characters} is on your reef.`)
+  await notice.getByRole('button', { name: 'Undo' }).click()
+  await expect(onScreen).toHaveText(items[0].characters)
+  await expect(notice).toHaveCount(0)
+  await page.keyboard.press('k')
+  await expect(onScreen).toHaveText(items[1].characters)
+
+  // Leaving early keeps it: only that word is on the reef, and the rest are still new.
+  await page.getByRole('button', { name: 'Back to the shore' }).click()
+  await expect
+    .poll(async () => {
+      const { words } = await getJson<{ words: DueWord[] }>(page, '/api/decks/review-demo/reef')
+      return words.map(word => word.characters)
+    })
+    .toEqual([items[0].characters])
+  const { due } = await getJson<{ due: DueWord[] }>(page, '/api/decks/review-demo/review-queue')
+  expect(due).toHaveLength(0)
+  resetDeck('review-demo')
+})
+
+test('lesson: knowing every word offers the next lesson', async ({ page }) => {
+  resetDeck('review-demo')
+  await page.goto('/')
+  const next = '/api/decks/review-demo/lessons/next'
+  const { items } = await getJson<{ items: DueWord[] }>(page, next)
+  // A two-word lesson, so the deck still has words left after it.
+  await page.route(`**${next}`, route => route.fulfill({ json: { items: items.slice(0, 2) } }))
+  await page.goto('/#/lesson/review-demo')
+  for (const word of items.slice(0, 2)) {
+    await expect(page.getByTestId('study-word')).toHaveText(word.characters)
+    await page.keyboard.press('k')
+  }
+
+  await expect(page.getByRole('heading', { name: /You knew\s*them all/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Review them now' })).toHaveCount(0)
+  await page.unroute(`**${next}`)
+  await page.getByRole('button', { name: `Learn ${items.length - 2} more` }).click()
+  await expect(page.getByTestId('study-word')).toHaveText(items[2].characters)
+  resetDeck('review-demo')
+})
+
 test('check yourself practice: Show answer, grade, and Undo gives the tally back', async ({
   page,
 }) => {
