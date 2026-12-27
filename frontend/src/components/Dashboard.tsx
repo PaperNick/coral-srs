@@ -131,7 +131,80 @@ function reviewLength(due: number, sessionMinutes: SessionMinutes): string {
     : `~${estimateMinutes(due)} min`
 }
 
-/** The one clear next step: review first, otherwise learn, otherwise rest. */
+/** What the Review button says with nothing to review: there may still be something to learn. */
+function idleReviewLabel(hasNew: boolean): string {
+  return hasNew ? 'Nothing due' : 'All caught up'
+}
+
+interface ReviewActionProps {
+  dataset: DatasetSummary
+  sessionMinutes: SessionMinutes
+  reviewLimit: number | undefined
+  onReview: (id: string) => void
+}
+
+/** Review with a note when the session limit leaves some due for later. */
+function ReviewAction({ dataset, sessionMinutes, reviewLimit, onReview }: ReviewActionProps) {
+  const due = dataset.due ?? 0
+  const hasDue = due > 0
+  const batch = reviewBatch(due, reviewLimit)
+
+  return (
+    <ReviewCell>
+      <Button
+        variant={hasDue ? 'primary' : 'secondary'}
+        size="lg"
+        icon={<IconReview size={26} />}
+        meta={hasDue ? reviewLength(batch, sessionMinutes) : undefined}
+        onClick={() => onReview(dataset.id)}
+        disabled={!hasDue}
+      >
+        {hasDue ? (
+          <>
+            Review <Count>{formatCount(batch)}</Count>
+          </>
+        ) : (
+          idleReviewLabel((dataset.new ?? 0) > 0)
+        )}
+      </Button>
+      {batch < due && (
+        <ReviewNote>
+          {formatCount(batch)} of {formatCount(due)} due. The rest are next.
+        </ReviewNote>
+      )}
+    </ReviewCell>
+  )
+}
+
+interface LearnActionProps {
+  dataset: DatasetSummary
+  highlighted: boolean
+  onLesson: (id: string) => void
+}
+
+/** Learn new, highlighted only when it is the deck's clear next step. */
+function LearnAction({ dataset, highlighted, onLesson }: LearnActionProps) {
+  const hasNew = (dataset.new ?? 0) > 0
+  const learnCount = nextLessonSize(dataset)
+
+  return (
+    <Button
+      variant={highlighted ? 'primary' : 'secondary'}
+      size="lg"
+      icon={<IconLearn size={20} />}
+      meta={highlighted ? 'lesson' : undefined}
+      onClick={() => onLesson(dataset.id)}
+      disabled={!hasNew}
+    >
+      {hasNew ? `Learn ${learnCount} new` : `No new ${itemNounPlural(dataset.unit)}`}
+    </Button>
+  )
+}
+
+/**
+ * Review is always first and Learn second, so neither moves between visits. Only the highlight
+ * follows the one clear next step: review what's due, otherwise learn, otherwise rest.
+ */
 function DeckActions({
   dataset,
   sessionMinutes,
@@ -142,67 +215,18 @@ function DeckActions({
   dataset: DatasetSummary
   reviewLimit: number | undefined
 }) {
-  const due = dataset.due ?? 0
-  const newCount = dataset.new ?? 0
-  const learnCount = nextLessonSize(dataset)
-
-  const batch = reviewBatch(due, reviewLimit)
-  const hasDue = due > 0
-  const hasNew = newCount > 0
-
-  const review = (
-    <Button
-      variant="primary"
-      size="lg"
-      icon={<IconReview size={26} />}
-      meta={hasDue ? reviewLength(batch, sessionMinutes) : undefined}
-      onClick={() => onReview(dataset.id)}
-      disabled={!hasDue}
-    >
-      {hasDue ? (
-        <>
-          Review <Count>{formatCount(batch)}</Count>
-        </>
-      ) : (
-        'All caught up'
-      )}
-    </Button>
-  )
-
-  const learn = (
-    <Button
-      variant={hasDue ? 'secondary' : 'primary'}
-      size="lg"
-      icon={<IconLearn size={20} />}
-      meta={!hasDue && hasNew ? 'lesson' : undefined}
-      onClick={() => onLesson(dataset.id)}
-      disabled={!hasNew}
-    >
-      {hasNew ? `Learn ${learnCount} new` : `No new ${itemNounPlural(dataset.unit)}`}
-    </Button>
-  )
-
-  const nothingDue = (
-    <Button size="lg" disabled>
-      Nothing due
-    </Button>
-  )
+  const hasDue = (dataset.due ?? 0) > 0
+  const hasNew = (dataset.new ?? 0) > 0
 
   return (
     <NowActions>
-      {hasDue || !hasNew ? (
-        <ReviewCell>
-          {review}
-          {batch < due && (
-            <ReviewNote>
-              {formatCount(batch)} of {formatCount(due)} due. The rest are next.
-            </ReviewNote>
-          )}
-        </ReviewCell>
-      ) : (
-        learn
-      )}
-      {hasDue ? learn : nothingDue}
+      <ReviewAction
+        dataset={dataset}
+        sessionMinutes={sessionMinutes}
+        reviewLimit={reviewLimit}
+        onReview={onReview}
+      />
+      <LearnAction dataset={dataset} highlighted={!hasDue && hasNew} onLesson={onLesson} />
     </NowActions>
   )
 }

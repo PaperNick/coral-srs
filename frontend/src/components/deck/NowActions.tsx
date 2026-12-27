@@ -1,10 +1,11 @@
 import styled from 'styled-components'
 import { bp, color, font, text } from '../../styles/tokens'
 
-/** The deck's two big next steps (Review, Learn new): the primary is wider; they stack on phones. */
+/** The deck's two big next steps (Review, then Learn new), equal in size; they stack on phones. */
 export const NowActions = styled.div`
   display: grid;
-  grid-template-columns: 1.5fr 1fr;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
   gap: 10px;
   margin-top: 16px;
 
