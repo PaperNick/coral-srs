@@ -88,7 +88,11 @@ export function GradingView({
     <>
       <Section>
         <Title>Check yourself reviews</Title>
-        <Note>Two are Not yet and Got it. Four add Hard and Easy.</Note>
+        <Note>
+          Two buttons let you say whether you got it right or not. Four buttons give finer control
+          over the FSRS schedule: Hard brings the next review sooner, Easy later, and Got it as
+          usual.
+        </Note>
         <ChoiceList>
           {OPTIONS.map(option => (
             <ChoiceCard
