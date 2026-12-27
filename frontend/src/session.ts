@@ -23,6 +23,9 @@ export type WordState = 'todo' | 'up' | 'miss'
 /** How many other cards are asked before a missed memory comes back. */
 export const RETURN_GAP = 4
 
+/** How long the last rated check-your-self card waits before the review finishes by itself. */
+export const AUTO_FINISH_MS = 5000
+
 /** Every word in the queue, not asked yet. */
 export function startWords(queue: readonly ReviewCard[]): Map<number, WordState> {
   return new Map(queue.map(card => [card.id, 'todo' as const]))

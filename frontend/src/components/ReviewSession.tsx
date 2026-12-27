@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isRecalled, ratingForTyped } from '@shared/domain'
 import type { Rating } from '@shared/fsrs7'
+import { useAutoFinish } from '../hooks/useAutoFinish'
 import { useSessionTimer } from '../hooks/useSessionTimer'
 import { useShortcut } from '../hooks/useShortcut'
 import { SHORTCUTS } from '../shortcuts'
@@ -19,6 +20,7 @@ import type { ReviewCardHandle } from './ReviewCard'
 import { ReviewSummary } from './ReviewSummary'
 import type { ReviewSummaryData } from './ReviewSummary'
 import {
+  FinishButton,
   Pausable,
   PausedPanel,
   SessionBar,
@@ -28,7 +30,6 @@ import {
   TimesUpNotice,
   UndoButton,
 } from './study'
-import { Button } from './ui'
 import type { AnswerMode, ReviewCard as ReviewCardType } from '@shared/types'
 
 /**
@@ -98,6 +99,23 @@ interface UndoPoint {
 interface DueCounts {
   now: number
   tomorrow: number
+}
+
+/** The held rating of the last card, while it is still on screen and can be undone. */
+function lastCardRating(
+  shortcutsActive: boolean,
+  isLastCard: boolean,
+  undoPoint: UndoPoint | null,
+  index: number,
+  current: ReviewCardType | undefined
+): UndoPoint | null {
+  if (!shortcutsActive || !isLastCard || undoPoint === null) {
+    return null
+  }
+  if (undoPoint.index !== index || undoPoint.card !== current) {
+    return null
+  }
+  return undoPoint
 }
 
 const NO_DUE: DueCounts = { now: 0, tomorrow: 0 }
@@ -402,15 +420,11 @@ export default function ReviewSession({
     finish(timer.up)
   }, [finish, onDone, timer.up])
 
-  // On the last check-yourself card the rating stays on screen so it can still be undone; Enter
-  // then acts like the Finish review button and closes the session.
-  const lastCardRated =
-    shortcutsActive &&
-    isLastCard &&
-    undoPoint !== null &&
-    undoPoint.index === index &&
-    undoPoint.card === current
-  useShortcut(SHORTCUTS.next, finishReviewEarly, lastCardRated)
+  // On the last check-yourself card the rating stays on screen so it can still be undone. The
+  // review then finishes by itself after a few seconds; Enter does it at once.
+  const lastRating = lastCardRating(shortcutsActive, isLastCard, undoPoint, index, current)
+  useShortcut(SHORTCUTS.next, finishReviewEarly, lastRating !== null)
+  const autoFinishing = useAutoFinish(lastRating, finishReviewEarly)
 
   useEffect(() => {
     if (loading || queue.length === 0 || index < queue.length) {
@@ -492,9 +506,7 @@ export default function ReviewSession({
       </Pausable>
       {timer.paused && <PausedPanel onResume={timer.resume} />}
       <SessionFooter undo={<UndoButton last={undoPoint?.label ?? null} onUndo={undoLast} />}>
-        <Button variant="quiet" onClick={finishReviewEarly}>
-          Finish review
-        </Button>
+        <FinishButton counting={autoFinishing} onClick={finishReviewEarly} />
       </SessionFooter>
     </SessionColumn>
   )

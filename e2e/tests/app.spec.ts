@@ -1333,6 +1333,59 @@ test('check yourself review: show the answer, then rate; the rating is sent only
   resetDeck('review-demo')
 })
 
+test('check yourself review: the last rating finishes by itself unless the person stays', async ({
+  page,
+}) => {
+  resetDeck('review-demo')
+  await startChecking(page, 'review-demo')
+  await page.clock.install()
+  await page.goto('/')
+  const { items } = await getJson<{ items: DueWord[] }>(page, '/api/decks/review-demo/lessons/next')
+  await serveReview(page, reviewCards(items.slice(0, 1), ['meaning']))
+  await page.goto('/#/review/review-demo')
+
+  const countdown = page.getByTestId('auto-finish')
+  const summary = page.getByRole('heading', { name: /Anchored|reef grew|got stronger/ })
+  const finishButton = page.getByRole('button', { name: 'Finish review' })
+  const resting = await finishButton.boundingBox()
+  await page.getByRole('button', { name: 'Show answer' }).click()
+  await page.keyboard.press('3')
+  await expect(countdown).toBeVisible()
+  await expect(page.getByText('Press Escape to stay.')).toBeAttached()
+  // The seconds take no new room, so the button stays put.
+  expect(await finishButton.boundingBox()).toMatchObject({
+    x: resting?.x,
+    width: resting?.width,
+  })
+  await page.keyboard.press('Escape')
+  await expect(countdown).toHaveCount(0)
+  await page.keyboard.press('z')
+  await page.keyboard.press('3')
+  await expect(countdown).toBeVisible()
+
+  // Undo stops it, and rating again starts it over.
+  await page.keyboard.press('z')
+  await expect(countdown).toHaveCount(0)
+  await page.clock.runFor(6000)
+  await expect(summary).toHaveCount(0)
+  await page.keyboard.press('3')
+  await expect(countdown).toBeVisible()
+
+  // Looking at the details keeps the card on screen.
+  await page.keyboard.press('e')
+  await expect(countdown).toHaveCount(0)
+  await page.clock.runFor(6000)
+  await expect(summary).toHaveCount(0)
+
+  // Left alone, it finishes.
+  await page.keyboard.press('z')
+  await page.keyboard.press('3')
+  await expect(countdown).toBeVisible()
+  await page.clock.runFor(5000)
+  await expect(summary).toBeVisible()
+  resetDeck('review-demo')
+})
+
 test('check yourself practice: Show answer, grade, and Undo gives the tally back', async ({
   page,
 }) => {

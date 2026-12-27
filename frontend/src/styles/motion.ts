@@ -36,6 +36,11 @@ const spinKf = keyframes`
   to { transform: rotate(-360deg); }
 `
 
+const countdownKf = keyframes`
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+`
+
 const stagger = css`
   animation-delay: calc(var(--i, 0) * ${dur.stagger});
 `
@@ -66,5 +71,13 @@ export const spinLoop = css`
 `
 export const driftLoop = css`
   animation: ${driftKf} ${dur.drift} linear infinite;
+  animation-play-state: ${play};
+`
+
+/** Fills left to right over `ms`; calm motion holds it empty, so show seconds as text too. */
+export const countdown = (ms: number) => css`
+  transform-origin: left;
+  transform: scaleX(0);
+  animation: ${countdownKf} ${ms}ms linear forwards;
   animation-play-state: ${play};
 `
