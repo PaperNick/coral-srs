@@ -10,6 +10,7 @@ import {
   reviewEnding,
   startWords,
   wordSegments,
+  barShares,
 } from './session'
 import type { WordState } from './session'
 import type { Card, ReviewCard } from '@shared/types'
@@ -255,5 +256,16 @@ describe('budRow', () => {
   it('never fills every bud unless every word got stronger, nor none when some did', () => {
     expect(budRow(59, 60)).toEqual({ grown: 7, total: 8 })
     expect(budRow(1, 60)).toEqual({ grown: 1, total: 8 })
+  })
+})
+
+describe('barShares', () => {
+  it('counts a half-answered word as half, and misses on their own', () => {
+    const states = ['up', 'half', 'miss', 'todo'] as const
+    expect(barShares(states.map(state => ({ state })))).toEqual({ passed: 0.375, missed: 0.25 })
+  })
+
+  it('is empty with no words', () => {
+    expect(barShares([])).toEqual({ passed: 0, missed: 0 })
   })
 })

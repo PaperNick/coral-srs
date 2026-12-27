@@ -106,6 +106,32 @@ export function lessonSegments(
   }))
 }
 
+/** How much of a session's bar is passed and missed, 0 to 1; a half-answered word counts half. */
+export function barShares(segments: ReadonlyArray<{ state: WordSegment['state'] }>): {
+  passed: number
+  missed: number
+} {
+  if (segments.length === 0) {
+    return { passed: 0, missed: 0 }
+  }
+
+  let passed = 0
+  let missed = 0
+  for (const { state } of segments) {
+    if (state === 'up') {
+      passed += 1
+    } else if (state === 'half') {
+      passed += 0.5
+    } else if (state === 'miss') {
+      missed += 1
+    }
+  }
+  return {
+    passed: passed / segments.length,
+    missed: missed / segments.length,
+  }
+}
+
 /** The most buds the summary draws; a bigger review shows its share of them. */
 export const MAX_BUDS = 8
 
