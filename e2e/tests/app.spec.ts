@@ -817,6 +817,7 @@ test('word lesson walks meaning + reading steps and completes', async ({ page })
   // The lesson summary shows what was learned, with both follow-up actions.
   await expect(page.getByRole('heading', { name: /new words? on your reef/ })).toBeVisible()
   await expect(page.getByText('Words learned')).toBeVisible()
+  await expect(page.getByRole('button', { name: /Learn \d+ more/ })).toBeFocused()
   await expect(page.getByRole('button', { name: 'Review them now' })).toBeVisible()
   await page.getByRole('button', { name: 'Back to the shore' }).click()
 

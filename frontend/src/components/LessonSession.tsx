@@ -78,8 +78,7 @@ export default function LessonSession({
       const result = await store.completeLesson(dataset, taught, knownIds).catch(() => null)
       const learned = result ? Math.max(0, result.learned - knownIds.length) : taught.length
 
-      // Only a lesson where every card was known offers the next one straight away.
-      const more = learned === 0 && knownIds.length > 0 ? await moreWords(dataset) : 0
+      const more = await moreWords(dataset)
 
       setSummary({
         more,
