@@ -1,3 +1,4 @@
+import type { RatingCount } from '../ratings'
 import LessonSession from './LessonSession'
 import ReviewSession from './ReviewSession'
 import type { SessionMinutes } from '../timer'
@@ -18,6 +19,7 @@ interface SessionProps {
   autoplayLesson: boolean
   autoplayReview: boolean
   markCorrect: boolean
+  ratingButtons: RatingCount
   onDone: () => void
   onReview: () => void
   onMore: () => void
@@ -35,6 +37,7 @@ export default function Session({
   autoplayLesson,
   autoplayReview,
   markCorrect,
+  ratingButtons,
   onDone,
   onReview,
   onMore,
@@ -61,6 +64,7 @@ export default function Session({
       retention={retention}
       autoplay={autoplayReview}
       markCorrect={markCorrect}
+      ratingButtons={ratingButtons}
       onDone={onDone}
       onMore={onMore}
     />

@@ -8,6 +8,7 @@ import { SHORTCUTS } from '../shortcuts'
 import { store } from '../store'
 import { formatAccuracy, formatClock } from '../format'
 import { RATING_LABELS } from '../ratings'
+import type { RatingCount } from '../ratings'
 import { answerWord, returnMissed, startWords, wordSegments } from '../session'
 import type { WordState } from '../session'
 import { shuffle } from '../shuffle'
@@ -45,6 +46,7 @@ interface ReviewSessionProps {
   retention: number | undefined
   autoplay: boolean
   markCorrect: boolean
+  ratingButtons: RatingCount
   onDone: () => void
   onMore: () => void
 }
@@ -162,6 +164,7 @@ export default function ReviewSession({
   retention,
   autoplay,
   markCorrect,
+  ratingButtons,
   onDone,
   onMore,
 }: ReviewSessionProps) {
@@ -481,6 +484,7 @@ export default function ReviewSession({
             autoplay={autoplay && current.question_type === 'reading'}
             startRevealed={returned}
             next={current.next}
+            ratingButtons={ratingButtons}
             onRate={rateCheck}
           />
         ) : (

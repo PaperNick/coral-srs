@@ -23,6 +23,7 @@ import {
   withDeckRetention,
   withoutDeck,
   withDeckSessionLength,
+  withRatingButtons,
   withSessionLength,
   withSessionTimer,
   writePrefs,
@@ -30,6 +31,7 @@ import {
 import type { Prefs } from './prefs'
 import { limitOf } from './sessionLength'
 import type { SessionLength } from './sessionLength'
+import type { RatingCount } from './ratings'
 import { sessionMinutesOf } from './timer'
 import type { SessionSetting } from './timer'
 import { DECKS, leave, navigate, replaceRoute, routeTitle, routeToHash, useRoute } from './route'
@@ -154,6 +156,11 @@ export default function App() {
     (deckId: string) => chosenSessionLength(prefs, deckId),
     [prefs]
   )
+  const chooseRatingButtons = useCallback(
+    (count: RatingCount) => updatePrefs(previous => withRatingButtons(previous, count)),
+    [updatePrefs]
+  )
+
   const chooseSessionLength = useCallback(
     (length: SessionLength) => updatePrefs(previous => withSessionLength(previous, length)),
     [updatePrefs]
@@ -362,6 +369,7 @@ export default function App() {
               autoplayLesson={autoplayLesson}
               autoplayReview={autoplayReview}
               markCorrect={markCorrect}
+              ratingButtons={prefs.global.ratingButtons}
               onDone={leave}
               onReview={reviewCurrentDataset}
               onMore={() => setSessionRuns(runs => runs + 1)}
@@ -405,12 +413,14 @@ export default function App() {
         autoplayReview={autoplayReview}
         markCorrect={markCorrect}
         reduceMotion={reduceMotion}
+        ratingButtons={prefs.global.ratingButtons}
         sessionLength={prefs.global.sessionLength}
         sessionTimer={prefs.global.sessionTimer}
         onSelectTheme={selectTheme}
         onSetAutoplayLesson={setAutoplayLesson}
         onSetAutoplayReview={setAutoplayReview}
         onSetMarkCorrect={setMarkCorrect}
+        onChangeRatingButtons={chooseRatingButtons}
         onSetReduceMotion={setReduceMotion}
         onChangeSessionLength={chooseSessionLength}
         onChangeSessionTimer={chooseSessionTimer}

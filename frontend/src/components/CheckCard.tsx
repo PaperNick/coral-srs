@@ -1,9 +1,11 @@
 import { useRef, useState } from 'react'
-import type { Rating } from '@shared/fsrs7'
+import { Rating } from '@shared/fsrs7'
 import { headlineAnswer } from '../answer'
 import type { AnswerKind } from '../answer'
 import { itemAudioSrc, playItemAudio, useAutoplay } from '../audio'
 import { useShortcut } from '../hooks/useShortcut'
+import { RATING_CHOICES } from '../ratings'
+import type { RatingCount } from '../ratings'
 import type { PipView } from '../session'
 import { SHORTCUTS } from '../shortcuts'
 import {
@@ -36,8 +38,8 @@ const Grade = styled.div`
 
 /**
  * `startRevealed` is used when Undo brings a graded card back. With `next` the person rates the
- * card from 1 to 4 (a review: `onRate`, each button saying when the card comes back); without it
- * the card is graded Not yet or Got it (practice: `onGrade`).
+ * card (a review: `onRate`, with `ratingButtons` choices, each saying when the card comes back);
+ * without it the card is graded Not yet or Got it (practice: `onGrade`).
  */
 interface CheckCardBaseProps {
   item: Card
@@ -51,8 +53,18 @@ interface CheckCardBaseProps {
 
 type CheckCardProps = CheckCardBaseProps &
   (
-    | { next: RatingIntervals; onRate: (rating: Rating) => void; onGrade?: never }
-    | { next?: undefined; onGrade: (recalled: boolean) => void; onRate?: never }
+    | {
+        next: RatingIntervals
+        ratingButtons: RatingCount
+        onRate: (rating: Rating) => void
+        onGrade?: never
+      }
+    | {
+        next?: undefined
+        ratingButtons?: never
+        onGrade: (recalled: boolean) => void
+        onRate?: never
+      }
   )
 
 /**
@@ -69,6 +81,7 @@ export function CheckCard({
   autoplay,
   startRevealed = false,
   next,
+  ratingButtons,
   onRate,
   onGrade,
 }: CheckCardProps) {
@@ -102,21 +115,31 @@ export function CheckCard({
   }
   const reveal = () => setRevealed(true)
   const isRating = next !== undefined
+  const canRate = canGrade && isRating
+  const ratingChoices = isRating ? RATING_CHOICES[ratingButtons] : []
+  const shortcutFor = (rating: Rating) =>
+    ratingChoices.find(choice => choice.rating === rating)?.shortcut
 
   useShortcut(SHORTCUTS.reveal, reveal, !recall && !revealed)
   useShortcut(SHORTCUTS.revealAlt, reveal, !recall && !revealed)
-  useShortcut(SHORTCUTS.practiceNotYet, () => grade(false), canGrade && !isRating)
-  useShortcut(SHORTCUTS.practiceGotIt, () => grade(true), canGrade && !isRating)
-  useShortcut(SHORTCUTS.notYet, () => rate(1), canGrade && isRating)
-  useShortcut(SHORTCUTS.hard, () => rate(2), canGrade && isRating)
-  useShortcut(SHORTCUTS.gotIt, () => rate(3), canGrade && isRating)
-  useShortcut(SHORTCUTS.easy, () => rate(4), canGrade && isRating)
+  useShortcut(SHORTCUTS.twoButtonNotYet, () => grade(false), canGrade && !isRating)
+  useShortcut(SHORTCUTS.twoButtonGotIt, () => grade(true), canGrade && !isRating)
+  useShortcut(shortcutFor(Rating.NotYet), () => rate(Rating.NotYet), canRate)
+  useShortcut(shortcutFor(Rating.Hard), () => rate(Rating.Hard), canRate)
+  useShortcut(shortcutFor(Rating.GotIt), () => rate(Rating.GotIt), canRate)
+  useShortcut(shortcutFor(Rating.Easy), () => rate(Rating.Easy), canRate)
   useShortcut(SHORTCUTS.playAudio, () => playItemAudio(item), canGrade && hasAudio)
   useShortcut(SHORTCUTS.expandDetails, () => setDetailsOpen(open => !open), revealed && !recall)
   useAutoplay(item, revealed && autoplay)
 
   const buttons = isRating ? (
-    <RatingButtons variant={variant} next={next} chosen={chosenRating} onRate={rate} />
+    <RatingButtons
+      variant={variant}
+      count={ratingButtons}
+      next={next}
+      chosen={chosenRating}
+      onRate={rate}
+    />
   ) : (
     <GradeButtons
       variant={variant}

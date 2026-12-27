@@ -1024,8 +1024,8 @@ test('word review: an item with nothing to type is graded directly, by key or cl
   await expect(page.getByText('Do you know it?')).toBeVisible()
   await expect(page.getByRole('textbox')).toHaveCount(0)
 
-  // Got it (3) counts at once. The only card stays on screen so the rating can still be undone.
-  await page.keyboard.press('3')
+  // Got it (2) counts at once. The only card stays on screen so the rating can still be undone.
+  await page.keyboard.press('2')
   await expect(page.getByRole('button', { name: /^Got it/ })).toHaveAttribute(
     'aria-pressed',
     'true'
@@ -1037,7 +1037,7 @@ test('word review: an item with nothing to type is graded directly, by key or cl
   await expect(page.getByRole('button', { name: /^Got it/ })).toBeEnabled()
   await expect(page.getByRole('button', { name: 'Undo' })).toBeHidden()
 
-  await page.keyboard.press('3')
+  await page.keyboard.press('2')
   await page.getByRole('button', { name: 'Finish review' }).click()
   await expect(page.getByRole('heading', { name: /Every word got stronger/ })).toBeVisible()
   await expect(page.getByRole('img', { name: '1 of 1 word got stronger' })).toBeVisible()
@@ -1180,7 +1180,7 @@ test('settings: Calm motion is saved and applied to the page', async ({ page }) 
 })
 
 /** Open the app with a deck already set to Check yourself, as if chosen in Deck settings earlier. */
-async function startChecking(page: Page, deckId: string): Promise<void> {
+async function startChecking(page: Page, deckId: string, ratingButtons?: 2 | 4): Promise<void> {
   await page.addInitScript(
     ({ id, global }) => {
       ;(globalThis as { localStorage: Storage }).localStorage.setItem(
@@ -1188,7 +1188,10 @@ async function startChecking(page: Page, deckId: string): Promise<void> {
         JSON.stringify({ global, decks: { [id]: { answer: 'check' } } })
       )
     },
-    { id: deckId, global: NO_LIMIT }
+    {
+      id: deckId,
+      global: ratingButtons === undefined ? NO_LIMIT : { ...NO_LIMIT, ratingButtons },
+    }
   )
 }
 
@@ -1247,7 +1250,7 @@ test('check yourself review: show the answer, then rate; the rating is sent only
 }) => {
   // The fixture deck with fresh words, so this needs no lesson through the UI and leaves nothing behind.
   resetDeck('review-demo')
-  await startChecking(page, 'review-demo')
+  await startChecking(page, 'review-demo', 4)
   await page.goto('/')
 
   // Learn two of its words through the API, so they are due and a rating has something to schedule.
@@ -1337,7 +1340,7 @@ test('check yourself review: the last rating finishes by itself unless the perso
   page,
 }) => {
   resetDeck('review-demo')
-  await startChecking(page, 'review-demo')
+  await startChecking(page, 'review-demo', 4)
   await page.clock.install()
   await page.goto('/')
   const { items } = await getJson<{ items: DueWord[] }>(page, '/api/decks/review-demo/lessons/next')
@@ -1383,6 +1386,38 @@ test('check yourself review: the last rating finishes by itself unless the perso
   await expect(countdown).toBeVisible()
   await page.clock.runFor(5000)
   await expect(summary).toBeVisible()
+  resetDeck('review-demo')
+})
+
+test('check yourself review: two buttons by default, rating like a typed answer', async ({
+  page,
+}) => {
+  resetDeck('review-demo')
+  await startChecking(page, 'review-demo')
+  await page.goto('/')
+  const { items } = await getJson<{ items: DueWord[] }>(page, '/api/decks/review-demo/lessons/next')
+  await serveReview(page, reviewCards(items.slice(0, 2), ['meaning']))
+  const sent: unknown[] = []
+  await page.route(/\/api\/items\/\d+\/reviews$/, route => {
+    sent.push(route.request().postDataJSON())
+    return route.continue()
+  })
+  await page.goto('/#/review/review-demo')
+
+  await page.getByRole('button', { name: 'Show answer' }).click()
+  await expect(page.getByRole('button', { name: /next review in/ })).toHaveCount(2)
+
+  // Keys 3 and 4 do nothing here; 2 is Got it, sent as the same rating a right typed answer gets.
+  await page.keyboard.press('3')
+  await page.keyboard.press('4')
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeHidden()
+  await page.keyboard.press('2')
+  await expect(page.getByRole('button', { name: 'Undo Got it' })).toBeEnabled()
+
+  await page.getByRole('button', { name: 'Show answer' }).click()
+  await page.keyboard.press('1')
+  await expect.poll(() => sent.length).toBe(1)
+  expect(sent[0]).toMatchObject({ rating: 3 })
   resetDeck('review-demo')
 })
 
@@ -1446,7 +1481,7 @@ test('settings: a list of category cards with the current choice, and back retur
   const card = (name: RegExp) => page.getByRole('button', { name })
   await expect(card(/^Appearance/)).toContainText('System theme · Calm motion off')
   await expect(card(/^Sound/)).toContainText('Auto-play')
-  await expect(card(/^Grading/)).toContainText('Mark Correct on')
+  await expect(card(/^Grading/)).toContainText('2 buttons · Mark Correct on')
   await expect(card(/^Session length/)).toContainText('50 cards per session')
   await expect(card(/^Session timer/)).toContainText('Off')
 
@@ -1465,6 +1500,33 @@ test('settings: a list of category cards with the current choice, and back retur
   await page.keyboard.press('Escape')
   await openSettings(page)
   await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
+})
+
+test('settings: Check yourself reviews can show two or four rating buttons, and the choice is saved', async ({
+  page,
+}) => {
+  await startFromDefaults(page)
+  await page.goto('/')
+  await openSettings(page, /^Grading/)
+
+  const two = page.getByRole('button', { name: 'Two buttons' })
+  const four = page.getByRole('button', { name: 'Four buttons' })
+  await expect(two).toHaveAttribute('aria-pressed', 'true')
+  await expect(four).toHaveAttribute('aria-pressed', 'false')
+
+  await four.click()
+  await expect(four).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Back to Settings' }).click()
+  await expect(page.getByRole('button', { name: /^Grading/ })).toContainText(
+    '4 buttons · Mark Correct on'
+  )
+
+  await page.reload()
+  await openSettings(page, /^Grading/)
+  await expect(page.getByRole('button', { name: 'Four buttons' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  )
 })
 
 test('settings: session length limits the Review button and what a review asks for', async ({

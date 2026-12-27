@@ -104,7 +104,7 @@ export function GradeButtons({ variant, onMissed, onGot, chosen }: GradeButtonsP
         onClick={onMissed}
       >
         <IconNotYet />
-        Not yet <Kbd>{shortcutLabel(SHORTCUTS.practiceNotYet)}</Kbd>
+        Not yet <Kbd>{shortcutLabel(SHORTCUTS.twoButtonNotYet)}</Kbd>
       </Btn>
       <Btn
         type="button"
@@ -115,7 +115,7 @@ export function GradeButtons({ variant, onMissed, onGot, chosen }: GradeButtonsP
         onClick={onGot}
       >
         <IconRight />
-        Got it <Kbd>{shortcutLabel(SHORTCUTS.practiceGotIt)}</Kbd>
+        Got it <Kbd>{shortcutLabel(SHORTCUTS.twoButtonGotIt)}</Kbd>
       </Btn>
     </Row>
   )

@@ -57,14 +57,25 @@ describe('SHORTCUTS', () => {
     expect(reloaded.playAudio).toBe('p')
   })
 
-  it('uses consistent rating names with separate practice and review defaults', () => {
-    expect([SHORTCUTS.practiceNotYet, SHORTCUTS.practiceGotIt]).toEqual(['1', '2'])
-    expect([SHORTCUTS.notYet, SHORTCUTS.hard, SHORTCUTS.gotIt, SHORTCUTS.easy]).toEqual([
-      '1',
-      '2',
-      '3',
-      '4',
-    ])
+  it('uses separate two-button and four-button rating defaults', () => {
+    expect([SHORTCUTS.twoButtonNotYet, SHORTCUTS.twoButtonGotIt]).toEqual(['1', '2'])
+    expect([
+      SHORTCUTS.fourButtonNotYet,
+      SHORTCUTS.fourButtonHard,
+      SHORTCUTS.fourButtonGotIt,
+      SHORTCUTS.fourButtonEasy,
+    ]).toEqual(['1', '2', '3', '4'])
+  })
+
+  it('overrides two-button and four-button shortcuts independently', async () => {
+    vi.stubEnv('VITE_KEY_TWO_BUTTON_NOT_YET', 'A')
+    vi.stubEnv('VITE_KEY_FOUR_BUTTON_GOT_IT', 'G')
+    vi.resetModules()
+
+    const { SHORTCUTS: reloaded } = await import('./shortcuts')
+
+    expect(reloaded.twoButtonNotYet).toBe('a')
+    expect(reloaded.fourButtonGotIt).toBe('g')
   })
 
   it('pins the hard-coded action keys', () => {

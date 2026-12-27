@@ -1,4 +1,5 @@
 import type { Theme } from '@shared/types'
+import type { RatingCount } from './ratings'
 import type { SessionLength } from './sessionLength'
 import { formatSession, sessionMinutesOf } from './timer'
 import type { SessionSetting } from './timer'
@@ -30,6 +31,7 @@ export interface SettingsValues {
   autoplayLesson: boolean
   autoplayReview: boolean
   markCorrect: boolean
+  ratingButtons: RatingCount
   sessionLength: SessionLength
   sessionTimer: SessionSetting
 }
@@ -52,7 +54,7 @@ export function settingsSummaries(values: SettingsValues): Record<SettingsCatego
   return {
     appearance: `${THEME_NAMES[values.theme]} theme · Calm motion ${values.reduceMotion ? 'on' : 'off'}`,
     sound: soundSummary(values.autoplayLesson, values.autoplayReview),
-    grading: `Mark Correct ${values.markCorrect ? 'on' : 'off'}`,
+    grading: `${values.ratingButtons} buttons · Mark Correct ${values.markCorrect ? 'on' : 'off'}`,
     length: sessionLength.on ? `${sessionLength.amount} cards per session` : 'No limit',
     timer: sessionTimer.on ? formatSession(sessionMinutesOf(sessionTimer)) : 'Off',
   }

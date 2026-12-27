@@ -10,19 +10,32 @@ import {
   withDeckFocus,
   withDeckHidden,
   withDeckSessionLength,
+  withRatingButtons,
   withSessionLength,
   withSessionTimer,
   withoutDeck,
   writePrefs,
 } from './prefs'
+import { DEFAULT_RATING_COUNT } from './ratings'
 import { DEFAULT_SESSION_LENGTH } from './sessionLength'
 import { DEFAULT_SESSION } from './timer'
 
-const DEFAULT_GLOBAL = { sessionTimer: DEFAULT_SESSION, sessionLength: DEFAULT_SESSION_LENGTH }
+const DEFAULT_GLOBAL = {
+  sessionTimer: DEFAULT_SESSION,
+  sessionLength: DEFAULT_SESSION_LENGTH,
+  ratingButtons: DEFAULT_RATING_COUNT,
+}
 
 const storageWith = (value: string | null) => ({ getItem: () => value })
 
 describe('readPrefs', () => {
+  it('keeps a saved choice of rating buttons and ignores anything else', () => {
+    const four = JSON.stringify({ global: { ratingButtons: 4 } })
+    const three = JSON.stringify({ global: { ratingButtons: 3 } })
+    expect(readPrefs(storageWith(four)).global.ratingButtons).toBe(4)
+    expect(readPrefs(storageWith(three)).global.ratingButtons).toBe(2)
+  })
+
   it('is empty when nothing is saved', () => {
     expect(readPrefs(storageWith(null))).toEqual({
       global: DEFAULT_GLOBAL,
@@ -84,12 +97,27 @@ describe('writePrefs', () => {
       global: {
         sessionTimer: { on: true, amount: 5, unit: 'minutes' as const },
         sessionLength: { on: false, amount: 100 },
+        ratingButtons: 4 as const,
       },
       decks: { words: { answer: 'check' as const } },
     }
     writePrefs(prefs, { setItem: (_key, value) => (saved = value) })
 
     expect(readPrefs(storageWith(saved))).toEqual(prefs)
+  })
+})
+
+describe('rating buttons pref', () => {
+  it('sets the count without touching the other globals or decks', () => {
+    const prefs = withRatingButtons(
+      { global: DEFAULT_GLOBAL, decks: { words: { answer: 'check' } } },
+      4
+    )
+
+    expect(prefs.global.ratingButtons).toBe(4)
+    expect(prefs.global.sessionTimer).toEqual(DEFAULT_SESSION)
+    expect(prefs.global.sessionLength).toEqual(DEFAULT_SESSION_LENGTH)
+    expect(chosenAnswerMode(prefs, 'words')).toBe('check')
   })
 })
 

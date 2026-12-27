@@ -1,11 +1,14 @@
+import type { ReactNode } from 'react'
 import styled, { css } from 'styled-components'
-import type { Rating } from '@shared/fsrs7'
+import { Rating } from '@shared/fsrs7'
 import type { RatingIntervals } from '@shared/types'
 import { formatWait } from '../../format'
-import { RATING_LABELS } from '../../ratings'
-import { SHORTCUTS, shortcutLabel } from '../../shortcuts'
+import { RATING_CHOICES, RATING_LABELS } from '../../ratings'
+import type { RatingCount } from '../../ratings'
+import { shortcutLabel } from '../../shortcuts'
 import { focusRing } from '../../styles/mixins'
 import { bp, font, paint } from '../../styles/tokens'
+import { IconNotYet, IconRight } from '../ui/icons'
 import { Kbd } from '../ui/Kbd'
 import type { StudyVariant } from './StudyCard'
 
@@ -17,9 +20,9 @@ const Caption = styled.div`
   text-transform: uppercase;
 `
 
-const Row = styled.div`
+const Row = styled.div<{ $count: RatingCount }>`
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(${p => p.$count}, 1fr);
   gap: 8px;
 
   @media ${bp.sm} {
@@ -29,18 +32,17 @@ const Row = styled.div`
 
 type RatingKey = 'notYet' | 'hard' | 'gotIt' | 'easy'
 
-interface RatingSpec {
-  rating: Rating
-  key: RatingKey
-  label: string
+const RATING_KEYS: Record<Rating, RatingKey> = {
+  [Rating.NotYet]: 'notYet',
+  [Rating.Hard]: 'hard',
+  [Rating.GotIt]: 'gotIt',
+  [Rating.Easy]: 'easy',
 }
 
-const RATINGS: readonly RatingSpec[] = [
-  { rating: 1, key: 'notYet', label: RATING_LABELS[1] },
-  { rating: 2, key: 'hard', label: RATING_LABELS[2] },
-  { rating: 3, key: 'gotIt', label: RATING_LABELS[3] },
-  { rating: 4, key: 'easy', label: RATING_LABELS[4] },
-]
+const SIMPLE_ICONS: Partial<Record<Rating, ReactNode>> = {
+  [Rating.NotYet]: <IconNotYet />,
+  [Rating.GotIt]: <IconRight />,
+}
 
 /**
  * A ramp from a peach outline to an Ink fill: the more you recalled, the heavier the button. The
@@ -123,6 +125,17 @@ const Btn = styled.button<{ $key: RatingKey; $variant: StudyVariant }>`
   ${focusRing}
 `
 
+const Name = styled.span`
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+
+  svg {
+    width: 20px;
+    height: 20px;
+  }
+`
+
 const When = styled.span`
   font: 700 13px/1 ${font.mono};
   opacity: 0.9;
@@ -137,33 +150,43 @@ const When = styled.span`
  */
 export interface RatingButtonsProps {
   variant: StudyVariant
+  count: RatingCount
   next: RatingIntervals
   onRate: (rating: Rating) => void
   chosen?: Rating
 }
 
-/** Check yourself: Not yet, Hard, Got it and Easy (keys 1 to 4), each saying when the word comes back. */
-export function RatingButtons({ variant, next, onRate, chosen }: RatingButtonsProps) {
+/**
+ * Check yourself: Not yet and Got it (keys 1 and 2), or also Hard and Easy (keys 1 to 4), each
+ * saying when the word comes back.
+ */
+export function RatingButtons({ variant, count, next, onRate, chosen }: RatingButtonsProps) {
   const locked = chosen !== undefined
+  const simple = count === 2
   return (
     <>
       <Caption>Next review in</Caption>
-      <Row>
-        {RATINGS.map(({ rating, key, label }) => {
+      <Row $count={count}>
+        {RATING_CHOICES[count].map(({ rating, shortcut }) => {
+          const label = RATING_LABELS[rating]
           const when = formatWait(next[rating])
+          const icon = simple ? SIMPLE_ICONS[rating] : undefined
           return (
             <Btn
               key={rating}
               type="button"
-              $key={key}
+              $key={RATING_KEYS[rating]}
               $variant={variant}
               disabled={locked}
               aria-pressed={chosen === rating}
               aria-label={`${label}, next review in ${when}`}
               onClick={() => onRate(rating)}
             >
-              <Kbd>{shortcutLabel(SHORTCUTS[key])}</Kbd>
-              <span>{label}</span>
+              <Kbd>{shortcutLabel(shortcut)}</Kbd>
+              <Name>
+                {icon}
+                {label}
+              </Name>
               <When>{when}</When>
             </Btn>
           )

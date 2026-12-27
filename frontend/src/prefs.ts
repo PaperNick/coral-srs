@@ -1,5 +1,7 @@
 import { isDesiredRetention } from '@shared/domain'
 import type { AnswerMode, PracticeFocus } from '@shared/types'
+import { DEFAULT_RATING_COUNT, isRatingCount } from './ratings'
+import type { RatingCount } from './ratings'
 import { DEFAULT_SESSION_LENGTH, isSessionLength } from './sessionLength'
 import type { SessionLength } from './sessionLength'
 import { DEFAULT_SESSION, isSessionSetting } from './timer'
@@ -12,7 +14,7 @@ const KEY = 'coralsrs-prefs'
  * per-deck overrides. Deck JSON only supplies defaults; these win.
  */
 export interface Prefs {
-  global: { sessionTimer: SessionSetting; sessionLength: SessionLength }
+  global: { sessionTimer: SessionSetting; sessionLength: SessionLength; ratingButtons: RatingCount }
   decks: Record<string, DeckPrefs>
 }
 
@@ -41,13 +43,17 @@ const isFocus = (value: unknown): value is PracticeFocus =>
 /** Read the saved prefs. Anything unreadable or unknown is ignored, never an error. */
 export function readPrefs(storage: Reader = window.localStorage): Prefs {
   const prefs: Prefs = {
-    global: { sessionTimer: DEFAULT_SESSION, sessionLength: DEFAULT_SESSION_LENGTH },
+    global: {
+      sessionTimer: DEFAULT_SESSION,
+      sessionLength: DEFAULT_SESSION_LENGTH,
+      ratingButtons: DEFAULT_RATING_COUNT,
+    },
     decks: {},
   }
   try {
     const saved: unknown = JSON.parse(storage.getItem(KEY) ?? '{}')
     const read = saved as {
-      global?: { sessionTimer?: unknown; sessionLength?: unknown }
+      global?: { sessionTimer?: unknown; sessionLength?: unknown; ratingButtons?: unknown }
       decks?: Record<
         string,
         {
@@ -59,13 +65,17 @@ export function readPrefs(storage: Reader = window.localStorage): Prefs {
         }
       >
     } | null
-    if (isSessionSetting(read?.global?.sessionTimer)) {
-      const { on, amount, unit } = read.global.sessionTimer
+    const global = read?.global
+    if (isSessionSetting(global?.sessionTimer)) {
+      const { on, amount, unit } = global.sessionTimer
       prefs.global.sessionTimer = { on, amount, unit }
     }
-    if (isSessionLength(read?.global?.sessionLength)) {
-      const { on, amount } = read.global.sessionLength
+    if (isSessionLength(global?.sessionLength)) {
+      const { on, amount } = global.sessionLength
       prefs.global.sessionLength = { on, amount }
+    }
+    if (isRatingCount(global?.ratingButtons)) {
+      prefs.global.ratingButtons = global.ratingButtons
     }
     const decks = read?.decks
     for (const [id, deck] of Object.entries(decks ?? {})) {
@@ -126,12 +136,20 @@ function withDeckPrefs(prefs: Prefs, deckId: string, changes: Partial<DeckPrefs>
   return { ...prefs, decks }
 }
 
+function withGlobalPrefs(prefs: Prefs, changes: Partial<Prefs['global']>): Prefs {
+  return { ...prefs, global: { ...prefs.global, ...changes } }
+}
+
 export function withSessionTimer(prefs: Prefs, sessionTimer: SessionSetting): Prefs {
-  return { ...prefs, global: { ...prefs.global, sessionTimer } }
+  return withGlobalPrefs(prefs, { sessionTimer })
 }
 
 export function withSessionLength(prefs: Prefs, sessionLength: SessionLength): Prefs {
-  return { ...prefs, global: { ...prefs.global, sessionLength } }
+  return withGlobalPrefs(prefs, { sessionLength })
+}
+
+export function withRatingButtons(prefs: Prefs, ratingButtons: RatingCount): Prefs {
+  return withGlobalPrefs(prefs, { ratingButtons })
 }
 
 export function chosenSessionLength(prefs: Prefs, deckId: string): SessionLength | undefined {

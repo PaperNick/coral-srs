@@ -7,11 +7,11 @@ A dataset-driven spaced-repetition and practice app for learning vocabulary. Eig
 ## Features
 
 - **Practice** - rounds or endless sessions of meaning and reading cards. Answer by typing or with Check yourself (Show answer, then Not yet / Got it); misses return later, with audio and a running tally.
-- **Smart review** - lessons plus FSRS-7 reviews with one memory per meaning or reading. Check yourself (default) rates Not yet, Hard, Got it or Easy with next-interval previews; Type it is optional. Misses return later, Undo takes the last grade back, and sessions end with a summary (a few seconds after the last rating, unless you stay on the card).
+- **Smart review** - lessons plus FSRS-7 reviews with one memory per meaning or reading. Check yourself (default) rates Not yet or Got it, or all four of Not yet, Hard, Got it and Easy (Settings → Grading), with next-interval previews; Type it is optional. Misses return later, Undo takes the last grade back, and sessions end with a summary (a few seconds after the last rating, unless you stay on the card).
 - **Reef words** - a word becomes a reef word once every memory is scheduled far enough ahead (60 days by default). Reef words leave the review queue and can be brought back at any time.
 - **Decks** - grouped by language, hide or show decks without losing progress, add custom decks from a JSON link, check for updates, and remove added decks.
 - **Settings** - light/dark/system theme, Calm motion, audio autoplay, Mark Correct, session card limit and optional session timer. Per-deck settings cover answer mode, practice focus, session length and memory target (Relaxed, Balanced or Thorough).
-- **Keyboard-first** - Enter/Space to reveal or continue, 1-4 to rate, Z to undo, P for audio; shortcuts are configurable.
+- **Keyboard-first** - Enter/Space to reveal or continue, 1-2 (or 1-4) to rate, Z to undo, P for audio; shortcuts are configurable.
 
 ## Demo
 

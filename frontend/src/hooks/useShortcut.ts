@@ -15,12 +15,16 @@ function isTextField(target: EventTarget | null): boolean {
 }
 
 /**
- * Run `handler` when `shortcut` is pressed anywhere on the page. It ignores held keys,
- * modifier combos and IME composition, and stops the key's default (so Enter on a focused
- * button acts once, not twice). A single typing character (like Undo's Z) is ignored while
- * a text field has focus, so it never fires mid-answer.
+ * Run `handler` when `shortcut` is pressed anywhere on the page. An undefined shortcut stays
+ * unbound. It ignores held keys, modifier combos and IME composition, and stops the key's
+ * default (so Enter on a focused button acts once, not twice). A single typing character (like
+ * Undo's Z) is ignored while a text field has focus, so it never fires mid-answer.
  */
-export function useShortcut(shortcut: string, handler: () => void, enabled = true): void {
+export function useShortcut(
+  shortcut: string | undefined,
+  handler: () => void,
+  enabled = true
+): void {
   const suspended = useContext(ShortcutsSuspended)
   const handlerRef = useRef(handler)
   useEffect(() => {
@@ -28,7 +32,7 @@ export function useShortcut(shortcut: string, handler: () => void, enabled = tru
   })
 
   useEffect(() => {
-    if (!enabled || suspended) {
+    if (!enabled || !shortcut || suspended) {
       return
     }
     const onKeyDown = (event: KeyboardEvent) => {

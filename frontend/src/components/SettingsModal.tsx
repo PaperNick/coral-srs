@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Moon } from 'lucide-react'
 import type { Theme } from '@shared/types'
 import { useCategoryModal } from '../hooks/useCategoryModal'
+import type { RatingCount } from '../ratings'
 import type { SessionLength } from '../sessionLength'
 import { SETTINGS_CATEGORIES, SETTINGS_TITLES, settingsSummaries } from '../settingsViews'
 import type { SettingsCategory, SettingsView } from '../settingsViews'
@@ -21,6 +22,7 @@ interface SettingsModalProps {
   autoplayLesson: boolean
   autoplayReview: boolean
   markCorrect: boolean
+  ratingButtons: RatingCount
   reduceMotion: boolean
   sessionLength: SessionLength
   sessionTimer: SessionSetting
@@ -28,6 +30,7 @@ interface SettingsModalProps {
   onSetAutoplayLesson: (autoplay: boolean) => void
   onSetAutoplayReview: (autoplay: boolean) => void
   onSetMarkCorrect: (markCorrect: boolean) => void
+  onChangeRatingButtons: (count: RatingCount) => void
   onSetReduceMotion: (reduced: boolean) => void
   onChangeSessionLength: (length: SessionLength) => void
   onChangeSessionTimer: (setting: SessionSetting) => void
@@ -82,7 +85,12 @@ export default function SettingsModal(props: SettingsModalProps) {
         )
       case 'grading':
         return (
-          <GradingView markCorrect={props.markCorrect} onSetMarkCorrect={props.onSetMarkCorrect} />
+          <GradingView
+            ratingButtons={props.ratingButtons}
+            markCorrect={props.markCorrect}
+            onChangeRatingButtons={props.onChangeRatingButtons}
+            onSetMarkCorrect={props.onSetMarkCorrect}
+          />
         )
       case 'length':
         return (
