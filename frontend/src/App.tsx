@@ -5,10 +5,13 @@ import { DeckSettingsModal } from './components/deck'
 import Session from './components/Session'
 import Practice from './components/Practice'
 import SettingsModal from './components/SettingsModal'
+import Welcome from './components/welcome/Welcome'
 import { AppBar, Main, Shell, ViewFade } from './components/layout'
 import { Button, EmptyState, IconHidden, Loading, Toast, UndoToast } from './components/ui'
 import { errorMessage } from './errors'
 import { useMotionPreference } from './hooks/useMotionPreference'
+import { useStoredFlag } from './hooks/useStoredFlag'
+import { useWelcome } from './hooks/useWelcome'
 import {
   chosenAnswerMode,
   chosenFocus,
@@ -56,22 +59,6 @@ const effectiveTheme = (theme: Theme, systemDark: boolean): 'dark' | 'light' => 
     return systemDark ? 'dark' : 'light'
   }
   return theme
-}
-
-/** Read/write a boolean flag persisted in localStorage as 'on'/'off'. */
-function useStoredFlag(key: string, defaultValue = false): [boolean, (next: boolean) => void] {
-  const [value, setValue] = useState(() => {
-    const stored = window.localStorage.getItem(key)
-    if (stored === null) {
-      return defaultValue
-    }
-    return stored === 'on'
-  })
-  const set = (next: boolean) => {
-    window.localStorage.setItem(key, next ? 'on' : 'off')
-    setValue(next)
-  }
-  return [value, set]
 }
 
 /**
@@ -253,6 +240,8 @@ export default function App() {
     refresh()
   }, [onDashboard, onDecks, refresh])
 
+  const welcome = useWelcome({ datasets, visibleDatasets, onDashboard, updatePrefs })
+
   // The Undo only makes sense on the page where it was offered.
   useEffect(() => {
     if (onDecks) {
@@ -303,6 +292,16 @@ export default function App() {
     setHidden(justHidden, false)
   }, [justHidden, setHidden])
 
+  if (welcome.screen) {
+    return (
+      <Welcome
+        datasets={welcome.screen.datasets}
+        pickLanguages={welcome.screen.pickLanguages}
+        onFinish={welcome.finish}
+      />
+    )
+  }
+
   return (
     <Shell>
       <AppBar
@@ -319,6 +318,7 @@ export default function App() {
             <Dashboard
               datasets={visibleDatasets}
               hiddenCount={hiddenCount}
+              welcomeNote={welcome.note}
               onShowDecks={goToDecks}
               onPractice={dataset => navigate({ name: 'practice', dataset })}
               onLesson={dataset => navigate({ name: 'session', mode: 'lesson', dataset })}
@@ -425,6 +425,7 @@ export default function App() {
         onSetReduceMotion={setReduceMotion}
         onChangeSessionLength={chooseSessionLength}
         onChangeSessionTimer={chooseSessionTimer}
+        onShowWelcome={welcome.replay}
         onClose={() => setSettingsOpen(false)}
       />
 

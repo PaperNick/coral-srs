@@ -61,6 +61,7 @@ import {
 /**
  * `datasets` leaves out hidden decks (`hiddenCount` counts them); `sessionLimitOf` returns
  * undefined for no limit; `customLengthOf` is a deck's own length, if any.
+ * @property welcomeNote - Replaces the greeting's line, right after the welcome.
  */
 interface DashboardProps {
   datasets: DatasetSummary[] | null
@@ -75,6 +76,7 @@ interface DashboardProps {
   onDeckSettings: (id: string) => void
   hiddenCount: number
   onShowDecks: () => void
+  welcomeNote?: string
 }
 
 function greeting(now: Date): string {
@@ -88,6 +90,26 @@ function greeting(now: Date): string {
 /** A rough review pace: about half a minute per word, the brand's daily-plan copy. */
 function estimateMinutes(due: number): number {
   return Math.max(1, Math.round(due / 2))
+}
+
+function greetingLine(
+  welcomeNote: string,
+  totalDue: number,
+  totalNew: number,
+  totalMinutes: number
+): string {
+  if (welcomeNote) {
+    return welcomeNote
+  }
+  if (totalDue > 0) {
+    const reviews = `review${totalDue === 1 ? '' : 's'}`
+    const minutes = `minute${totalMinutes === 1 ? '' : 's'}`
+    return `${formatCount(totalDue)} ${reviews} waiting. That’s about ${totalMinutes} ${minutes}.`
+  }
+  if (totalNew > 0) {
+    return 'The water’s calm. A good time to learn something new.'
+  }
+  return 'The water’s calm. Nothing is due right now.'
 }
 
 /** Pippy's mood follows the day: waving when there's work, curious about new words, resting at low tide. */
@@ -401,6 +423,7 @@ export default function Dashboard({
   onDeckSettings,
   hiddenCount,
   onShowDecks,
+  welcomeNote = '',
 }: DashboardProps) {
   // The details modal keeps its deck while it plays its exit, so closing never flashes empty.
   const [detailsId, setDetailsId] = useState<string | null>(null)
@@ -462,16 +485,7 @@ export default function Dashboard({
       <Greet>
         <div>
           <h1>{greeting(new Date())}</h1>
-          {totalDue > 0 ? (
-            <p>
-              {formatCount(totalDue)} review{totalDue === 1 ? '' : 's'} waiting. That’s about{' '}
-              {totalMinutes} minute{totalMinutes === 1 ? '' : 's'}.
-            </p>
-          ) : totalNew > 0 ? (
-            <p>The water’s calm. A good time to learn something new.</p>
-          ) : (
-            <p>The water’s calm. Nothing is due right now.</p>
-          )}
+          <p>{greetingLine(welcomeNote, totalDue, totalNew, totalMinutes)}</p>
         </div>
         <Pippy pose={greetingPose(totalDue, totalNew)} size={96} />
       </Greet>

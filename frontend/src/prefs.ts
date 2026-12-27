@@ -196,6 +196,15 @@ export function withDeckHidden(prefs: Prefs, deckId: string, hidden: boolean): P
   return withDeckPrefs(prefs, deckId, { hidden: hidden ? true : undefined })
 }
 
+/** Shows only the decks in `shown` among `deckIds`, hiding the rest without losing any other choice. */
+export function withOnlyDecksShown(
+  prefs: Prefs,
+  deckIds: readonly string[],
+  shown: ReadonlySet<string>
+): Prefs {
+  return deckIds.reduce((next, deckId) => withDeckHidden(next, deckId, !shown.has(deckId)), prefs)
+}
+
 export function withoutDeck(prefs: Prefs, deckId: string): Prefs {
   if (!(deckId in prefs.decks)) {
     return prefs

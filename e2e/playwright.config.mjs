@@ -30,6 +30,16 @@ export default defineConfig({
   reporter: [['list']],
   use: {
     baseURL: `http://localhost:${FRONTEND_PORT}`,
+    // Past the first-visit welcome; welcome.spec.ts starts without this.
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: `http://localhost:${FRONTEND_PORT}`,
+          localStorage: [{ name: 'coralsrs-welcomed', value: 'on' }],
+        },
+      ],
+    },
     trace: 'on-first-retry',
     launchOptions: {
       // Allow audio to play (and its file to be fetched) in headless Chromium.

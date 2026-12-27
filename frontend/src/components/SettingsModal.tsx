@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Moon } from 'lucide-react'
+import { CircleHelp, Moon } from 'lucide-react'
 import type { Theme } from '@shared/types'
 import { useCategoryModal } from '../hooks/useCategoryModal'
 import type { RatingCount } from '../ratings'
@@ -34,6 +34,7 @@ interface SettingsModalProps {
   onSetReduceMotion: (reduced: boolean) => void
   onChangeSessionLength: (length: SessionLength) => void
   onChangeSessionTimer: (setting: SessionSetting) => void
+  onShowWelcome: () => void
   onClose: () => void
 }
 
@@ -111,6 +112,11 @@ export default function SettingsModal(props: SettingsModalProps) {
     onClose()
   }
 
+  const showWelcome = () => {
+    handleClose()
+    props.onShowWelcome()
+  }
+
   return (
     <Modal
       open={open}
@@ -120,8 +126,9 @@ export default function SettingsModal(props: SettingsModalProps) {
       backLabel="Back to Settings"
     >
       <div ref={wrapRef} style={{ minHeight: view === 'home' ? undefined : homeHeight }}>
-        {view === 'home'
-          ? SETTINGS_CATEGORIES.map(category => (
+        {view === 'home' ? (
+          <>
+            {SETTINGS_CATEGORIES.map(category => (
               <CategoryCard
                 key={category}
                 ref={registerCard(category)}
@@ -130,8 +137,17 @@ export default function SettingsModal(props: SettingsModalProps) {
                 summary={summaries[category]}
                 onClick={() => openView(category)}
               />
-            ))
-          : renderView(view)}
+            ))}
+            <CategoryCard
+              icon={<CircleHelp aria-hidden="true" />}
+              title="How Coral works"
+              summary="Lessons and reviews"
+              onClick={showWelcome}
+            />
+          </>
+        ) : (
+          renderView(view)
+        )}
       </div>
     </Modal>
   )

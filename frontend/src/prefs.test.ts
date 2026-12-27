@@ -9,6 +9,7 @@ import {
   isDeckHidden,
   withDeckFocus,
   withDeckHidden,
+  withOnlyDecksShown,
   withDeckSessionLength,
   withRatingButtons,
   withSessionLength,
@@ -288,6 +289,20 @@ describe('hidden decks', () => {
     )
 
     expect(shown.decks).toEqual({})
+  })
+
+  it('shows only the chosen decks and keeps every other choice', () => {
+    const start = withAnswerMode(readPrefs(storageWith(null)), 'ja-hira', 'check')
+    const prefs = withOnlyDecksShown(
+      start,
+      ['ja-hira', 'ja-words', 'bg-abc'],
+      new Set(['ja-words'])
+    )
+
+    expect(isDeckHidden(prefs, 'ja-hira')).toBe(true)
+    expect(isDeckHidden(prefs, 'ja-words')).toBe(false)
+    expect(isDeckHidden(prefs, 'bg-abc')).toBe(true)
+    expect(chosenAnswerMode(prefs, 'ja-hira')).toBe('check')
   })
 
   it('survives a save and a read', () => {
