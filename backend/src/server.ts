@@ -40,12 +40,13 @@ const QUESTION_TYPES: readonly QuestionType[] = ['reading', 'meaning', 'self-gra
 // A deck added from a link arrives as one request with all its cards.
 app.use(express.json({ limit: '50mb' }))
 
+// Serve live data/static before the built frontend, which may contain stale copies.
+const DATA_DIR = process.env.DATA_DIR || path.join(import.meta.dirname, '..', '..', 'data')
+app.use('/static', express.static(path.join(DATA_DIR, 'static'), { maxAge: '1d' }))
+
 // In production (after `npm run build`) serve the bundled React frontend.
 const CLIENT_DIST = path.join(import.meta.dirname, '..', '..', 'frontend', 'dist')
 app.use(express.static(CLIENT_DIST))
-
-const DATA_DIR = process.env.DATA_DIR || path.join(import.meta.dirname, '..', '..', 'data')
-app.use('/static', express.static(path.join(DATA_DIR, 'static')))
 
 interface RateBody {
   rating?: unknown
