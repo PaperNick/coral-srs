@@ -1,4 +1,5 @@
 import { itemAudioSrc, playItemAudio, useAutoplay } from '../audio'
+import { itemNounSingular } from '../format'
 import { useShortcut } from '../hooks/useShortcut'
 import { SHORTCUTS } from '../shortcuts'
 import {
@@ -14,15 +15,16 @@ import {
 import type { StudyVariant } from './study'
 import type { LessonStep } from '@shared/types'
 
-const STEPS: Record<LessonStep['question_type'], { variant: StudyVariant; prompt: string }> = {
-  meaning: { variant: 'meaning', prompt: 'New word · what it means' },
-  reading: { variant: 'reading', prompt: 'New word · how it sounds' },
-  'self-grade': { variant: 'recall', prompt: 'New word' },
+const STEPS: Record<LessonStep['question_type'], { variant: StudyVariant; detail?: string }> = {
+  meaning: { variant: 'meaning', detail: 'what it means' },
+  reading: { variant: 'reading', detail: 'how it sounds' },
+  'self-grade': { variant: 'recall' },
 }
 
 interface LessonCardProps {
   item: LessonStep
   language: string
+  unit?: string
   isLast: boolean
   revealed: boolean
   autoplay: boolean
@@ -34,13 +36,16 @@ interface LessonCardProps {
 export default function LessonCard({
   item,
   language,
+  unit,
   isLast,
   revealed,
   autoplay,
   onReveal,
   onNext,
 }: LessonCardProps) {
-  const { variant, prompt } = STEPS[item.question_type]
+  const { variant, detail } = STEPS[item.question_type]
+  const noun = itemNounSingular(unit)
+  const prompt = detail ? `New ${noun} · ${detail}` : `New ${noun}`
   const hasAudio = itemAudioSrc(item) !== null
   const playAudio = hasAudio ? () => playItemAudio(item) : undefined
 

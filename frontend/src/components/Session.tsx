@@ -12,6 +12,7 @@ interface SessionProps {
   mode: SessionMode
   dataset: string
   language: string
+  unit?: string
   answerMode: AnswerMode
   sessionMinutes: SessionMinutes
   reviewLimit: number | undefined
@@ -30,6 +31,7 @@ export default function Session({
   mode,
   dataset,
   language,
+  unit,
   answerMode,
   sessionMinutes,
   reviewLimit,
@@ -47,6 +49,7 @@ export default function Session({
       <LessonSession
         dataset={dataset}
         language={language}
+        unit={unit}
         autoplay={autoplayLesson}
         onDone={onDone}
         onReview={onReview}
@@ -58,6 +61,7 @@ export default function Session({
     <ReviewSession
       dataset={dataset}
       language={language}
+      unit={unit}
       answerMode={answerMode}
       sessionMinutes={sessionMinutes}
       reviewLimit={reviewLimit}

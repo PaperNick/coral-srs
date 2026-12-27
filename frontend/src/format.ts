@@ -21,10 +21,33 @@ export function formatCount(count: number, tight = false): string {
   return `${shown}${suffix}`
 }
 
+const DEFAULT_UNIT = 'cards'
+
+/** The deck's item noun in plural: "words", "characters", "kanji". */
+export function itemNounPlural(unit?: string): string {
+  return unit || DEFAULT_UNIT
+}
+
+/** The deck's item noun in singular: "word", "character", "kanji". */
+export function itemNounSingular(unit?: string): string {
+  const noun = itemNounPlural(unit)
+  return noun.endsWith('s') ? noun.slice(0, -1) : noun
+}
+
+/** What the deck calls its items, singular or plural for `count`: "word"/"words", "kanji". */
+export function itemNoun(count: number, unit?: string): string {
+  return count === 1 ? itemNounSingular(unit) : itemNounPlural(unit)
+}
+
+/** The deck's item noun capitalized for headings and labels: "Words", "Characters", "Kanji". */
+export function itemNounHeading(unit?: string): string {
+  const noun = itemNounPlural(unit)
+  return noun.charAt(0).toUpperCase() + noun.slice(1)
+}
+
 /** "1 word", "46 characters", "103 kanji": the count with what the deck calls its items. */
-export function formatItems(count: number, unit = 'cards'): string {
-  const noun = count === 1 && unit.endsWith('s') ? unit.slice(0, -1) : unit
-  return `${formatCount(count)} ${noun}`
+export function formatItems(count: number, unit?: string): string {
+  return `${formatCount(count)} ${itemNoun(count, unit)}`
 }
 
 function splitSeconds(totalSeconds: number) {

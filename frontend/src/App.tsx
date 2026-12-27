@@ -361,6 +361,7 @@ export default function App() {
               key={`${route.dataset}:${sessionRuns}`}
               dataset={route.dataset}
               language={routeDeck?.language ?? ''}
+              unit={routeDeck?.unit}
               answerMode={routeDeck ? answerModeOf(routeDeck) : 'check'}
               sessionMinutes={sessionMinutes}
               reviewLimit={sessionLimitOf(route.dataset)}

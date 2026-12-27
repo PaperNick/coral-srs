@@ -8,7 +8,7 @@ import {
 } from '@shared/domain'
 import type { AnswerMode, DatasetSummary } from '@shared/types'
 import { ANSWER_MODE_LABELS } from '../answerModes'
-import { formatCount, formatItems } from '../format'
+import { formatCount, formatItems, itemNounPlural } from '../format'
 import { deckGlyph, groupByLanguage, languageGlyph, languageName } from '../lang'
 import { reviewBatch } from '../sessionLength'
 import type { SessionLength } from '../sessionLength'
@@ -160,7 +160,7 @@ function DeckActions({
       onClick={() => onLesson(dataset.id)}
       disabled={!hasNew}
     >
-      {hasNew ? `Learn ${learnCount} new` : 'No new words'}
+      {hasNew ? `Learn ${learnCount} new` : `No new ${itemNounPlural(dataset.unit)}`}
     </Button>
   )
 

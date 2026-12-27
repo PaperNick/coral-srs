@@ -6,7 +6,7 @@ import { useSessionTimer } from '../hooks/useSessionTimer'
 import { useShortcut } from '../hooks/useShortcut'
 import { SHORTCUTS } from '../shortcuts'
 import { store } from '../store'
-import { formatAccuracy, formatClock } from '../format'
+import { formatAccuracy, formatClock, itemNounHeading } from '../format'
 import { RATING_LABELS } from '../ratings'
 import type { RatingCount } from '../ratings'
 import { answerWord, returnMissed, startWords, wordSegments } from '../session'
@@ -40,6 +40,7 @@ import type { AnswerMode, ReviewCard as ReviewCardType } from '@shared/types'
 interface ReviewSessionProps {
   dataset: string
   language: string
+  unit?: string
   answerMode: AnswerMode
   sessionMinutes: SessionMinutes
   reviewLimit: number | undefined
@@ -158,6 +159,7 @@ function reviewSummary(
 export default function ReviewSession({
   dataset,
   language,
+  unit,
   answerMode,
   sessionMinutes,
   reviewLimit,
@@ -439,7 +441,7 @@ export default function ReviewSession({
   if (summary) {
     return (
       <SessionColumn>
-        <ReviewSummary summary={summary} onDone={onDone} onMore={onMore} />
+        <ReviewSummary summary={summary} unit={unit} onDone={onDone} onMore={onMore} />
       </SessionColumn>
     )
   }
@@ -459,7 +461,7 @@ export default function ReviewSession({
     <SessionColumn>
       <SessionBar
         segments={wordSegments(words, current.id)}
-        label="Words this session"
+        label={`${itemNounHeading(unit)} this session`}
         current={index + 1}
         total={queue.length}
         timer={

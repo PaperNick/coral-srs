@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { store } from '../store'
-import { formatClock } from '../format'
+import { formatClock, itemNounHeading } from '../format'
 import { expandSteps, lessonSegments } from '../session'
 import LessonCard from './LessonCard'
 import LoadingView from './LoadingView'
@@ -13,6 +13,7 @@ import type { LessonStep as ReviewCardType } from '@shared/types'
 interface LessonSessionProps {
   dataset: string
   language: string
+  unit?: string
   autoplay: boolean
   onDone: () => void
   onReview: () => void
@@ -22,6 +23,7 @@ interface LessonSessionProps {
 export default function LessonSession({
   dataset,
   language,
+  unit,
   autoplay,
   onDone,
   onReview,
@@ -107,7 +109,7 @@ export default function LessonSession({
   if (summary) {
     return (
       <SessionColumn>
-        <LessonSummary summary={summary} onReview={onReview} onDone={onDone} />
+        <LessonSummary summary={summary} unit={unit} onReview={onReview} onDone={onDone} />
       </SessionColumn>
     )
   }
@@ -126,7 +128,7 @@ export default function LessonSession({
     <SessionColumn>
       <SessionBar
         segments={lessonSegments(queue, index, revealed)}
-        label="Words in this lesson"
+        label={`${itemNounHeading(unit)} in this lesson`}
         current={index + 1}
         total={queue.length}
       />
@@ -134,6 +136,7 @@ export default function LessonSession({
         key={current.id + ':' + current.question_type}
         item={current}
         language={language}
+        unit={unit}
         isLast={isLast}
         revealed={revealed}
         autoplay={autoplay}

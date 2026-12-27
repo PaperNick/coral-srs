@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { formatAccuracy, formatClock, formatCount, formatItems, spelledCount } from './format'
+import {
+  formatAccuracy,
+  formatClock,
+  formatCount,
+  formatItems,
+  itemNoun,
+  itemNounHeading,
+  itemNounPlural,
+  itemNounSingular,
+  spelledCount,
+} from './format'
 
 describe('formatAccuracy', () => {
   it('rounds to the nearest whole percent', () => {
@@ -104,5 +114,53 @@ describe('formatItems', () => {
     expect(formatItems(3)).toBe('3 cards')
     expect(formatItems(1, 'words')).toBe('1 word')
     expect(formatItems(1, 'kanji')).toBe('1 kanji')
+  })
+})
+
+describe('itemNoun', () => {
+  it('uses the deck unit singular or plural for the count', () => {
+    expect(itemNoun(1, 'words')).toBe('word')
+    expect(itemNoun(2, 'words')).toBe('words')
+    expect(itemNoun(1, 'characters')).toBe('character')
+    expect(itemNoun(3, 'characters')).toBe('characters')
+    expect(itemNoun(1, 'kanji')).toBe('kanji')
+    expect(itemNoun(2, 'kanji')).toBe('kanji')
+  })
+
+  it('falls back to cards when the deck has no unit', () => {
+    expect(itemNoun(1)).toBe('card')
+    expect(itemNoun(2)).toBe('cards')
+    expect(itemNoun(1, '')).toBe('card')
+    expect(itemNoun(2, '')).toBe('cards')
+  })
+})
+
+describe('itemNounPlural', () => {
+  it('returns the plural deck unit, falling back to cards', () => {
+    expect(itemNounPlural('words')).toBe('words')
+    expect(itemNounPlural('characters')).toBe('characters')
+    expect(itemNounPlural('kanji')).toBe('kanji')
+    expect(itemNounPlural()).toBe('cards')
+    expect(itemNounPlural('')).toBe('cards')
+  })
+})
+
+describe('itemNounSingular', () => {
+  it('returns the singular deck unit, falling back to cards', () => {
+    expect(itemNounSingular('words')).toBe('word')
+    expect(itemNounSingular('characters')).toBe('character')
+    expect(itemNounSingular('kanji')).toBe('kanji')
+    expect(itemNounSingular()).toBe('card')
+    expect(itemNounSingular('')).toBe('card')
+  })
+})
+
+describe('itemNounHeading', () => {
+  it('capitalizes the plural deck unit for headings and labels', () => {
+    expect(itemNounHeading('words')).toBe('Words')
+    expect(itemNounHeading('characters')).toBe('Characters')
+    expect(itemNounHeading('kanji')).toBe('Kanji')
+    expect(itemNounHeading()).toBe('Cards')
+    expect(itemNounHeading('')).toBe('Cards')
   })
 })

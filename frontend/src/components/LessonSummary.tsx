@@ -1,4 +1,4 @@
-import { spelledCount } from '../format'
+import { itemNoun, itemNounHeading, spelledCount } from '../format'
 import { StatGrid, SummaryActions, SummaryView } from './summary'
 import { Button, IconLearn, IconNext, IconReview, IconTime, StatTile } from './ui'
 
@@ -10,12 +10,13 @@ export interface LessonSummaryData {
 
 interface LessonSummaryProps {
   summary: LessonSummaryData
+  unit?: string
   onReview: () => void
   onDone: () => void
 }
 
 /** The end of a lesson. "Review them now" is the primary step: new words are freshest right away. */
-export function LessonSummary({ summary, onReview, onDone }: LessonSummaryProps) {
+export function LessonSummary({ summary, unit, onReview, onDone }: LessonSummaryProps) {
   const { learned, steps, time } = summary
   return (
     <SummaryView
@@ -23,7 +24,7 @@ export function LessonSummary({ summary, onReview, onDone }: LessonSummaryProps)
       eyebrow="Lesson complete"
       title={
         <>
-          {spelledCount(learned)} new {learned === 1 ? 'word' : 'words'}
+          {spelledCount(learned)} new {itemNoun(learned, unit)}
           <br />
           on your reef.
         </>
@@ -36,7 +37,7 @@ export function LessonSummary({ summary, onReview, onDone }: LessonSummaryProps)
             tone="ok"
             icon={<IconLearn />}
             value={learned}
-            label="Words learned"
+            label={`${itemNounHeading(unit)} learned`}
           />
           <StatTile layout="center" icon={<IconNext />} value={steps} label="Steps" />
           <StatTile layout="center" icon={<IconTime />} value={time} label="Time" />
