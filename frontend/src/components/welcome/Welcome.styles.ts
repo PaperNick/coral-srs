@@ -7,6 +7,15 @@ export const Screen = styled.div`
   flex-direction: column;
   min-height: 100vh;
   min-height: 100dvh;
+
+  /* Desktop: fixed-height centered column, so controls stay put between steps. */
+  @media (min-width: 481px) {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 440px;
+    margin: 0 auto;
+    padding-block: max(0px, (100dvh - 760px) / 2);
+  }
 `
 
 export const Top = styled.div`
@@ -14,7 +23,7 @@ export const Top = styled.div`
   grid-template-columns: 90px 1fr 90px;
   align-items: center;
   min-height: 68px;
-  padding: 14px 18px;
+  padding: 14px 20px;
 
   > button:first-child {
     justify-self: start;
@@ -49,7 +58,7 @@ export const Body = styled.div`
   flex-direction: column;
   justify-content: center;
   width: 100%;
-  max-width: 560px;
+  max-width: 440px;
   margin: 0 auto;
   padding: 8px 20px 20px;
   text-align: center;
@@ -127,11 +136,21 @@ export const Down = styled.div`
   transform: rotate(90deg);
 `
 
-export const Into = styled.div`
-  padding: 16px;
-  border-radius: 18px;
-  background: ${color.water};
-  font: 800 ${text.small} / 1.3 ${font.display};
+/** Where the lesson's words end up: tinted to show the next stage, with no solid fill to press. */
+export const Into = styled(Box)`
+  background: color-mix(in srgb, ${color.water} 35%, ${color.surface});
+
+  ${Words} span {
+    background: ${color.surface};
+  }
+`
+
+export const Caption = styled.p`
+  margin: 0 0 10px;
+  color: ${color.textSecondary};
+  font: 800 12px/1.25 ${font.body};
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 `
 
 /** Bars that grow with the wait, ending on the reef. */
